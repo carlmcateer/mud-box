@@ -2,95 +2,163 @@ import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castPot, castScale } from './pot'
 import { REVOLVE_SEGMENTS } from './shape'
-import type { Profile } from './shape'
 import type { MeshArrays, Project } from './types'
 import { wallSolid, type Wall } from './wall'
 
 /** Wall thickness of the pot in the preview, fired mm. It only changes the picture: real slip decides it by time. */
 export const PIECE_WALL = { default: 5, min: 1, max: 15 }
-
 /** Radius of the rim's edges in the preview, fired mm, as if they had been sponged round. It only changes the picture too. */
 export const PIECE_RIM = { default: 2, min: 0, max: 6 }
 const RIM_STEPS = 10
 
-/** The wall with its top edge rounded inwards by `r`, following whatever texture runs up to the rim. */
-function roundRim(wall: Wall, r: number): Wall {
-  const top = wall.plain[wall.plain.length - 1][1]
-  const start = top - r
-  const arc = Array.from({ length: RIM_STEPS + 1 }, (_, i) => {
-    const angle = (i / RIM_STEPS) * (Math.PI / 2)
-    return { z: start + r * Math.sin(angle), by: r * (1 - Math.cos(angle)) }
-  })
-  if (!wall.textured) return { ...wall, plain: [...wall.plain.filter(([, z]) => z < start - 1e-6), ...arc.map(({ z, by }): [number, number] => [radiusAtHeight(wall.plain, z) - by, z])] }
-  const { around: n, points: p } = wall
-  const heights = Array.from({ length: wall.rows }, (_, row) => p[row * n * 3 + 2])
-  const kept = heights.filter((z) => z < start - 1e-6).length
-  const points = new Float64Array((kept + arc.length) * n * 3)
-  points.set(p.subarray(0, kept * n * 3))
-  arc.forEach(({ z, by }, i) => {
-    let row = Math.max(1, kept)
-    while (row < wall.rows - 1 && heights[row] < z) row++
-    const u = Math.min(1, Math.max(0, (z - heights[row - 1]) / (heights[row] - heights[row - 1] || 1)))
-    for (let k = 0; k < n; k++) {
-      const [a, b] = [((row - 1) * n + k) * 3, (row * n + k) * 3]
-      const [x, y] = [p[a] + (p[b] - p[a]) * u, p[a + 1] + (p[b + 1] - p[a + 1]) * u]
-      const keep = 1 - by / Math.hypot(x, y)
-      points.set([x * keep, y * keep, z], ((kept + i) * n + k) * 3)
-    }
-  })
-  return { ...wall, rows: kept + arc.length, points }
+/** A surface as radii: `radii[row][k]` at height `z[row]` and angle k/around of a turn. */
+interface Radii {
+  z: number[]
+  radii: Float64Array[]
+  around: number
 }
 
-/** The largest radius of an outline at a height. */
-function radiusAtHeight(outline: Profile, z: number): number {
-  let widest = 0
-  outline.forEach(([r1, z1], i) => {
-    if (i === 0) return
-    const [r0, z0] = outline[i - 1]
-    if ((z0 - z) * (z1 - z) <= 1e-12) widest = Math.max(widest, Math.abs(z1 - z0) < 1e-9 ? Math.max(r0, r1) : r0 + ((r1 - r0) * (z - z0)) / (z1 - z0))
-  })
-  return widest
+/** The pot's outer wall at `around` angles, with rows never more than `spacing` apart along the surface. */
+function sampleWall(wall: Wall, around: number, spacing: number): Radii {
+  const { textured, around: n, points: p, plain } = wall
+  const rows = textured ? wall.rows : plain.length
+  const read = (row: number): Float64Array =>
+    Float64Array.from({ length: around }, (_, k) => {
+      if (!textured) return plain[row][0]
+      const at = (k / around) * n
+      const [a, u] = [Math.floor(at), at % 1]
+      const radius = (i: number) => Math.hypot(p[(row * n + (i % n)) * 3], p[(row * n + (i % n)) * 3 + 1])
+      return radius(a) * (1 - u) + radius(a + 1) * u
+    })
+  const height = (row: number) => (textured ? p[row * n * 3 + 2] : plain[row][1])
+  const out: Radii = { z: [height(0)], radii: [read(0)], around }
+  for (let row = 1; row < rows; row++) {
+    const [z0, z1] = [height(row - 1), height(row)]
+    const [r0, r1] = [out.radii[out.radii.length - 1], read(row)]
+    const furthest = r1.reduce((most, r, k) => Math.max(most, Math.abs(r - r0[k])), 0)
+    const steps = Math.max(1, Math.ceil(Math.hypot(z1 - z0, furthest) / spacing))
+    for (let i = 1; i <= steps; i++) {
+      out.z.push(z0 + ((z1 - z0) * i) / steps)
+      out.radii.push(r0.map((r, k) => r + ((r1[k] - r) * i) / steps))
+    }
+  }
+  return out
+}
+
+/** The radii at height `z`, straight up and down past the ends. */
+function radiiAt({ z: heights, radii }: Radii, z: number): Float64Array {
+  if (z <= heights[0]) return radii[0]
+  const row = heights.findIndex((h) => h >= z)
+  if (row < 0) return radii[radii.length - 1]
+  const u = (z - heights[row - 1]) / (heights[row] - heights[row - 1] || 1)
+  return radii[row].map((r, k) => radii[row - 1][k] * (1 - u) + r * u)
 }
 
 /**
- * The pot as it comes out of the mould: hollow, open at the rim, in cast mm. The inside is smooth, `wallThickness` (fired
- * mm) in from the deepest part of the texture and up from the foot. A wall too thick to leave a hollow gives a solid pot.
- * The rim's edges are rounded by `rimRadius`, or by half the wall if that is less.
+ * Where slip `t` thick ends: the inside surface that is `t` from the nearest point of the wall, at each of `heights`. A
+ * ball of radius `t` round every point of the wall is clay, so along each line out from the axis the hollow stops at the first ball.
+ */
+function insideOf(outside: Radii, t: number, heights: number[], spacing: number): Radii {
+  const { around: n } = outside
+  const step = (2 * Math.PI) / n
+  // The wall carries on straight past the foot and the rim: the floor is offset by itself, and the rim is cut off flat.
+  const extra = Math.ceil(t / spacing) + 1
+  const [low, high] = [outside.z[0], outside.z[outside.z.length - 1]]
+  const beyond = (from: number, way: number) => Array.from({ length: extra }, (_, i) => from + way * (i + 1) * spacing)
+  const z = [...beyond(low, -1).reverse(), ...outside.z, ...beyond(high, 1)]
+  const radii = [...Array<Float64Array>(extra).fill(outside.radii[0]), ...outside.radii, ...Array<Float64Array>(extra).fill(outside.radii[outside.radii.length - 1])]
+  return {
+    z: heights,
+    around: n,
+    radii: heights.map((at) => {
+      const inner = new Float64Array(n).fill(Infinity)
+      z.forEach((from, row) => {
+        const left = t * t - (at - from) ** 2
+        if (left <= 0) return
+        const wall = radii[row]
+        for (let k = 0; k < n; k++) {
+          const r = wall[k]
+          const reach = r * r <= left ? n >> 2 : Math.min(n >> 2, Math.floor(Math.asin(Math.sqrt(left) / r) / step))
+          for (let d = -reach; d <= reach; d++) {
+            const across = r * Math.sin(d * step)
+            const stop = r * Math.cos(d * step) - Math.sqrt(Math.max(0, left - across * across))
+            const i = (k + d + n) % n
+            if (stop < inner[i]) inner[i] = stop
+          }
+        }
+      })
+      // Where the clay meets in the middle there is no hollow: too thin to see, but still a solid to cut with.
+      return inner.map((r) => Math.max(r, 0.001))
+    }),
+  }
+}
+
+/** The rounding of an edge `r` below `top`: heights, and how far the surface has come in (or out) by each. */
+const rimArc = (top: number, r: number) =>
+  Array.from({ length: RIM_STEPS + 1 }, (_, i) => {
+    const angle = (i / RIM_STEPS) * (Math.PI / 2)
+    return { z: top - r + r * Math.sin(angle), by: r * (1 - Math.cos(angle)) }
+  })
+
+/** A grid of radii as a wall that `wallSolid` can make a solid of. */
+function asWall(like: Wall, { z, radii, around }: Radii): Wall {
+  const points = new Float64Array(z.length * around * 3)
+  radii.forEach((row, i) =>
+    row.forEach((r, k) => {
+      const angle = (2 * Math.PI * k) / around
+      points.set([r * Math.cos(angle), r * Math.sin(angle), z[i]], (i * around + k) * 3)
+    }),
+  )
+  return { ...like, textured: true, around, rows: z.length, points }
+}
+
+/** The wall with its top edge rounded inwards by `r`, following whatever texture runs up to the rim. */
+function roundRim(wall: Wall, top: number, r: number): Wall {
+  const n = wall.textured ? wall.around : REVOLVE_SEGMENTS
+  const all = sampleWall(wall, n, Infinity)
+  const kept = all.z.filter((z) => z < top - r - 1e-6).length
+  const arc = rimArc(top, r)
+  return asWall(wall, { around: n, z: [...all.z.slice(0, kept), ...arc.map((a) => a.z)], radii: [...all.radii.slice(0, kept), ...arc.map(({ z, by }) => radiiAt(all, z).map((radius) => radius - by))] })
+}
+
+/**
+ * The pot as it comes out of the mould, in cast mm: hollow, and open at the rim. Slip builds up evenly on the plaster, so
+ * the inside is the whole of the mould's face, texture and foot ring too, set in by `wallThickness` (fired mm). A wall too
+ * thick to leave a hollow gives a solid pot. The rim's edges are rounded by `rimRadius`, or by half the wall if that is less.
  */
 export function finishedPiece(api: ManifoldApi, project: Project, wallThickness: number, rimRadius = 0, detail = 1): MeshArrays {
   const { wall, recess } = castPot(project, detail)
   const t = wallThickness * castScale(project.shrinkagePercent)
-  const top = wall.inner[wall.inner.length - 1]
+  const [rimLeast, top] = wall.inner[wall.inner.length - 1]
   // Just under half the wall, so a sliver of flat is left between the two edges.
-  const r = Math.min(rimRadius * castScale(project.shrinkagePercent), t * 0.49, top[0] * 0.4, top[1] * 0.2)
+  const r = Math.min(rimRadius * castScale(project.shrinkagePercent), t * 0.49, rimLeast * 0.4, top * 0.2)
   const rounded = r > 0.05
-  // The outline carries on up past the rim, so that the hollow opens there at full width.
-  const right = [...recess, ...wall.inner, [top[0], top[1] + 3 * t]].filter(([r]) => r > 1e-6)
+
+  // Fine enough that the balls leave no ridges to see, and coarser on a big pot.
+  const spacing = Math.max(Math.min(1.2, Math.max(0.5, t / 5)), wall.outer / 60)
+  const around = Math.max(96, 24 * Math.ceil((2 * Math.PI * wall.outer) / spacing / 24))
+  const arc = rounded ? rimArc(top, r) : [{ z: top, by: 0 }]
+  const below = Math.max(1, Math.ceil(arc[0].z / spacing))
+  const heights = [...Array.from({ length: below }, (_, i) => (arc[0].z * i) / below), ...arc.map((a) => a.z)]
+  const inside = insideOf(sampleWall(wall, around, spacing), t, heights, spacing)
+  arc.forEach(({ by }, i) => (inside.radii[below + i] = inside.radii[below + i].map((radius) => radius + by)))
+  inside.z.push(top + 1)
+  inside.radii.push(inside.radii[inside.radii.length - 1])
+
   const free: { delete(): void }[] = []
   const keep = <T extends { delete(): void }>(x: T) => {
     free.push(x)
     return x
   }
   try {
-    const outline = keep(new api.CrossSection([[...right, ...[...right].reverse().map(([r, z]) => [-r, z])] as [number, number][]]))
-    const inside = keep(outline.offset(-t, 'Round', 2, 64))
-    let pot: Manifold = keep(wallSolid(api, rounded ? roundRim(wall, r) : wall, recess))
-    if (!inside.isEmpty()) {
-      const hollow = [keep(api.Manifold.revolve(inside, REVOLVE_SEGMENTS))]
-      if (rounded) {
-        const ring = inside.toPolygons().reduce((a, b) => (b.length > a.length ? b : a))
-        const closed = [...ring, ring[0]] as Profile
-        const flare = Array.from({ length: RIM_STEPS + 1 }, (_, i): [number, number] => {
-          const angle = (i / RIM_STEPS) * (Math.PI / 2)
-          const z = top[1] - r + r * Math.sin(angle)
-          return [radiusAtHeight(closed, z) + r * (1 - Math.cos(angle)), z]
-        })
-        const outward = keep(new api.CrossSection([[[0, top[1] - r], ...flare, [flare[RIM_STEPS][0], top[1] + 1], [0, top[1] + 1]]] as [number, number][][]))
-        hollow.push(keep(api.Manifold.revolve(outward, REVOLVE_SEGMENTS)))
-      }
-      pot = keep(api.Manifold.difference([pot, ...hollow]))
-    }
-    return toArrays(pot)
+    // Everything above the underside, out past the wall. Set in by the same amount, it gives the floor.
+    const wide = wall.outer + 3 * t
+    const right = [...recess, [wide, 0], [wide, top + 3 * t]].filter(([radius]) => radius > 1e-6)
+    const underside = keep(new api.CrossSection([[...right, ...[...right].reverse().map(([radius, z]) => [-radius, z])] as [number, number][]]))
+    const aboveFloor = keep(api.Manifold.revolve(keep(underside.offset(-t, 'Round', 2, 64)), REVOLVE_SEGMENTS))
+    const hollow: Manifold = keep(keep(wallSolid(api, asWall(wall, inside))).intersect(aboveFloor))
+    const pot = keep(wallSolid(api, rounded ? roundRim(wall, top, r) : wall, recess))
+    return toArrays(keep(pot.subtract(hollow)))
   } finally {
     for (const x of free) x.delete()
   }

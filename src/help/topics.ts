@@ -17,7 +17,7 @@ export const HELP = {
   'view.profile': { title: 'Profile view', body: 'The pot from the side, at its fired size. Drag the points to shape it. The dashed outline is the bigger size it has in the mould.', docs: 'pot#profile' },
   'view.preview': { title: 'Preview', body: 'The finished pot, the plaster mould on its own, or the mould coming off the pot, step by step.', clip: true, docs: 'review-and-export#preview' },
   'preview.piece': { title: 'Finished piece', body: 'The pot at its fired size, hollow, with the wall thickness you set.', docs: 'review-and-export#finished-piece' },
-  'preview.wall': { title: 'Wall thickness', body: 'How thick the pot is in the preview, after firing. It never changes the mould. In real life it depends on how long you leave the slip in.', docs: 'review-and-export#finished-piece' },
+  'preview.wall': { title: 'Wall thickness', body: 'How thick the pot is in the preview, after firing. Slip builds up evenly on the plaster, so the inside follows the outside. It never changes the mould. In real life it depends on how long you leave the slip in.', docs: 'review-and-export#finished-piece' },
   'preview.rim': { title: 'Rim radius', body: 'Rounds the edges of the rim in the preview, as you would with a sponge. It never changes the mould, which leaves the rim square.', docs: 'review-and-export#finished-piece' },
   'preview.plaster': { title: 'Plaster only', body: 'The plaster parts without the pot, opened up so you can see inside.', docs: 'review-and-export#preview' },
   'preview.release': { title: 'Release', body: 'Plays the mould coming off the pot, in the order it comes apart. Drag the slider to look at any moment. A part that would catch turns red.', docs: 'review-and-export#release' },

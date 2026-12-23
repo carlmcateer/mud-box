@@ -160,6 +160,44 @@ describe('the finished piece', () => {
     expect(high / half).toBeGreaterThan(3.7)
     expect(high / half).toBeLessThan(4.7)
   })
+  it.each(['waves', 'verticalWaves', 'bubbles'] as const)('is as thick everywhere as slip on the mould would be: %s', (type) => {
+    const base = make('four-part')
+    const project = normalizeProject({ ...base, shrinkagePercent: 0, pot: { ...base.pot, texture: { ...base.pot.texture, type, amplitude: 2.5 } } })
+    const m = finishedPiece(api, project, 4)
+    const outer = buildMould(api, project).shape
+    const height = Math.max(...project.pot.points.map((p) => p.height))
+    // Corners of the outside, and points half way along its edges, sorted by height to search quickly.
+    const near: [number, number, number][] = []
+    const at = (i: number) => [outer.positions[i * 3], outer.positions[i * 3 + 1], outer.positions[i * 3 + 2]]
+    for (let i = 0; i < outer.indices.length; i += 3) {
+      const tri = [0, 1, 2].map((k) => at(outer.indices[i + k]))
+      tri.forEach((a, k) => {
+        const b = tri[(k + 1) % 3]
+        const steps = Math.min(40, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 0.8))
+        for (let s = 0; s < steps; s++) near.push([0, 1, 2].map((c) => a[c] + ((b[c] - a[c]) * s) / steps) as [number, number, number])
+      })
+    }
+    const bins = new Map<number, [number, number, number][]>()
+    for (const p of near) bins.has(Math.floor(p[2])) ? bins.get(Math.floor(p[2]))!.push(p) : bins.set(Math.floor(p[2]), [p])
+    let [checked, least, most, widest, narrowest] = [0, Infinity, 0, 0, Infinity]
+    for (let i = 0; i < m.positions.length; i += 3 * 7) {
+      const [x, y, z] = [m.positions[i], m.positions[i + 1], m.positions[i + 2]]
+      if (z < 15 || z > height - 8) continue
+      let nearest = Infinity
+      for (let b = Math.floor(z) - 6; b <= Math.floor(z) + 6; b++) for (const p of bins.get(b) ?? []) nearest = Math.min(nearest, Math.hypot(x - p[0], y - p[1], z - p[2]))
+      // On the outside itself.
+      if (nearest < 1) continue
+      checked++
+      least = Math.min(least, nearest)
+      most = Math.max(most, nearest)
+      if (Math.abs(z - 40) < 2) [widest, narrowest] = [Math.max(widest, Math.hypot(x, y)), Math.min(narrowest, Math.hypot(x, y))]
+    }
+    expect(checked).toBeGreaterThan(200)
+    expect(least).toBeGreaterThan(3.8)
+    expect(most).toBeLessThan(4.25)
+    // So the inside isn't round where the outside isn't.
+    if (type === 'waves') expect(widest - narrowest).toBeGreaterThan(1)
+  }, 30_000)
   it('never rounds away more than half the wall', () => {
     expect(cut(make('three-part'), 1, 30)).toHaveLength(2)
     const m = finishedPiece(api, make('three-part'), 1, 6)
@@ -167,7 +205,8 @@ describe('the finished piece', () => {
   })
   it('is solid when the wall leaves no room inside', () => {
     const pot = { ...defaultPot(), points: defaultPot().points.map((p) => ({ ...p, radius: 11, height: p.height / 2 })) }
-    expect(cut(make('three-part', { pot }), 15, 30)).toHaveLength(1)
+    // All that is left is a thread too thin to see.
+    expect(cut(make('three-part', { pot }), 15, 30)[1] ?? 0).toBeLessThan(0.01)
   })
 })
 

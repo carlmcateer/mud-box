@@ -19,8 +19,8 @@ The buttons at the bottom switch between the finished piece, the plaster only, a
 
 ### Finished piece {#finished-piece}
 
-The pot at its fired size, hollow and open at the rim. **Wall thickness** starts at 5 mm. It is measured from the deepest
-part of the texture, and the inside is drawn smooth. It only changes the picture: your real pot's wall depends on how long you leave
+The pot at its fired size, hollow and open at the rim. **Wall thickness** starts at 5 mm. Slip builds up evenly
+on the plaster, so the inside follows the texture and the foot ring, softened by the thickness of the clay. It only changes the picture: your real pot's wall depends on how long you leave
 the slip in the mould.
 
 **Rim radius** rounds the edges of the rim, 2 mm to start with, or half the wall if that is less. This is only in the picture too:
