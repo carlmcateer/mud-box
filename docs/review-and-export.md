@@ -33,7 +33,7 @@ You can also download one piece at a time from the list.
 - **Print every piece the way up it comes.** Cups always stand upright, so their layers run round the pot and leave no
   steps down its sides. Clip jaws stand up and handles lie flat, so their layers run along the load.
 - **No supports** are needed, unless Mud Box [warns you](./troubleshooting#supports).
-- In a three-part mould, the two sides can share one set of walls and clips if you pour them one at a time. Then print
+- In a three-part mould, the two sides are the same, so they can share one board, walls and clips if you pour them one at a time. Then print
   half as many. The foot has its own set.
 - If you use the air release, print its board with at least 4 perimeters.
 - The surface of the board becomes the surface of your pots. Fine layers there are worth the time.

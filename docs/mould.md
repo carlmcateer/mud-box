@@ -51,7 +51,9 @@ reach the edge of the chamfer, and the back of the mould is flat.
 
 ## Keys {#keys}
 
-*Advanced, three-part only.* Shallow bumps on one side that sit in hollows in the other, so the two always line up.
+*Advanced, three-part only.* Shallow bumps that sit in hollows, so the two sides always line up. Looking at the inside
+face, each side has its bumps on the right and its hollows on the left. That makes both sides the same piece, so one
+board can make them both.
 
 - **Radius** and **depth** set their size. They stay shallow so the boards print without supports.
 - **Clearance** is the gap between a key and its hollow. Raise it if the sides won't close; lower it if they shift.

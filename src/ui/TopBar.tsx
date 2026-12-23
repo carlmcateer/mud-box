@@ -1,4 +1,4 @@
-import { Box, Download, FolderOpen, Info, Layers, Monitor, Moon, Package, Redo2, Save, SlidersHorizontal, Sun, Undo2 } from 'lucide-react'
+import { Box, Download, FolderOpen, Info, Layers, Monitor, Moon, Package, Redo2, Save, SlidersHorizontal, Sun, Spline, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { redo, undo, useHistory } from '../state/history'
 import { useStore, type ThemeMode, type ViewMode } from '../state/store'
@@ -22,7 +22,7 @@ export function TopBar({ onDownload, canDownload }: { onDownload: () => void; ca
       <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:w-[276px] lg:flex-none">
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold leading-tight tracking-tight">Mud Box</div>
+          <div className="text-[13px] font-semibold leading-tight tracking-tight">Mud Box{__PREVIEW__ && <span className="ml-1.5 rounded bg-warn px-1 py-px align-middle text-[9px] font-semibold uppercase tracking-wide text-white" title="A preview of the next version. Your design here is saved apart from the live app.">Preview</span>}</div>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -37,9 +37,10 @@ export function TopBar({ onDownload, canDownload }: { onDownload: () => void; ca
           value={view}
           onChange={setView}
           options={[
-            { value: 'plaster', help: 'view.plaster', label: <><Layers size={15} /> Plaster</> },
-            { value: 'pieces', help: 'view.pieces', label: <><Box size={15} /> Pieces</> },
-            { value: 'assembled', help: 'view.assembled', label: <><Package size={15} /> Assembled</> },
+            { value: 'profile', help: 'view.profile', label: <><Spline size={15} className="hidden sm:block" /> Profile</> },
+            { value: 'plaster', help: 'view.plaster', label: <><Layers size={15} className="hidden sm:block" /> Plaster</> },
+            { value: 'pieces', help: 'view.pieces', label: <><Box size={15} className="hidden sm:block" /> Pieces</> },
+            { value: 'assembled', help: 'view.assembled', label: <><Package size={15} className="hidden sm:block" /> Assembled</> },
           ]}
         />
       </div>

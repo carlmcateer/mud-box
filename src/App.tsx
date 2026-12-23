@@ -6,6 +6,7 @@ import { DropZone } from './ui/DropZone'
 import { HelpLayer } from './ui/HelpCard'
 import { pieceLabel } from './ui/labels'
 import { MouldView } from './ui/MouldView'
+import { ProfileEditor } from './ui/ProfileEditor'
 import { Sidebar } from './ui/Sidebar'
 import { StatsPanel } from './ui/StatsPanel'
 import { Toast } from './ui/Toast'
@@ -20,8 +21,8 @@ export default function App() {
   const view = useStore((s) => s.view)
   const bed = useStore((s) => s.printBed)
   // The name doesn't shape anything, so typing it mustn't rebuild the mould.
-  const { mouldType, shape, taperedCup, mould } = project
-  const geometry = useMemo(() => ({ name: '', mouldType, shape, taperedCup, mould }), [mouldType, shape, taperedCup, mould])
+  const { mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould } = project
+  const geometry = useMemo(() => ({ name: '', mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould }), [mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould])
   const { result, busy, error } = useMould(geometry)
   const warnings = useMemo(() => {
     if (!result) return []
@@ -37,7 +38,8 @@ export default function App() {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <Sidebar {...state} />
         <main className="relative order-first h-[42dvh] min-h-[220px] min-w-0 shrink-0 md:order-none md:h-auto md:min-h-0 md:flex-1 md:shrink">
-          {result && <MouldView result={result} view={view} bed={bed} />}
+          {view === 'profile' && <ProfileEditor />}
+          {result && view !== 'profile' && <MouldView result={result} view={view} bed={bed} />}
           <div className="pointer-events-none absolute right-4 top-4 hidden md:block">
             <StatsPanel {...state} />
           </div>

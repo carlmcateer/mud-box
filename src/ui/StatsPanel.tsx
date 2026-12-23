@@ -1,14 +1,19 @@
+import { useMemo } from 'react'
 import { Loader2 } from 'lucide-react'
+import { castScale, firedOutline } from '../core/pot'
 import { useStore } from '../state/store'
 import { Warning, type MouldState } from './Sidebar'
 
 /** The key numbers and any warnings, over the corner of the 3D view on wider screens. */
 export function StatsPanel({ result, busy, error, warnings }: MouldState) {
   const project = useStore((s) => s.project)
-  const cup = project.mouldType === 'one-piece' ? project.taperedCup : project.shape
-  const widest = 'bellyDiameter' in cup ? Math.max(cup.bellyDiameter, cup.rimDiameter, cup.footDiameter) : cup.rimDiameter
+  const { mouldType, potSource, pot, shape, taperedCup } = project
+  const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
+  const [widest, tall] = [2 * outline.maxRadius, outline.height]
+  const k = castScale(project.shrinkagePercent)
   const rows: [string, string][] = [
-    ['Cup', `${widest.toFixed(0)} × ${cup.height.toFixed(0)} mm`],
+    [k > 1 ? 'Fired size' : 'Size', `${widest.toFixed(0)} × ${tall.toFixed(0)} mm`],
+    ...(k > 1 ? ([['In the mould', `${(widest * k).toFixed(0)} × ${(tall * k).toFixed(0)} mm`]] as [string, string][]) : []),
     ...(result
       ? ([
           ['Pieces to print', String(result.pieces.reduce((n, p) => n + p.count, 0))],

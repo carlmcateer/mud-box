@@ -35,7 +35,7 @@ export default defineConfig({
       },
     ],
   },
-  head: [['link', { rel: 'icon', href: `${base}icon.svg` }]],
+  head: [['link', { rel: 'icon', href: `${base}icon.svg` }], ...(base.includes('/preview/') ? ([['meta', { name: 'robots', content: 'noindex' }]] as [string, Record<string, string>][]) : [])],
   themeConfig: {
     logo: '/icon.svg',
     siteTitle: 'Mud Box',
@@ -49,7 +49,8 @@ export default defineConfig({
         { text: 'Your first mould', link: '/getting-started' },
       ] },
       { text: 'Designing', items: [
-        { text: 'Pot: shape, foot, slip well', link: '/pot' },
+        { text: 'Form: shape, foot, slip well', link: '/pot' },
+        { text: 'Texture', link: '/texture' },
         { text: 'Mould: the plaster', link: '/mould' },
         { text: 'Parts: the plastic pieces', link: '/parts' },
       ] },

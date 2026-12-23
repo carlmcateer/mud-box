@@ -1,35 +1,86 @@
-# Pot: shape, foot, slip well
+# Form: shape, foot, slip well
 
-The **Pot** tab sets the shape of the cup and the space for slip above it. All sizes are of the *outside* of the cup as
-it comes out of the mould, before drying and firing.
+The **Form** tab sets the shape of the pot and the space for slip above it. All sizes are of the *outside* of the
+finished pot, after firing.
 
 ## Size {#size}
 
-**Height** and the **diameters** set the outline. You don't set how thick the wall is: that depends on how long the slip
+**Height** is the whole height of the pot, and **max diameter** is its widest point. Changing one scales the shape that
+way only. With **Lock proportions** on, they scale together.
+
+You don't set how thick the wall is: that depends on how long the slip
 stays in the mould.
 
 <Clip id="pot.height" caption="The mould grows with the cup." />
 
-Clay shrinks as it dries and fires. Mud Box doesn't allow for this yet. To work out the size to enter, divide the size
-you want by (1 − shrinkage). For 80 mm with 12 % shrinkage: 80 ÷ 0.88 = 91 mm.
+## Presets {#presets}
+
+Presets replace the shape with a ready-made one. **Tumbler** and **Bowl** widen all the way up, so they suit either kind
+of mould. **Cup**, **Vase** and **Bottle** need a three-part mould.
+
+<Clip id="form.presets" caption="The five presets." />
+
+## Profile view {#profile}
+
+The **Profile** view shows the pot from the side, cut down the middle. The points on the right shape the curve. It starts
+on the first point, at the foot, and ends on the last, at the rim. The points between pull it towards them.
+
+- **Drag** a point to move it, or select it and type its height and radius in the Form tab.
+- **Double-click** an empty spot to add a point. **+** in the Form tab adds one in the longest gap.
+- **Delete** or the bin removes the selected point.
+- **Weight** (Advanced) sets how hard a point pulls. Above 1 brings the curve closer to it.
+
+Everything is drawn at its fired size. The dashed grey outline is the pot's size in the mould. If you chose a fixed box
+size, the dashed red line is its plaster block.
+
+The curve has to keep rising. If it folds back down on itself it turns red, and no mould is made until you move the points.
+
+## Shrinkage {#shrinkage}
+
+Clay shrinks as it dries and fires, so the mould has to be bigger than the finished cup. Enter the sizes you want
+**after firing** and your clay's total shrinkage, and Mud Box makes the mould bigger to suit. An 80 mm cup with 12 %
+shrinkage is 91 mm tall in the mould (80 ÷ 0.88). The size in the mould is shown under the height and the shrinkage.
+
+Only the cup grows. The plaster thickness, keys, clearances, slip well and clips stay as you set them.
+
+**To find your shrinkage:** draw a 100 mm line on a tile cast from the same slip, straight out of the mould. Fire it as
+you would a pot, and measure the line again. If it is 88 mm long, your shrinkage is 12 %.
+
+New designs start at 12 %. A design saved before Mud Box had this setting opens at 0 %, so its mould stays the same. If
+you made it bigger yourself to allow for shrinkage, leave it at 0 %.
+
+If the mould is one-piece, any part of the curve that leans in is red: the plaster would hold the pot there.
+
+## Twist {#twist}
+
+**Total twist** turns the [texture](./texture) round the pot as it rises. A plain round pot looks the same however far it
+is turned, so twist only shows with a texture. **Build-up** (Advanced) sets where it turns most: evenly, or slowly at the
+start, the end or both.
+
+## Built-in cups {#edit}
+
+Designs made before the Profile view use one of two built-in cups, and keep their own settings. **Edit as a profile**
+turns the cup into a curve you can drag. The shape may change slightly. **Belly** and **foot edge radius** below are
+only for these cups.
 
 ## Belly {#belly}
 
-In a three-part mould, the **belly** is the widest point. **Belly height** is how far up it sits. The curve runs
+*Built-in cup.* In a three-part mould, the **belly** is the widest point. **Belly height** is how far up it sits. The curve runs
 smoothly through the foot, the belly and the rim.
 
 <Clip id="pot.belly" caption="A wider belly." />
 
 ## Taper {#draft}
 
-A one-piece mould only lets go if the cup is widest at the rim. Mud Box keeps the foot narrow enough for a slope of at
-least 3° all round. The slope is shown under the sizes.
+A one-piece mould only lets go if the pot gets wider all the way up to the rim, with a slope of at least 3°. The least
+slope is shown under the sizes, and Mud Box warns you if it is too small. The built-in cup is kept to at least 3°.
 
-**Foot edge radius** (Advanced) rounds the edge between the wall and the foot.
+**Foot edge radius** (built-in cup, Advanced) rounds the edge between the wall and the foot.
 
 ## Foot part {#foot-part}
 
-The third part of a three-part mould forms the underside of the cup.
+The third part of a three-part mould forms the underside of the pot. A one-piece mould always makes a flat foot, so the
+foot settings do nothing there.
 
 <Clip id="pot.footStyle" caption="Outside and inset foot parts." />
 

@@ -1,0 +1,213 @@
+import type { Manifold } from 'manifold-3d'
+import type { ManifoldApi } from '../geom/manifold'
+import { minDraft, revolve, REVOLVE_SEGMENTS, steepest as steepestOf, type Profile } from './shape'
+import { rowSpacing, stepsAround, textureOffset, textureReach, type TexturedPot } from './textures'
+import type { MeshArrays, TextureSettings, TwistSettings } from './types'
+
+/**
+ * The pot's outer wall as a grid of points in cast mm, with its texture and twist on it. The solid, the release check
+ * and the clearances all read it, so they can't disagree.
+ */
+export interface Wall {
+  /** The outline without its texture, foot to rim. */
+  plain: Profile
+  /** False for a plain pot, which is made by revolving `plain` instead. */
+  textured: boolean
+  /** Points round each row (a multiple of 4, so some lie exactly on the parting plane), and the rows, foot to rim. */
+  around: number
+  rows: number
+  /** x, y, z of every point, row by row. */
+  points: Float64Array
+  /** The smallest radius in each row: what the wall never comes inside. */
+  inner: Profile
+  /** The largest radius anywhere. */
+  outer: number
+  /** The pot looks the same turned half round, so both sides of a mould are one piece. */
+  sidesMatch: boolean
+}
+
+export interface WallTexture {
+  texture: TextureSettings
+  twist: TwistSettings
+  /** The fired pot. */
+  pot: TexturedPot
+  /** Cast mm per fired mm. */
+  scale: number
+}
+
+/** Least radius a texture may cut the wall down to, fired mm. */
+const LEAST_RADIUS = 1
+const MAX_AROUND = 960
+/** Most points in the grid: a solid with more is slow to build and gains nothing in plastic. */
+const MAX_POINTS = 130_000
+
+export const ease = (easing: TwistSettings['easing'], u: number) =>
+  easing === 'easeIn' ? u * u : easing === 'easeOut' ? 1 - (1 - u) ** 2 : easing === 'easeInOut' ? u * u * (3 - 2 * u) : u
+
+/** `detail` below 1 makes a coarser grid, for a quick look while something is being dragged. */
+export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
+  const textured = !!t && textureReach(t.texture) > 0
+  let around = REVOLVE_SEGMENTS
+  let outline = plain
+  if (textured) {
+    const { texture, twist, pot, scale } = t
+    const steps = stepsAround(texture, pot.circumference)
+    // A twisted pattern moves sideways as it rises, by at most twice its average rate, so it needs closer rows.
+    const turnPerMm = (2 * Math.abs(twist.degrees)) / pot.height
+    const spacing = Math.min(rowSpacing(texture), turnPerMm > 0 ? (4 * 360) / steps / turnPerMm : Infinity)
+    // The fades at the ends are short, so they get rows of their own.
+    const spacingAt = (z: number) => (z < texture.edgeFadeHeight || z > pot.height - texture.edgeFadeHeight ? Math.min(spacing, texture.edgeFadeHeight / 8) : spacing) * scale
+    const lay = (stretch: number) => {
+      const rows: Profile = [plain[0]]
+      for (let i = 1; i < plain.length; i++) {
+        const [[r0, z0], [r1, z1]] = [plain[i - 1], plain[i]]
+        let z = z0
+        while (z1 - z > 1e-9) {
+          const step = spacingAt(z / scale) * stretch
+          z = z + step * 1.3 >= z1 ? z1 : z + step
+          rows.push([r0 + ((r1 - r0) * (z - z0)) / (z1 - z0), z])
+        }
+        if (z1 === z0) rows.push(plain[i])
+      }
+      return rows
+    }
+    around = Math.min(Math.max(steps * detail, REVOLVE_SEGMENTS), MAX_AROUND)
+    outline = lay(1 / detail)
+    const over = Math.sqrt((around * outline.length) / MAX_POINTS)
+    if (over > 1) {
+      around = Math.max(around / over, REVOLVE_SEGMENTS)
+      outline = lay(over / detail)
+    }
+    around = 4 * Math.ceil(around / 4)
+  }
+  const rows = outline.length
+  const points = new Float64Array(rows * around * 3)
+  const inner: Profile = []
+  let outer = 0
+  let sidesMatch = true
+  // Exactly 0 on the parting plane, where rounding would leave slivers.
+  const directions = Array.from({ length: around }, (_, i) => {
+    const angle = (2 * Math.PI * i) / around
+    return { angle, cos: i % (around / 2) === around / 4 ? 0 : Math.cos(angle), sin: i % (around / 2) === 0 ? 0 : Math.sin(angle) }
+  })
+  const radii = new Float64Array(around)
+  outline.forEach(([r, z], row) => {
+    let least = Infinity
+    const height = textured ? Math.min(z / t.scale, t.pot.height) : 0
+    const twist = textured ? ((t.twist.degrees * Math.PI) / 180) * ease(t.twist.easing, height / t.pot.height) : 0
+    for (let i = 0; i < around; i++) {
+      const { angle, cos, sin } = directions[i]
+      let radius = r
+      if (textured) {
+        const fired = r / t.scale
+        const offset = textureOffset(t.texture, { angle, twist, height, radius: fired }, t.pot)
+        radius = Math.max(fired + offset, Math.min(LEAST_RADIUS, fired)) * t.scale
+      }
+      radii[i] = radius
+      least = Math.min(least, radius)
+      outer = Math.max(outer, radius)
+      points.set([radius * cos, radius * sin, z], (row * around + i) * 3)
+    }
+    inner.push([least, z])
+    for (let i = 0; i < around / 2 && sidesMatch; i++) if (Math.abs(radii[i] - radii[i + around / 2]) > 0.002) sidesMatch = false
+  })
+  return { plain, textured, around, rows, points, inner, outer, sidesMatch }
+}
+
+/** The solid with the wall as its side: `below` and `above` are round, and carry the outline on past the foot and the rim. */
+export function wallSolid(api: ManifoldApi, wall: Wall, below: Profile = [], above: Profile = []): Manifold {
+  if (!wall.textured) return revolve(api, [...below, ...wall.plain, ...above])
+  const n = wall.around
+  const plainRows = (profile: Profile) =>
+    profile.flatMap(([r, z]) => Array.from({ length: n }, (_, i) => [r * wallCos(i, n), r * wallSin(i, n), z]).flat())
+  const total = below.length + wall.rows + above.length
+  const positions = new Float32Array((total * n + 2) * 3)
+  positions.set(plainRows(below), 0)
+  positions.set(wall.points, below.length * n * 3)
+  positions.set(plainRows(above), (below.length + wall.rows) * n * 3)
+  const [low, high] = [total * n, total * n + 1]
+  positions.set([0, 0, positions[2]], low * 3)
+  positions.set([0, 0, positions[(low - 1) * 3 + 2]], high * 3)
+  const indices = new Uint32Array(((total - 1) * n * 2 + 2 * n) * 3)
+  let at = 0
+  const triangle = (a: number, b: number, c: number) => {
+    indices[at++] = a
+    indices[at++] = b
+    indices[at++] = c
+  }
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n
+    triangle(low, next, i)
+    for (let row = 0; row < total - 1; row++) {
+      const [a, b, c, d] = [row * n + i, row * n + next, (row + 1) * n + next, (row + 1) * n + i]
+      triangle(a, b, c)
+      triangle(a, c, d)
+    }
+    triangle(high, (total - 1) * n + i, (total - 1) * n + next)
+  }
+  return new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices }))
+}
+const wallCos = (i: number, n: number) => (i % (n / 2) === n / 4 ? 0 : Math.cos((2 * Math.PI * i) / n))
+const wallSin = (i: number, n: number) => (i % (n / 2) === 0 ? 0 : Math.sin((2 * Math.PI * i) / n))
+
+/** How the pot leaves the plaster: two sides that pull apart, or up out of one block. */
+export type Release = 'sides' | 'up'
+
+/** What the plaster holds on to, and how steep the wall is. */
+export interface ReleaseCheck {
+  /** The parts of the wall that lock into the plaster (cast mm, cup space), or null when it all lets go. */
+  locking: MeshArrays | null
+  /** How far round from the seam the locking reaches, degrees. */
+  lockedTo: number
+  /** Least outward slope on the way up, and the steepest ledge when it prints standing on its rim, degrees from upright. */
+  leastDraft: number
+  steepest: number
+}
+
+/** A wall may face this far against the pull and still let go: rounding, and far less than the plastic's own layers. */
+const HOLD = Math.sin((0.5 * Math.PI) / 180)
+
+/**
+ * Checks every face of the wall against the way the plaster comes off. A side pulls straight away from the parting plane,
+ * so its half of the pot must nowhere face back towards that plane. A one-piece mould lets the pot out upwards, so
+ * nowhere may the wall face up.
+ */
+export function checkRelease(wall: Wall, release: Release): ReleaseCheck {
+  const { points: p, around: n, rows } = wall
+  const locked: number[] = []
+  let [leastDraft, steepest, lockedTo] = [90, 0, 0]
+  const face = (a: number, b: number, c: number) => {
+    const [ax, ay, az] = [p[a * 3], p[a * 3 + 1], p[a * 3 + 2]]
+    const [ux, uy, uz] = [p[b * 3] - ax, p[b * 3 + 1] - ay, p[b * 3 + 2] - az]
+    const [vx, vy, vz] = [p[c * 3] - ax, p[c * 3 + 1] - ay, p[c * 3 + 2] - az]
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+    const length = Math.hypot(nx, ny, nz)
+    if (length < 1e-9) return
+    const up = Math.asin(nz / length) * (180 / Math.PI)
+    leastDraft = Math.min(leastDraft, -up)
+    steepest = Math.max(steepest, up)
+    const middle = ay + (uy + vy) / 3
+    const against = release === 'up' ? nz / length : (-Math.sign(middle) * ny) / length
+    if (against <= HOLD) return
+    locked.push(a, b, c)
+    lockedTo = Math.max(lockedTo, (Math.atan2(Math.abs(middle), Math.abs(ax + (ux + vx) / 3)) * 180) / Math.PI)
+  }
+  for (let row = 0; row < rows - 1; row++)
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n
+      const [a, b, c, d] = [row * n + i, row * n + next, (row + 1) * n + next, (row + 1) * n + i]
+      face(a, b, c)
+      face(a, c, d)
+    }
+  // A plain pot's outline gives these exactly; its facets are very slightly flatter.
+  if (!wall.textured) [leastDraft, steepest] = [minDraft(wall.plain), steepestOf(wall.plain)]
+  if (locked.length === 0) return { locking: null, lockedTo: 0, leastDraft, steepest }
+  const positions = new Float32Array(locked.length * 3)
+  // Just proud of the pot, so it shows on top of it.
+  locked.forEach((v, i) => {
+    const [x, y, z] = [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]
+    const k = 1 + 0.08 / Math.max(Math.hypot(x, y), 1)
+    positions.set([x * k, y * k, z], i * 3)
+  })
+  return { locking: { positions, indices: Uint32Array.from(locked, (_, i) => i) }, lockedTo, leastDraft, steepest }
+}

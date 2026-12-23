@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate'
 import type { MouldResult, PieceResult, Project } from '../core/types'
 import { serializeSession, sessionFileName, safeName } from '../io/session'
 import { fileStamp, pieceFileName, writeBinaryStl } from '../io/stl'
-import { pieceLabel, PART_LABEL, SHARING_NOTE } from './labels'
+import { pieceLabel, PART_LABEL, sharingNote } from './labels'
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -28,10 +28,11 @@ export function printList(project: Project, result: MouldResult): string {
   return [
     `${project.name || 'Untitled mould'}: what to print`,
     '',
+    ...(project.shrinkagePercent > 0 ? [`Made bigger for ${project.shrinkagePercent}% clay shrinkage.`, ''] : []),
     ...result.pieces.map((p) => `${p.count} x ${pieceLabel(p.name)}: ${p.size.map((n) => n.toFixed(0)).join(' x ')} mm`),
     '',
     'Print every piece the way up it comes in its file, without supports.',
-    SHARING_NOTE[project.mouldType],
+    sharingNote(project.mouldType, result.sidesMatch),
     '',
     'Plaster to pour (mix a little more):',
     ...result.parts.map((p) => `${PART_LABEL[p.name]}: ${(p.pouredVolume / 1000).toFixed(0)} cm3`),

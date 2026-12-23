@@ -1,14 +1,16 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { defaultMould, defaultProject, normalizeProject, sanitizeMould, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import { insertAt, longestGap } from '../core/profile'
+import { cupAsPot, resizePoints } from '../core/pot'
+import { defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { MouldSettings, MouldType, Project, TaperedCupParams, TestCupParams } from '../core/types'
+import type { Attractor, ControlPoint, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
 export type UiMode = 'simple' | 'advanced'
 /** The sidebar's tabs, in the order you use them. */
-export const SIDEBAR_TABS = ['start', 'pot', 'mould', 'parts', 'review'] as const
+export const SIDEBAR_TABS = ['start', 'form', 'texture', 'mould', 'parts', 'review'] as const
 export type SidebarTab = (typeof SIDEBAR_TABS)[number]
 /** A message at the top of the view: info fades by itself, errors stay until dismissed. */
 export interface Notice {
@@ -16,7 +18,8 @@ export interface Notice {
   text: string
 }
 
-const STORAGE_KEY = 'mud-box-v1'
+/** The preview of the next version keeps its own design, so trying it can't change the one in the live app. */
+const STORAGE_KEY = typeof __PREVIEW__ !== 'undefined' && __PREVIEW__ ? 'mud-box-preview-v1' : 'mud-box-v1'
 /** Whether this browser had a design saved when the page opened. */
 export const HAD_SAVED_WORK = (() => {
   try {
@@ -41,8 +44,8 @@ export function sanitizeSnooze(t: unknown, now = Date.now()): number {
 /** `?nowelcome` in the address skips the welcome screen (for testing and screenshots). */
 const NO_WELCOME = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nowelcome')
 
-/** Plaster parts, PLA pieces laid out as printed, or the whole mould pulled apart. */
-export type ViewMode = 'plaster' | 'pieces' | 'assembled'
+/** The pot's outline to edit, then the plaster parts, PLA pieces laid out as printed, or the whole mould pulled apart. */
+export type ViewMode = 'profile' | 'plaster' | 'pieces' | 'assembled'
 
 interface State {
   project: Project
@@ -57,6 +60,21 @@ interface State {
   helpTips: boolean
   /** The welcome screen stays hidden until this time (epoch ms; 0 = show it on every visit). */
   welcomeSnoozeUntil: number
+  /** Height and diameter change together. */
+  lockProportions: boolean
+  setLockProportions: (on: boolean) => void
+  /** The same for a bubble's width and height. */
+  lockBubbles: boolean
+  setLockBubbles: (on: boolean) => void
+  /** Not saved: the Plaster view shows the pot without the plaster. */
+  potOnly: boolean
+  setPotOnly: (on: boolean) => void
+  /** Not saved: the attractor being edited. Never at the same time as a point. */
+  selectedAttractor: string | null
+  selectAttractor: (id: string | null) => void
+  /** Not saved: the control point being edited. */
+  selectedPoint: number | null
+  selectPoint: (i: number | null) => void
   /** Not saved: the welcome screen is open; the message on show. */
   welcomeOpen: boolean
   notice: Notice | null
@@ -72,7 +90,24 @@ interface State {
   setWelcomeOpen: (open: boolean) => void
   notify: (n: Notice | null) => void
   setMouldType: (t: MouldType) => void
+  setShrinkage: (percent: number) => void
   setShape: (patch: Partial<TestCupParams>) => void
+  setPot: (patch: Partial<PotDesign>) => void
+  setTexture: (patch: Partial<TextureSettings>) => void
+  setTwist: (patch: Partial<TwistSettings>) => void
+  /** Adds an attractor and selects it. */
+  addAttractor: (a: Omit<Attractor, 'id'>) => void
+  setAttractor: (id: string, patch: Partial<Attractor>) => void
+  removeAttractor: (id: string) => void
+  /** Scales the drawn pot to a fired height or widest diameter. */
+  resizePot: (to: { height: number } | { diameter: number }) => void
+  /** Moves a point (rounded to 0.1 mm) or changes its weight. */
+  movePoint: (i: number, patch: Partial<ControlPoint>) => void
+  /** Adds a point there, or half way along the longest gap, and selects it. */
+  addPoint: (at?: { height: number; radius: number }) => void
+  deletePoint: (i: number) => void
+  /** Turns the built-in cup in use into a drawn pot. */
+  editAsProfile: () => void
   setTaperedCup: (patch: Partial<TaperedCupParams>) => void
   setMould: (patch: Partial<MouldSettings>) => void
   /** A new design: everything back to its default. */
@@ -83,12 +118,27 @@ interface State {
   setView: (v: ViewMode) => void
 }
 
+const tenth = (v: number) => Math.round(v * 10) / 10
+const withPoints = (project: Project, points: ControlPoint[]) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, points }) } })
+
+const withTexture = (project: Project, patch: Partial<TextureSettings>) => ({ project: { ...project, pot: { ...project.pot, texture: sanitizeTexture({ ...project.pot.texture, ...patch }) } } })
+
 export const useStore = create<State>()(
   persist(
     (set) => ({
       project: defaultProject(),
       theme: 'system',
-      view: 'assembled',
+      view: 'profile',
+      lockProportions: false,
+      setLockProportions: (lockProportions) => set({ lockProportions }),
+      selectedPoint: null,
+      selectPoint: (selectedPoint) => set({ selectedPoint, selectedAttractor: null }),
+      potOnly: false,
+      setPotOnly: (potOnly) => set({ potOnly }),
+      selectedAttractor: null,
+      selectAttractor: (selectedAttractor) => set({ selectedAttractor, selectedPoint: null }),
+      lockBubbles: true,
+      setLockBubbles: (lockBubbles) => set({ lockBubbles }),
       sidebarTab: 'start',
       uiMode: 'simple',
       helpTips: true,
@@ -98,20 +148,50 @@ export const useStore = create<State>()(
       welcomeOpen: !NO_WELCOME,
       notice: null,
       setName: (name) => set((s) => ({ project: { ...s.project, name: name.slice(0, 80) } })),
-      restoreProject: (project) => set({ project }),
-      loadProject: (p) => set({ project: normalizeProject(p) }),
+      restoreProject: (project) => set((s) => ({ project, selectedPoint: s.selectedPoint !== null && s.selectedPoint < project.pot.points.length ? s.selectedPoint : null })),
+      loadProject: (p) => set({ project: normalizeProject(p), selectedPoint: null }),
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setUiMode: (uiMode) => set({ uiMode }),
       setHelpTips: (helpTips) => set({ helpTips }),
       setWelcomeSnoozeUntil: (t) => set({ welcomeSnoozeUntil: sanitizeSnooze(t) }),
       setWelcomeOpen: (welcomeOpen) => set({ welcomeOpen }),
       notify: (notice) => set({ notice }),
+      setShrinkage: (shrinkagePercent) => set((s) => ({ project: normalizeProject({ ...s.project, shrinkagePercent }) })),
       setMouldType: (mouldType) => set((s) => ({ project: { ...s.project, mouldType } })),
+      setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint })),
+      setTexture: (patch) => set((s) => withTexture(s.project, patch)),
+      setTwist: (patch) => set((s) => ({ project: { ...s.project, pot: { ...s.project.pot, twist: sanitizeTwist({ ...s.project.pot.twist, ...patch }) } } })),
+      addAttractor: (a) =>
+        set((s) => {
+          const { attractors } = s.project.pot.texture
+          if (attractors.length >= MAX_ATTRACTORS) return s
+          const id = `attractor-${Date.now().toString(36)}-${attractors.length}`
+          return { ...withTexture(s.project, { attractors: [...attractors, { ...a, id }] }), selectedAttractor: id, selectedPoint: null }
+        }),
+      setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
+      removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
+      resizePot: (to) => set((s) => withPoints(s.project, resizePoints(s.project.pot.points, to, s.lockProportions))),
+      movePoint: (i, patch) =>
+        set((s) => {
+          const moved = { ...patch, ...(patch.height === undefined ? {} : { height: tenth(patch.height) }), ...(patch.radius === undefined ? {} : { radius: tenth(patch.radius) }) }
+          return withPoints(s.project, s.project.pot.points.map((p, at) => (at === i ? { ...p, ...moved } : p)))
+        }),
+      addPoint: (at) =>
+        set((s) => {
+          const { points } = s.project.pot
+          if (points.length >= POINTS.max) return s
+          const { height, radius } = at ?? longestGap(points)
+          const i = insertAt(points, height)
+          return { ...withPoints(s.project, [...points.slice(0, i), { height: tenth(height), radius: tenth(radius), weight: 1 }, ...points.slice(i)]), selectedPoint: i, selectedAttractor: null }
+        }),
+      deletePoint: (i) =>
+        set((s) => (s.project.pot.points.length <= POINTS.min ? s : { ...withPoints(s.project, s.project.pot.points.filter((_, at) => at !== i)), selectedPoint: null })),
+      editAsProfile: () => set((s) => ({ project: { ...s.project, potSource: 'profile', pot: sanitizePot(cupAsPot(s.project)) }, view: 'profile', selectedPoint: null })),
       setTaperedCup: (patch) =>
         set((s) => ({ project: { ...s.project, taperedCup: sanitizeTaperedCup({ ...s.project.taperedCup, ...patch }) } })),
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
       setMould: (patch) => set((s) => ({ project: { ...s.project, mould: sanitizeMould({ ...s.project.mould, ...patch }) } })),
-      newProject: () => set({ project: defaultProject() }),
+      newProject: () => set({ project: defaultProject(), view: 'profile', selectedPoint: null }),
       resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould() } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),
@@ -127,13 +207,14 @@ export const useStore = create<State>()(
         if (mould) for (const [key, was] of Object.entries(old)) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system'
         // 'boxes' was the name of the pieces view before the boxes came apart into pieces.
-        const view = p.view === 'plaster' ? 'plaster' : p.view === 'pieces' || (p.view as string) === 'boxes' ? 'pieces' : 'assembled'
-        const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
+        const view = !persisted ? current.view : p.view === 'plaster' || p.view === 'profile' ? p.view : p.view === 'pieces' || (p.view as string) === 'boxes' ? 'pieces' : 'assembled'
+        // The Form tab was called Pot.
+        const sidebarTab = (p.sidebarTab as string) === 'pot' ? 'form' : SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const welcomeSnoozeUntil = sanitizeSnooze(p.welcomeSnoozeUntil)
         return {
           ...current,
@@ -141,6 +222,8 @@ export const useStore = create<State>()(
           theme,
           view,
           sidebarTab,
+          lockProportions: p.lockProportions === true,
+          lockBubbles: p.lockBubbles !== false,
           uiMode: resolveUiMode(persisted),
           helpTips: p.helpTips !== false,
           printBed: PRINT_BEDS.includes(p.printBed as PrintBed) ? (p.printBed as PrintBed) : DEFAULT_BED,

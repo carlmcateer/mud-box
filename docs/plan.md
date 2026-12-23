@@ -29,7 +29,6 @@ Items marked **[proposed]** are suggestions still to be agreed. Items marked **[
 
 ### Not in version 1
 
-- Drawing shapes inside the app (see decision 1)
 - Handles, spouts and other shapes that need four or more parts
 - Curved or stepped parting surfaces
 - Several pieces in one mould
@@ -53,7 +52,7 @@ Items marked **[proposed]** are suggestions still to be agreed. Items marked **[
 
 | Setting | Start at | Note |
 |---|---|---|
-| Clay shrinkage | 12% | [test] Depends on the slip body and firing |
+| Clay shrinkage | 12% | [test] Depends on the slip body and firing. Now the default for new designs |
 | Plaster thickness around the piece | 30 mm | [test] |
 | Box wall thickness | 1.2 mm | [test] Must flex without leaking or bulging |
 | Box floor thickness | 3 mm | [test] Thicker where a foot recess dips into it |
@@ -123,3 +122,11 @@ Each stage ends with something to check. Stages 1 and 4 need a real print and po
 ### Decided (23 December 2026)
 
 All three proposals above were accepted: upload only plus `.mudwire`, 2-part first, and an 80 mm plain round cup as the first test piece. Exports are one STL per box, with a combined 3MF added in stage 5. Shared code is copied from Mud Wire for now.
+
+### Changed since
+
+- **Design in the app.** Decision 1 is reversed: pots are designed in Mud Box, with a Form tab, a Texture tab and a Profile view adapted from Mud Wire. Loading STL, STEP and `.mudwire` files comes later.
+- **Shrinkage** was planned for stage 2, after the first pour. It is in now, at 12% for new designs, and still to be tested.
+- **Textures** must release: they fade out at the seams (45°) and at the foot and rim (4 mm), and are checked against the pull. The starting sizes (1 mm, 12 round, 12 mm bands, 10 mm bubbles) are guesses, still to be tested with a real cast.
+- **Keys** are the same on both sides: raised on the right and hollow on the left, seen face on. The two sides of a pot that looks the same from front and back are then one piece, made with one board.
+- **One-piece moulds** keep every design tool. A shape or texture that won't release gives a warning that suggests a three-part mould.

@@ -1,0 +1,18 @@
+name: Preview
+
+# This branch is published at <pages>/preview/ by the main branch's deploy workflow (only main may deploy to Pages).
+# A push here just asks that workflow to run again, so the preview picks up the change.
+on:
+  push:
+    branches: [preview]
+
+permissions:
+  actions: write
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run deploy.yml --ref main -R "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

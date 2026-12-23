@@ -1,0 +1,221 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import type { Manifold } from 'manifold-3d'
+import { loadManifold, type ManifoldApi } from '../geom/manifold'
+import { useStore } from '../state/store'
+import { defaultProject, defaultTexture, normalizeProject, PRESETS, sanitizeTexture } from './defaults'
+import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup } from './mould'
+import { castPot } from './pot'
+import { attractorWeight, textureOffset, TEXTURES } from './textures'
+import { checkRelease } from './wall'
+import type { Attractor, ControlPoint, Project, TextureSettings, TwistSettings } from './types'
+
+let api: ManifoldApi
+beforeAll(async () => {
+  api = await loadManifold()
+})
+
+/** A small picture: soft grey rings. */
+const picture = { name: 'rings', width: 32, height: 32, data: btoa(String.fromCharCode(...Array.from({ length: 1024 }, (_, i) => Math.round(127 + 127 * Math.cos(Math.hypot((i % 32) - 15.5, Math.floor(i / 32) - 15.5) / 2))))) }
+const textured = (texture: Partial<TextureSettings>, points = PRESETS[0].points, patch: Partial<Project> = {}, twist: TwistSettings = { degrees: 0, easing: 'linear' }): Project => {
+  const d = defaultProject()
+  return { ...d, ...patch, pot: { ...d.pot, points, twist, texture: { ...defaultTexture(), image: picture, ...texture } } }
+}
+const cylinder: ControlPoint[] = [0, 40, 80].map((height) => ({ height, radius: 33, weight: 1 }))
+const TYPES = TEXTURES.map((t) => t.id).filter((t) => t !== 'none')
+const volume = (m: Manifold) => {
+  const v = m.volume()
+  m.delete()
+  return v
+}
+
+describe('every texture', () => {
+  const pot = { height: 80, circumference: 207, seams: true }
+
+  it('closes: the wall at 0° is the wall at 360°', () => {
+    for (const type of TYPES)
+      for (const height of [11, 23.7, 40, 61.3])
+        for (const twist of [0, 1.1]) {
+          const at = (angle: number) => textureOffset({ ...defaultTexture(), image: picture, type, seamFadeAngle: 0 }, { angle, twist, height, radius: 33 }, pot)
+          expect(at(0), type).toBeCloseTo(at(2 * Math.PI), 9)
+          expect(Math.abs(at(1e-6) - at(2 * Math.PI - 1e-6)), type).toBeLessThan(1e-3)
+        }
+  })
+
+  it('is nothing at the foot, the rim and the seams, and never more than the amplitude', () => {
+    for (const type of TYPES) {
+      const t = { ...defaultTexture(), image: picture, type, amplitude: 2 }
+      const at = (angle: number, height: number) => textureOffset(t, { angle, twist: 0.4, height, radius: 33 }, pot)
+      let most = 0
+      for (let a = 0; a < 6.28; a += 0.05) {
+        expect(at(a, 0)).toBeCloseTo(0, 9)
+        expect(at(a, 80)).toBeCloseTo(0, 9)
+        for (let z = 0; z <= 80; z += 2) most = Math.max(most, Math.abs(at(a, z)))
+      }
+      for (const z of [10, 30, 50]) for (const seam of [0, Math.PI]) expect(at(seam, z)).toBeCloseTo(0, 9)
+      expect(most, type).toBeGreaterThan(1.2)
+      expect(most, type).toBeLessThanOrEqual(2)
+    }
+  })
+})
+
+describe('the release check', () => {
+  const locks = (p: Project) => checkRelease(castPot(p).wall, 'sides')
+
+  it('passes every plain pot in a three-part mould', () => {
+    for (const { points } of PRESETS) expect(locks(textured({ type: 'none' }, points)).locking).toBeNull()
+  })
+
+  it('finds what locks: 12 waves on a 66 mm pot', () => {
+    // [amplitude, seam fade, how far from the seam it locks (0 lets go)]
+    const table = [[1, 0, 17], [1, 30, 0], [1, 45, 0], [1.5, 0, 19], [1.5, 30, 17], [1.5, 45, 0], [3, 0, 45], [3, 30, 45], [3, 45, 45]]
+    for (const [amplitude, seamFadeAngle, to] of table) {
+      const r = locks(textured({ type: 'waves', amplitude, seamFadeAngle }, cylinder, { shrinkagePercent: 0 }))
+      expect(Math.abs(r.lockedTo - to), `${amplitude} mm, ${seamFadeAngle}°: ${r.lockedTo}`).toBeLessThan(2.5)
+      expect(r.locking === null).toBe(to === 0)
+    }
+  })
+
+  it('agrees with pulling the finished plaster off the pot', () => {
+    for (const [amplitude, seamFadeAngle, holds] of [[1, 45, false], [1, 0, true], [3, 45, true]] as const) {
+      const s = buildMouldSolids(api, textured({ type: 'waves', amplitude, seamFadeAngle }))
+      const side = placeInCup(s.pours[0].plaster, s.pours[0].toCup)
+      expect(volume(side.intersect(s.cavity))).toBeLessThan(1)
+      const away = side.translate([0, 1, 0])
+      const caught = volume(away.intersect(s.cavity))
+      expect(s.release.locking !== null).toBe(holds)
+      if (holds) expect(caught).toBeGreaterThan(5)
+      else expect(caught).toBeLessThan(1)
+      for (const m of [side, away]) m.delete()
+      deleteSolids(s)
+    }
+  }, 30_000)
+
+  it('warns with a fix, and only suggests three parts for a one-piece mould', () => {
+    expect(buildMould(api, textured({ type: 'waves' })).warnings).toEqual([])
+    const locked = buildMould(api, textured({ type: 'waves', amplitude: 3 }))
+    expect(locked.warnings.join()).toContain('locks into the mould near the seam')
+    expect(locked.locking!.indices.length).toBeGreaterThan(0)
+    const one = buildMould(api, textured({ type: 'waves' }, PRESETS[1].points, { mouldType: 'one-piece' }))
+    expect(one.warnings.join()).toContain('Change to a three-part mould')
+    expect(one.parts[0].name).toBe('one-piece')
+    // A bowl that widens a lot can carry a slight texture that fades out slowly.
+    const bowl = buildMould(api, textured({ type: 'waves', amplitude: 0.5, edgeFadeHeight: 25 }, PRESETS[2].points, { mouldType: 'one-piece' }))
+    expect(bowl.warnings).toEqual([])
+  }, 30_000)
+})
+
+describe('a textured mould', () => {
+  it.each(PRESETS.flatMap(({ name, points }) => TYPES.map((type) => ({ name, points, type }))))('is sound: $name with $type', ({ points, type }) => {
+    // The Tumbler and Bowl also suit one piece, whose plaster only has to be sound here.
+    for (const mouldType of points.every((p, i) => i === 0 || p.radius > points[i - 1].radius) ? (['three-part', 'one-piece'] as const) : (['three-part'] as const)) {
+      const project = textured({ type, count: type === 'alternative' ? 8 : 12 }, points, { mouldType })
+      const s = buildMouldSolids(api, project, 0.5)
+      for (const m of [s.shape, s.cavity, ...s.pours.map((p) => p.plaster), ...s.print.map((p) => p.solid)]) {
+        expect(m.status()).toBe('NoError')
+        expect(pieceCount(m)).toBe(1)
+      }
+      const parts = s.pours.map((p) => placeInCup(p.plaster, p.toCup))
+      parts.forEach((a, i) => {
+        expect(volume(a.intersect(s.cavity))).toBeLessThan(1)
+        parts.slice(i + 1).forEach((b) => expect(volume(a.intersect(b))).toBeLessThan(1))
+      })
+      // Full thickness of plaster beside the furthest the texture reaches.
+      const { wall } = castPot(project)
+      expect(wall.outer).toBeGreaterThan(Math.max(...wall.plain.map(([r]) => r)) - 1e-6)
+      expect(s.pours[0].foot.halfWidth - s.shape.boundingBox().max[0]).toBeGreaterThanOrEqual(project.mould.plasterThickness - 1e-3)
+      parts.forEach((m) => m.delete())
+      deleteSolids(s)
+    }
+  }, 30_000)
+
+  it('uses one board for both sides when they match, and two when they do not', () => {
+    const boards = (p: Project) => {
+      const r = buildMould(api, p, 0.5)
+      expect(r.sidesMatch).toBe(r.pieces.some((x) => x.name === 'side-board'))
+      return r.pieces.filter((x) => x.kind === 'board').map((x) => `${x.name}×${x.count}`)
+    }
+    expect(boards(textured({ type: 'waves', count: 12 }))).toEqual(['side-board×2', 'foot-board×1'])
+    expect(boards(textured({ type: 'waves', count: 12 }, undefined, {}, { degrees: 90, easing: 'easeInOut' }))).toEqual(['side-board×2', 'foot-board×1'])
+    expect(boards(textured({ type: 'waves', count: 13 }))).toEqual(['side-a-board×1', 'side-b-board×1', 'foot-board×1'])
+  }, 30_000)
+
+  it('fits together when the sides differ', () => {
+    const s = buildMouldSolids(api, textured({ type: 'waves', count: 13 }))
+    const parts = s.pours.map((p) => placeInCup(p.plaster, p.toCup))
+    parts.forEach((a, i) => {
+      expect(volume(a.intersect(s.cavity))).toBeLessThan(1)
+      parts.slice(i + 1).forEach((b) => expect(volume(a.intersect(b))).toBeLessThan(1))
+    })
+    parts.forEach((m) => m.delete())
+    deleteSolids(s)
+  }, 30_000)
+
+  it('keeps the skin over the relief cuts, inside the deepest part of the texture', () => {
+    const project = textured({ type: 'waves', amplitude: 2.5, count: 6 })
+    const { wall } = castPot(project)
+    const plain = Math.max(...wall.plain.map(([r]) => r))
+    expect(Math.max(...wall.inner.map(([r]) => r))).toBeLessThan(plain - 1)
+    const s = buildMouldSolids(api, project)
+    const board = s.pours[0]
+    // Straight up from the cut on the axis there is always solid plastic before the plaster.
+    for (const z of [20, 40, 60]) {
+      const hits = board.board.rayCast([0.1, -50, z], [0.1, 200, z]).map((x) => x.position[1])
+      const [low, high] = [Math.min(...hits), Math.max(...hits)]
+      expect(high - low).toBeGreaterThan(project.mould.reliefSkin - 0.05)
+    }
+    deleteSolids(s)
+  }, 30_000)
+
+  it('grows with the clay shrinkage like the rest of the pot', () => {
+    const outer = (shrinkagePercent: number) => castPot(textured({ type: 'waves', amplitude: 2 }, cylinder, { shrinkagePercent })).wall.outer
+    expect(outer(12) / outer(0)).toBeCloseTo(1 / 0.88, 6)
+  })
+})
+
+describe('attractors', () => {
+  const point: Attractor = { id: 'a', kind: 'point', distanceFromAxis: 33, height: 40, secondDistanceFromAxis: 0, secondHeight: 0, angle: 0, reach: 20, effect: 'grow', strength: 100 }
+  const weight = (list: Attractor[], angle: number, height: number, attractorOutside = 0) => attractorWeight({ ...defaultTexture(), attractors: list, attractorOutside }, angle, height, 33)
+
+  it('sit at the middle of side A, and ease off to nothing at their reach', () => {
+    expect(weight([], 0, 40)).toBe(1)
+    expect(weight([point], Math.PI / 2, 40)).toBeCloseTo(1, 9)
+    expect(weight([point], Math.PI / 2, 50)).toBeCloseTo(0.5, 9)
+    expect(weight([point], Math.PI / 2, 61)).toBe(0)
+    expect(weight([point], -Math.PI / 2, 40)).toBe(0)
+    expect(weight([point], -Math.PI / 2, 40, 30)).toBeCloseTo(0.3, 9)
+    expect(weight([{ ...point, angle: 180 }], -Math.PI / 2, 40)).toBeCloseTo(1, 9)
+    expect(weight([{ ...point, effect: 'fade' }], Math.PI / 2, 40)).toBeCloseTo(0, 9)
+    expect(weight([{ ...point, effect: 'fade' }], -Math.PI / 2, 40)).toBe(1)
+  })
+
+  it('as a level plane act all the way round', () => {
+    const plane: Attractor = { ...point, kind: 'plane', distanceFromAxis: -50, secondDistanceFromAxis: 50, secondHeight: 40 }
+    for (const angle of [0, 1, 2, 4]) {
+      expect(weight([plane], angle, 40)).toBeCloseTo(1, 9)
+      expect(weight([plane], angle, 61)).toBe(0)
+    }
+  })
+
+  it('are never selected along with a point', () => {
+    const s = useStore.getState
+    s().newProject()
+    s().selectPoint(1)
+    s().addAttractor(point)
+    expect(s().selectedPoint).toBeNull()
+    expect(s().selectedAttractor).toBe(s().project.pot.texture.attractors[0].id)
+    s().selectPoint(1)
+    expect(s().selectedAttractor).toBeNull()
+    s().newProject()
+  })
+})
+
+describe('saved textures', () => {
+  it('are clamped, and a broken picture is dropped', () => {
+    const t = sanitizeTexture({ type: 'lava', amplitude: 99, count: 3.6, edgeFadeHeight: 0, attractors: Array.from({ length: 30 }, () => ({ reach: -1 })), image: { ...picture, width: 33 } })
+    expect(t).toMatchObject({ type: 'none', amplitude: 10, count: 4, edgeFadeHeight: 1, image: null })
+    expect(t.attractors).toHaveLength(12)
+    expect(sanitizeTexture({ image: picture }).image).toEqual(picture)
+    const p = textured({ type: 'image', attractors: [{ id: 'q', kind: 'plane', distanceFromAxis: 1, height: 2, secondDistanceFromAxis: 3, secondHeight: 4, angle: 5, reach: 6, effect: 'fade', strength: 7 }] }, undefined, {}, { degrees: 45, easing: 'easeOut' })
+    expect(normalizeProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
+  })
+})

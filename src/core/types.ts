@@ -26,6 +26,92 @@ export interface TaperedCupParams {
   footRadius: number
 }
 
+/** A point that shapes the pot's outline curve. Fired mm; a weight of 1 is a plain curve, and more pulls it closer. */
+export interface ControlPoint {
+  height: number
+  radius: number
+  weight: number
+}
+
+export type TextureType = 'none' | 'waves' | 'verticalWaves' | 'bubbles' | 'alternative' | 'image'
+
+/** A greyscale picture: one byte per pixel, row by row from the top, as base64. */
+export interface TextureImage {
+  name: string
+  width: number
+  height: number
+  data: string
+}
+
+/** A place that brings the texture out, or smooths it away, near it. Fired mm. */
+export interface Attractor {
+  id: string
+  kind: 'point' | 'plane'
+  /** Signed: negative is left of the axis in the Profile view. */
+  distanceFromAxis: number
+  height: number
+  /** The other end of a plane's line. */
+  secondDistanceFromAxis: number
+  secondHeight: number
+  /** Degrees round the pot from the Profile view's plane. */
+  angle: number
+  reach: number
+  effect: 'grow' | 'fade'
+  /** 0 to 100%. */
+  strength: number
+}
+
+export interface TextureSettings {
+  type: TextureType
+  /** How far it stands out from (or cuts into) the plain wall, fired mm. */
+  amplitude: number
+  /** Waves or cells round the pot. */
+  count: number
+  bandHeight: number
+  bandOffset: number
+  bubbleWidth: number
+  bubbleHeight: number
+  image: TextureImage | null
+  imageFit: 'wrap' | 'tile'
+  /** Wrap: % of the pot. Tile: width of a tile, mm. */
+  imageScale: number
+  /** % round the pot, and up it. */
+  imageHorizontalPosition: number
+  imageVerticalPosition: number
+  imageRepeatHorizontal: boolean
+  imageRepeatVertical: boolean
+  imageInvert: boolean
+  /** %: how much the texture weakens away from the peak, and how high up that is. */
+  gradientStrength: number
+  gradientPeak: number
+  attractors: Attractor[]
+  /** Texture left away from every grow attractor, %. */
+  attractorOutside: number
+  /** Three-part only: degrees from each seam over which the texture fades in. */
+  seamFadeAngle: number
+  /** The same at the foot and the rim, mm. */
+  edgeFadeHeight: number
+}
+
+export interface TwistSettings {
+  /** Turn from foot to rim. */
+  degrees: number
+  easing: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
+}
+
+/** A pot drawn in the app, as its fired size. */
+export interface PotDesign {
+  /** Foot to rim. The curve starts on the first and ends on the last. */
+  points: ControlPoint[]
+  footRingDepth: number
+  footRingWidth: number
+  texture: TextureSettings
+  twist: TwistSettings
+}
+
+/** A pot drawn as a profile, or one of the two built-in cups that older designs use. */
+export type PotSource = 'test-cup' | 'profile'
+
 /** One block for a cup that pulls straight out, or two sides split on the axis plus a foot. */
 export type MouldType = 'one-piece' | 'three-part'
 
@@ -84,9 +170,13 @@ export interface Project {
   /** What the design is called: shown in the top bar and used for its saved file. */
   name: string
   mouldType: MouldType
-  /** The cup for the three-part mould. */
+  /** Total linear shrinkage of the clay from the mould to the fired pot, %. The cups below are fired sizes. */
+  shrinkagePercent: number
+  potSource: PotSource
+  pot: PotDesign
+  /** The built-in cup for the three-part mould. */
   shape: TestCupParams
-  /** The cup for the one-piece mould. */
+  /** The built-in cup for the one-piece mould. */
   taperedCup: TaperedCupParams
   mould: MouldSettings
 }
@@ -137,6 +227,10 @@ export interface MouldResult {
   parts: MouldPartResult[]
   pieces: PieceResult[]
   assembly: PlacedPiece[]
+  /** The parts of the cup's wall that lock into the plaster, in cup space, to show in red. */
+  locking: MeshArrays | null
+  /** Both sides of a three-part mould are the same piece, made on one board. */
+  sidesMatch: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */
   draftAngle: number | null
   warnings: string[]

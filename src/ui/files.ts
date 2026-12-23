@@ -9,7 +9,7 @@ export async function openFile(file: File) {
   const st = useStore.getState()
   const n = file.name.toLowerCase()
   try {
-    if (/\.(stl|step|stp|obj|3mf|mudwire)$/.test(n)) throw new Error('Mud Box can’t use your own shapes yet, only its built-in cups. It opens .mudbox designs.')
+    if (/\.(stl|step|stp|obj|3mf|mudwire)$/.test(n)) throw new Error('Mud Box can’t open shapes from other programs yet. Draw yours in the Form tab, or open a .mudbox design.')
     if (!/\.(mudbox|json)$/.test(n)) throw new Error(`“${file.name}” isn’t a Mud Box design. Look for a file ending in .mudbox.`)
     st.loadProject(parseSession(await file.text()))
     st.notify({ kind: 'info', text: `Opened “${file.name}”. Undo brings back the design it replaced.` })

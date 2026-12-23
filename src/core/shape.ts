@@ -102,20 +102,20 @@ export function extendWell(profile: Profile, top: number): Profile {
 }
 
 /** The hollow inside the foot ring, from its middle down to the ring: put in front of a cup's profile. */
-export function footRecess(p: TestCupParams): Profile {
+export function footRecess(p: Pick<TestCupParams, 'footDiameter' | 'footRingDepth' | 'footRingWidth'>): Profile {
   if (p.footRingDepth === 0) return []
   const r = p.footDiameter / 2 - p.footRingWidth
   return [[r - p.footRingDepth * Math.tan(FOOT.recessDraft), p.footRingDepth], [r, 0]]
 }
 
 /** Side of the disc that centres the foot part, bottom to top, smaller by `gap`. Its top is level with the foot. */
-export function footDisc(p: TestCupParams, gap = 0): Profile {
+export function footDisc(p: Pick<TestCupParams, 'footDiameter'>, gap = 0): Profile {
   const r = p.footDiameter / 2 - gap
   return [[r + FOOT.discHeight * Math.tan(FOOT.discDraft), -FOOT.discHeight], [r, 0]]
 }
 
 /** Side of an inset foot `depth` deep, bottom to top, smaller by `gap`: straight, with the locking groove half way. */
-export function footPlug(p: TestCupParams, depth: number, gap = 0): Profile {
+export function footPlug(p: Pick<TestCupParams, 'footDiameter'>, depth: number, gap = 0): Profile {
   const r = p.footDiameter / 2 - gap
   const g = FOOT.lock
   return [[r, -depth], [r, -depth / 2 - g], [r - g, -depth / 2], [r, -depth / 2 + g], [r, 0]]

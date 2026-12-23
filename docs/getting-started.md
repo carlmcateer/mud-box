@@ -22,7 +22,7 @@ In **Start**, pick **One-piece**.
 
 <Clip id="start.mouldType" caption="One-piece: a single block. Three-part: two sides and a foot." />
 
-- **One-piece** is a single block of plaster. The cup has straight sides and is widest at the rim, so it pulls straight
+- **One-piece** is a single block of plaster. The pot widens all the way up to the rim, so it pulls straight
   out. There is less to print and nothing to line up, so it makes a good first test.
 - **Three-part** splits into two sides and a foot. The cup can be wider in the middle than at the rim, and can stand on
   a foot ring.
@@ -34,8 +34,9 @@ won't fit. It treats the bed as square and the height as the same, and never cha
 
 ## 4. Shape the cup {#shape}
 
-Open **Pot** and set the height, rim and foot. See [Pot](./pot). Clay shrinks as it dries and fires, and Mud Box doesn't
-allow for that yet, so make the cup bigger than you want it to finish.
+Open **Form** and pick a preset: **Tumbler** suits a one-piece mould. Drag the points in the [Profile view](./pot#profile)
+to change the shape. Set the height and diameter to the size you want **after firing**. Then set your clay's
+[shrinkage](./pot#shrinkage), and Mud Box makes the mould bigger to suit.
 
 ## 5. Check the mould and parts {#check}
 

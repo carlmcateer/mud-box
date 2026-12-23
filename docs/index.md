@@ -1,15 +1,15 @@
 # What is Mud Box?
 
-Mud Box makes the box you pour plaster into. You choose a cup, print the plastic pieces, clip them together and pour.
-The plaster that comes out is a slip-casting mould for that cup.
+Mud Box makes the box you pour plaster into. You draw a pot, print the plastic pieces, clip them together and pour.
+The plaster that comes out is a slip-casting mould for that pot.
 
-<Clip id="welcome.overview" caption="Choose a cup, print, clip, pour, release." />
+<Clip id="welcome.overview" caption="Choose a pot, print, clip, pour, release." />
 
 It runs in your browser. Nothing you design is uploaded.
 
 ::: warning Still being tested
 Mud Box is new. The sizes and gaps it starts with are sensible guesses until enough moulds have been printed and poured.
-Make a small mould first. For now it works with two built-in cups; using your own shape comes later.
+Make a small mould first. Shapes from other programs can't be opened yet.
 :::
 
 ## Where to start {#start}

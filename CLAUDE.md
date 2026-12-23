@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Mud Box is a browser-only app (Vite + React 19 + TypeScript + three.js/R3F + zustand + Tailwind v4, with `manifold-3d` for solid geometry) that turns a pottery shape into 3D-printable PLA mould boxes. Plaster poured into the boxes makes a multi-part slip-casting mould. It is the sister app of Mud Wire (`../mud_path`), and much of its shell is copied from there. The design, stages and starting values are in `docs/plan.md`.
 
-**Current stage: 1 of 5.** Two built-in test cups: one for a three-part mould (two keyed sides and a foot), one tapered for a one-piece mould. Both have a slip well above the rim (stage 3's foot, foot ring and reservoir were brought forward because a real test needs them). Each pour uses a kit of PLA pieces that come apart afterwards (board, two U-walls, two clips), exported as one STL per distinct piece. Stage 2 (import, shrinkage, undercut check) waits until a real print and pour of the stage-1 boxes has confirmed that they release and fit.
+**Current stage: 1 of 5**, plus in-app design (docs/plan.md, "Changed since"). Pots are drawn as a profile curve and made as a three-part mould (two keyed sides and a foot) or a one-piece one. Older designs use one of two built-in cups. All have a slip well above the rim (stage 3's foot, foot ring and reservoir were brought forward because a real test needs them). Each pour uses a kit of PLA pieces that come apart afterwards (board, two U-walls, two clips), exported as one STL per distinct piece. File import waits until a real print and pour of the stage-1 boxes has confirmed that they release and fit.
 
 ## Commands
 
@@ -25,8 +25,14 @@ The data flows in one direction:
 
 **Project → Shape → Plaster parts → PLA pieces → (views | checks | STL export)**
 
-- **`Project`** (`src/core/types.ts`): `mouldType`, `shape` (the three-part cup), `taperedCup` (the one-piece cup) and `mould` (`MouldSettings`: plaster thickness, box wall and floor, keys). Every parameter name is spelled out in full.
+- **`Project`** (`src/core/types.ts`): `mouldType`, `shrinkagePercent`, `potSource` (`profile` for a drawn pot, `test-cup` for older designs), `pot` (`PotDesign`: control points and foot ring), `shape` and `taperedCup` (the built-in cups) and `mould` (`MouldSettings`: plaster thickness, box wall and floor, keys). Every parameter name is spelled out in full.
 - **`src/core/defaults.ts`**: defaults and `normalizeProject` / `sanitizeShape` / `sanitizeMould`, which clamp every field. Anything loaded (localStorage, `.mudbox` files through `src/io/session.ts`) goes through them. **When you add a field to `Project`, add its default and its clamping there.**
+- **Shrinkage.** The project holds **fired** sizes. `castPot` (`src/core/pot.ts`) is the only place they are scaled up, by `1 / (1 - shrinkagePercent / 100)`; everything after it is in cast mm. Mould settings are never scaled. A saved project without the field loads at 0% so its mould doesn't change; only a new design gets `DEFAULT_SHRINKAGE`.
+- **The pot.** `castPot` gives the mould builders one outline and foot size, whichever source it came from; `firedOutline` gives the UI the same in fired mm. The curve (`src/core/profile.ts`, `nurbs.ts`) is sampled 800 times and `thin`ned for the solid. A profile that folds back throws, and nothing is built.
+- **The wall.** `makeWall` (`src/core/wall.ts`) is a (row, angle) grid of the pot's surface in cast mm. `wallSolid`, `checkRelease`, and the clearances (`outer` for plaster and keys, `inner` for relief cuts) all read it. Its rows have a multiple of 4 points, so some lie exactly on the parting plane. An untextured pot is still made with `revolve`. `sidesMatch` is false when the texture differs from front to back: then there are `side-a-board` and `side-b-board` instead of one `side-board`.
+- **Textures** (`src/core/textures.ts`): offset = amplitude × pattern × `textureWeight` (gradient, attractors, seam fade, edge fade). Only the pattern turns with the twist. The edge fade is at least 1 mm because the foot part and the slip well are round. Attractor angles count from the Profile view's plane, 90° from the seam.
+- **Release check** (`checkRelease`): every face of the wall against the pull (±y for sides, up for one piece). Whatever locks is `MouldResult.locking`, drawn red. It warns and never blocks.
+- **One-piece limits warn, never block** (the user's rule): every tool stays available, and a shape that won't release gets a warning that suggests a three-part mould.
 - **`src/geom/manifold.ts`**: `loadManifold(wasmUrl?)` loads the wasm once (the worker passes a Vite `?url`; under vitest the package finds the file itself). `toArrays` turns a manifold into indexed arrays.
 - **`src/core/shape.ts`**: profiles as (radius, z) points, revolved about Z: the three-part cup (Catmull-Rom through foot, belly and rim), the one-piece cup (`taperedProfile`), the slip well (`withGallery`), the foot ring's hollow (`footRecess`) and the foot part's disc (`footDisc`). Also `minDraft` and `steepest`.
 - **`src/core/casting.ts`**: `castingKit` makes what every pour shares, in cast space (board top at y = 0, plaster poured from +y), from a `Footprint`:
@@ -38,12 +44,12 @@ The data flows in one direction:
   - **T-rails and clips** (`RAIL`, `CLIP`): dovetail beads with 45° slopes pull the flanges together under load. Each clip is **two parts, printed in different orientations on purpose**: the jaw stands up (layers run round the C and resist it opening), the handle lies flat (layers run along the pull). The handle's spine goes through a tunnel in the jaw and snaps out in a recess at its foot, so pulling squeezes the jaw rather than splitting its layers. Don't merge them or turn them. **Pry slots** (`PRY`) in the flanges' meeting faces take the key on the end of a handle's grip, which spreads the walls; the flange inside them stays whole so the seam doesn't leak. **Brim ears** (`clipBrimEars`, `EARS`, `withEars` in mould.ts) are added to the jaw's print only, never to the assembled clip.
 - **`src/core/mould.ts`**: `buildMouldSolids` builds manifolds (the caller must `deleteSolids`); `buildMould` turns them into a plain `MouldResult`.
   - Every pour is a `PourSolids` in its own cast space, with `toCup` to place it round the cup. `shape` is the cup; `cavity` adds the slip well.
-  - **Three-part**: sides A and B split at y = 0, from the bottom of the foot disc to the top of the slip well. A gets the key hollows, B bumps smaller by `keyClearance`; both boards are as thick as B's dips need, so the sides share walls. The **foot** is poured from below; its tapered disc centres it in the sides and its boss hollows out the foot ring. The disc starts at the foot's own edge: a wider one would be an overhang on the side boards. The foot board has no relief cuts (the sunken disc stops it folding).
+  - **Three-part**: sides A and B split at y = 0, from the bottom of the foot disc to the top of the slip well. Seen face on, each side has raised keys on the right and hollows on the left (raised ones smaller by `keyClearance`), so side B is side A turned half round and one `side-board` makes both. The **foot** is poured from below; its tapered disc centres it in the sides and its boss hollows out the foot ring. The disc starts at the foot's own edge: a wider one would be an overhang on the side boards. The foot board has no relief cuts (the sunken disc stops it folding).
   - **Foot style** (`footStyle`): `outside` is the slab above. `inset` is a round plug (`footPlug`) as deep as the plaster is thick, at the foot's own diameter, inside the sides, which run down past it. A ridge in the sides locks into its V groove, so the sides must come off first. It is cast in round walls (`Footprint.round`): no bevel where it meets the pot, and the ridge that forms its groove is inside the walls.
-  - **One-piece**: the tapered cup stands on its slip well, rim-down on the board, and plaster covers it. `sanitizeTaperedCup` keeps at least `MIN_DRAFT`, so it can't be undercut.
+  - **One-piece**: the pot stands on its slip well, rim-down on the board, and plaster covers it. `minDraft` drives the release warnings; only the built-in tapered cup is clamped to `MIN_DRAFT`.
   - **Air release** (`airRelease`, `AIR`, `airValve` in casting.ts): a loose plug in a 45° seat, flush with the middle of the pot's foot, on the one-piece board and the foot board (not the sides: it would mark the pot). Plaster presses it shut; air from the cone socket under the board (`airSocketDiameter`, for a blow gun's rubber tip) lifts it. Relief cuts stop `AIR.surround` short of it so air can't escape. Left out, with a warning, when the foot is too small.
   - Cutting tools overshoot faces by `OVERCUT` so no two faces are coplanar.
-- **`useMould`** (`src/ui/useMould.ts`) runs `buildMould` in `src/workers/mould.worker.ts`. Arrays come back as transferables, and only the newest request is applied.
+- **`useMould`** (`src/ui/useMould.ts`) runs `buildMould` in `src/workers/mould.worker.ts`. A textured pot is built coarsely (`detail`) while it changes, then in full once it settles. Arrays come back as transferables, and only the newest request is applied.
 - **Free every manifold.** Wasm memory isn't garbage-collected: delete temporaries, and anything `decompose()` returns (see `pieceCount`).
 
 ### State
@@ -52,13 +58,14 @@ The data flows in one direction:
 
 ### Help, modes and docs
 
-- **Sidebar tabs** follow the order of work: Start, Pot, Mould, Parts, Review.
+- **Sidebar tabs** follow the order of work: Start, Form, Texture, Mould, Parts, Review. The **Profile view** (`ProfileEditor.tsx`) is an SVG in fired mm; its view box is frozen while dragging.
 - **Help cards.** `src/help/topics.ts` is one table (title, body, clip, docs link). Give a control its card with the `help` prop. Every new control needs a topic, and every topic a docs heading with an explicit `{#anchor}`.
 - **Simple and Advanced.** Wrap an expert control in `<Adv inUse={…}>`, or give a `Section` `advanced={{ inUse }}`. `inUse` must be true whenever the value differs from its default, so nothing shapes the mould out of sight. Switching never changes the design.
 - **Warnings.** Each needs an entry in `src/help/warnings.ts` and a section in `docs/troubleshooting.md` that quotes it.
 - **Docs** (`docs/*.md`, VitePress) build into `dist/docs`. `docs/plan.md` is the design doc and is left out of the site.
 - **Clips** (`public/help/clips`) are rendered from the real geometry: with the dev server running, open `/clips.html` (`?only=<id>` for one) and press the button. Specs are in `src/help/clipSpecs.ts`. Re-render them when the geometry they show changes.
 - **New version:** bump `package.json`, `src/version.ts`, `src/help/whatsNew.ts` and `docs/changelog.md` together. `src/help/help.test.ts` checks all of the above.
+- **Preview site.** Pushing the `preview` branch re-runs main's deploy, which builds that branch into `/preview/` (`.github/workflows/preview.yml` and the preview steps in `deploy.yml`). The preview build (`__PREVIEW__`) has its own localStorage key and a badge.
 - **Offline:** the PWA service worker caches the app but not the docs or clips.
 
 ### Coordinates

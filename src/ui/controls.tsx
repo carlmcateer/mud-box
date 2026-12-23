@@ -126,7 +126,13 @@ export function NumberField({
   const commit = (s: string) => {
     setText(s)
     const v = Number(s)
-    if (s.trim() !== '' && Number.isFinite(v)) onChange(v)
+    // Out of range is often only half typed (the 1 of 100), so it waits for the field to be left.
+    if (s.trim() !== '' && Number.isFinite(v) && v >= min && v <= max) onChange(v)
+  }
+  const leave = () => {
+    const v = Number(text)
+    if (text.trim() !== '' && Number.isFinite(v) && (v < min || v > max)) onChange(Math.min(Math.max(v, min), max))
+    setText(String(value))
   }
   return (
     <div className={disabled ? 'pointer-events-none opacity-50' : ''}>
@@ -146,7 +152,8 @@ export function NumberField({
             max={max}
             step={step}
             onChange={(e) => commit(e.target.value)}
-            onBlur={() => setText(String(value))}
+            onBlur={leave}
+            onKeyDown={(e) => e.key === 'Enter' && leave()}
             className="w-[4.5rem] bg-transparent px-2 py-1 text-right text-xs tabular-nums outline-none"
           />
           {unit && <span className="pr-2 text-[11px] text-muted">{unit}</span>}

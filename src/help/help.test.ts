@@ -45,7 +45,7 @@ describe('help', () => {
   })
 
   it('every warning is explained in Troubleshooting, in its own words', () => {
-    const source = read('src/core/mould.ts') + read('src/core/printBed.ts')
+    const source = read('src/core/mould.ts') + read('src/core/pot.ts') + read('src/core/printBed.ts')
     const docs = read('docs/troubleshooting.md').replace(/\s+/g, ' ')
     for (const w of WARNING_HELP) {
       expect(source, w.says).toContain(w.says)

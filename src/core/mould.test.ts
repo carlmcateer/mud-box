@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
@@ -16,7 +17,8 @@ const shaped = new Map<string, MouldSolids>()
 const SHAPED = (['octagon', 'round'] as const).flatMap((shape) => (['three-part', 'one-piece'] as const).map((type) => ({ shape, type, key: `${type}, ${shape}` })))
 /** A three-part mould's finished plaster, put together round the cup: side A, side B, foot. */
 const plaster = new Map<MouldSolids, Manifold[]>()
-const project = defaultProject()
+/** The built-in cups at the size they are cast, so the numbers below are the mould's own. */
+const project = { ...defaultProject(), potSource: 'test-cup' as const, shrinkagePercent: 0 }
 const { boxWallThickness: w, boxFloorThickness: f, keyClearance: c, clipClearance: k, reliefSkin, edgeChamfer, sandingAllowance } = project.mould
 const h = project.shape.height
 
@@ -124,14 +126,28 @@ describe.each([
   })
 
   it('registers: each key bump sits in its hollow with the set clearance all round', () => {
-    const slab = api.Manifold.cube([1000, 50, 1000]).translate([-500, 0.001, -500])
-    const bumps = parts()[1].intersect(slab)
-    expect(pieceCount(bumps)).toBe(4)
-    const gap = bumps.minGap(parts()[0], 2)
-    expect(gap).toBeGreaterThan(c - 0.05)
-    expect(gap).toBeLessThan(c + 0.05)
-    slab.delete()
-    bumps.delete()
+    // Side B's keys reach into side A at y > 0, and side A's into side B at y < 0.
+    for (const [mine, other, from] of [[1, 0, 0.001], [0, 1, -50.001]]) {
+      const slab = api.Manifold.cube([1000, 50, 1000]).translate([-500, from, -500])
+      const bumps = parts()[mine].intersect(slab)
+      expect(pieceCount(bumps)).toBe(2)
+      const gap = bumps.minGap(parts()[other], 2)
+      expect(gap).toBeGreaterThan(c - 0.05)
+      expect(gap).toBeLessThan(c + 0.05)
+      // Seen face on, they are on the right of the side they belong to.
+      const bb = bumps.boundingBox()
+      expect(mine === 0 ? bb.min[0] : -bb.max[0]).toBeGreaterThan(0)
+      slab.delete()
+      bumps.delete()
+    }
+  })
+
+  it('has two sides that are the same piece, turned half round', () => {
+    const [a, b] = parts()
+    const turned = a.rotate([0, 0, 180])
+    expect(using(turned.subtract(b), (m) => m.volume())).toBeLessThan(0.1)
+    expect(using(b.subtract(turned), (m) => m.volume())).toBeLessThan(0.1)
+    turned.delete()
   })
 
   it('forms a foot ring, with the foot part centred in the sides by its disc', () => {
@@ -570,7 +586,7 @@ describe('fixed box sizes', () => {
 
 describe('side boards', () => {
   it('print standing on their rim ends, so every layer is a slice across the cup and the flank has no steps', () => {
-    for (const name of ['side-a-board', 'side-b-board']) {
+    for (const name of ['side-board']) {
       const { solid } = solids.print.find((p) => p.name === name)!
       const bb = solid.boundingBox()
       expect(bb.max[2]).toBeCloseTo(h + project.mould.galleryHeight + FOOT.discHeight - 2 * SEAT.fit, 3)
@@ -720,7 +736,7 @@ describe('buildMould', () => {
     const r = buildMould(api, project)
     expect(r.warnings).toEqual([])
     expect(r.parts.map((p) => p.name)).toEqual(['side-a', 'side-b', 'foot'])
-    expect(r.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['side-a-board×1', 'side-b-board×1', 'side-wall×4', 'side-clip-jaw×4', 'side-clip-handle×4', 'foot-board×1', 'foot-air-plug×1', 'foot-wall×2', 'foot-clip-jaw×2', 'foot-clip-handle×2'])
+    expect(r.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['side-board×2', 'side-wall×4', 'side-clip-jaw×4', 'side-clip-handle×4', 'foot-board×1', 'foot-air-plug×1', 'foot-wall×2', 'foot-clip-jaw×2', 'foot-clip-handle×2'])
     expect(r.assembly).toHaveLength(22)
     const one = buildMould(api, { ...project, mouldType: 'one-piece' })
     expect(one.warnings).toEqual([])
@@ -754,6 +770,62 @@ describe('buildMould', () => {
   }, 180_000)
 })
 
+describe('shrinkage', () => {
+  const old = JSON.parse(readFileSync(new URL('./fixtures/before-shrinkage.json', import.meta.url), 'utf8')) as { raw: object; built: { cavity: number; plaster: number; boards: number; foot: number[]; walls: number[] } }[]
+
+  it('leaves designs saved before it was added as they were', () => {
+    for (const { raw, built } of old) {
+      const p = normalizeProject(raw)
+      expect(p.shrinkagePercent).toBe(0)
+      const s = buildMouldSolids(api, p)
+      // Recorded to 0.1 mm³. The keys have moved, so what carries them may differ by rounding: a few mm³ in a litre.
+      const near = (is: number, was: number, within = 0.06) => expect(Math.abs(is - was), JSON.stringify(raw)).toBeLessThan(within)
+      const sides = s.pours.filter((x) => x.name !== 'foot')
+      near(s.cavity.volume(), built.cavity)
+      // The keys have moved since, but each pair of sides still has as many bumps as hollows.
+      near(sides.reduce((sum, x) => sum + x.plaster.volume(), 0), built.plaster, 10)
+      near(sides.reduce((sum, x) => sum + x.board.volume(), 0), built.boards, 10)
+      if (built.foot.length) [s.pours[2].plaster, s.pours[2].board].forEach((x, i) => near(x.volume(), built.foot[i]))
+      s.print.filter((x) => x.kind !== 'board').forEach((x, i) => near(x.solid.volume(), built.walls[i]))
+      deleteSolids(s)
+    }
+  }, 30_000)
+
+  it('makes the pot bigger by 1 / (1 - shrinkage), and nothing else', () => {
+    for (const mouldType of ['three-part', 'one-piece'] as const) {
+      const at = (shrinkagePercent: number) => buildMouldSolids(api, { ...project, mouldType, shrinkagePercent })
+      const [plain, grown] = [at(0), at(12)]
+      const [a, b] = [plain.shape.boundingBox(), grown.shape.boundingBox()]
+      expect(b.max[2]).toBeCloseTo(80 / 0.88, 3)
+      expect(b.max[0] / a.max[0]).toBeCloseTo(1 / 0.88, 5)
+      expect(grown.shape.volume() / plain.shape.volume()).toBeCloseTo(0.88 ** -3, 4)
+      // Plaster beside and under the pot, the slip well and the keys keep their size.
+      const beside = (s: MouldSolids, x: number) => s.pours[0].foot.halfWidth - x
+      if (mouldType === 'three-part') {
+        expect(beside(grown, b.max[0])).toBeCloseTo(project.mould.plasterThickness, 3)
+        expect(grown.pours[0].foot.zMax - b.max[2]).toBeCloseTo(project.mould.galleryHeight, 3)
+        expect(grown.keys!.radius).toBe(plain.keys!.radius)
+        expect(grown.keys!.depth).toBe(plain.keys!.depth)
+        expect(grown.pours[2].foot.depth).toBe(project.mould.plasterThickness)
+        // The foot ring is part of the pot.
+        expect(grown.shape.rayCast([0, 0.01, -1], [0, 0.01, 200])[0].position[2]).toBeCloseTo(project.shape.footRingDepth / 0.88, 3)
+      } else expect(grown.pours[0].foot.depth - b.max[2]).toBeCloseTo(project.mould.plasterThickness + project.mould.galleryHeight, 3)
+      deleteSolids(plain)
+      deleteSolids(grown)
+    }
+  })
+
+  it('checks the box and builds cleanly at the size in the mould', () => {
+    for (const mouldType of ['three-part', 'one-piece'] as const)
+      for (const shrinkagePercent of [12, 40]) expect(buildMould(api, { ...project, mouldType, shrinkagePercent }).warnings).toEqual([])
+    // 100 mm fired fits the small box as it is, but not once it is made bigger.
+    const small = { mould: { boxSize: 'small' }, shape: { height: 100 } }
+    const note = (shrinkagePercent: number) => buildMould(api, normalizeProject({ ...small, shrinkagePercent })).warnings.join()
+    expect(note(0)).toBe('')
+    expect(note(12)).toContain('too big for the small box')
+  }, 30_000)
+})
+
 describe('normalizeProject', () => {
   it('fills missing fields and clamps bad ones', () => {
     const p = normalizeProject({ shape: { height: -5, rimDiameter: 'x' }, mould: { keyRadius: 1000, keyClearance: NaN, reliefSkin: 50 } })
@@ -764,5 +836,8 @@ describe('normalizeProject', () => {
     expect(p.mould.keyInset).toBeGreaterThanOrEqual(p.mould.keyRadius + 2)
     expect(p.mould.reliefSkin).toBeLessThanOrEqual(p.mould.boxFloorThickness - 0.5)
     expect(normalizeProject(null)).toEqual(defaultProject())
+    expect(normalizeProject(undefined).shrinkagePercent).toBe(12)
+    expect(normalizeProject({}).shrinkagePercent).toBe(0)
+    expect(normalizeProject({ shrinkagePercent: 90 }).shrinkagePercent).toBe(40)
   })
 })

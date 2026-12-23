@@ -1,14 +1,19 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, FACETS, OVERCUT, scope, type Footprint, type Vec3 } from './casting'
-import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_FLOOR_UNDER_KEY, MIN_SURROUND } from './defaults'
-import { cupProfile, extend, extendWell, footDisc, footPlug, footRecess, maxRadius, minDraft, revolve, steepest, REVOLVE_SEGMENTS, taperedProfile, withGallery, type Profile } from './shape'
+import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND } from './defaults'
+import { castPot } from './pot'
+import { extend, extendWell, footDisc, footPlug, footRecess, maxRadius, minDraft, revolve, REVOLVE_SEGMENTS, steepest, withGallery, type Profile } from './shape'
+import { checkRelease, wallSolid, type ReleaseCheck } from './wall'
 import type { MouldResult, PartName, PieceKind, PieceResult, PlacedPiece, Project } from './types'
 
 const KEY_SEGMENTS = 64
 
 export interface KeyGeometry {
-  /** Key centres on the parting face (x, z), cup space. */
+  /**
+   * Where the raised keys sit on a side's parting face (x, z), in its own cast space. The hollows are at the same
+   * heights on the other side of the pot, at -x.
+   */
   centres: [number, number][]
   /** Radius where a key meets the parting face, and how far it reaches in (less than set on a piece too small for it). */
   radius: number
@@ -50,17 +55,25 @@ export interface MouldSolids {
   print: { name: string; kind: PieceKind; count: number; solid: Manifold }[]
   /** Least draft angle of the piece, degrees (one-piece moulds, which rely on it to let go). */
   draftAngle: number | null
-  /** Steepest overhang on the side boards' half-cups, which print standing on their rim ends, degrees past vertical. */
-  standingOverhang: number
+  /** What the plaster holds on to, and the steepest overhang of the boards' cups, which print standing on their rims. */
+  /** The cup's outline without its texture. */
+  plain: Profile
+  release: ReleaseCheck
+  textured: boolean
+  /** Both sides of a three-part mould are the same piece. */
+  sidesMatch: boolean
   /** An air valve was asked for, but the foot is too small for one. */
   noRoomForAir: boolean
+  /** The foot ring asked for is too big for the foot, so it was made smaller. */
+  footRingCut: boolean
   /** What to tell the user if the design doesn't fit the fixed box they chose. */
   boxNote: string | null
 }
 
 /**
  * Key layout for sides `half` deep and wide, with room for keys from `bottom` to `top`. A key is a spherical cap.
- * Side A's plaster gets the hollows; side B's gets bumps on the same centres, smaller by `keyClearance` all round.
+ * Seen face on, each plaster side has its raised keys on the right and its hollows on the left, so either side turned
+ * half round the pot's axis fits the other. The raised keys are smaller by `keyClearance` all round.
  */
 export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, bottom: number, top: number): KeyGeometry {
   const r = Math.min(m.keyRadius, (top - bottom) / 2 - 3)
@@ -71,7 +84,7 @@ export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, 
   const heights = high - low >= 2 * r + 4 ? [low, high] : [(bottom + top) / 2]
   const sphereRadius = (r * r + d * d) / (2 * d)
   return {
-    centres: heights.flatMap((z): [number, number][] => [[-x, z], [x, z]]),
+    centres: heights.map((z): [number, number] => [x, z]),
     radius: r,
     depth: d,
     sphereRadius,
@@ -134,8 +147,8 @@ const ON_RIM: Vec3 = [180, 0, 0]
  * After the pour: slide the clips up, pull the walls off sideways (they hook over the chamfer, so they can't lift),
  * lift the plaster off the board, and sand its top back to the chamfer.
  */
-export function buildMouldSolids(api: ManifoldApi, project: Project): MouldSolids {
-  return project.mouldType === 'one-piece' ? buildOnePiece(api, project) : buildThreePart(api, project)
+export function buildMouldSolids(api: ManifoldApi, project: Project, detail = 1): MouldSolids {
+  return project.mouldType === 'one-piece' ? buildOnePiece(api, project, detail) : buildThreePart(api, project, detail)
 }
 
 /**
@@ -217,22 +230,23 @@ const printBoard = (name: string, board: Manifold, turn = UPRIGHT): MouldSolids[
  * That is the outside foot. An **inset** foot is a round plug as deep as the plaster is thick, inside the sides, which
  * run down past it. A ridge in them locks into a groove round it, so here the sides come off first.
  */
-function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
+function buildThreePart(api: ManifoldApi, project: Project, detail: number): MouldSolids {
   const { Manifold } = api
   const s = scope()
   const tmp = s.keep
   const m = project.mould
   const t = m.plasterThickness
-  const cup = cupProfile(project.shape)
+  const { wall, foot: shape, footRingCut } = castPot(project, detail)
+  const cup = wall.plain
   const well = withGallery(cup, m)
   const inset = m.footStyle === 'inset'
   /** The foot part where it fills the sides: smaller by `gap` than the socket it sits in. */
-  const plug = (gap: number) => (inset ? footPlug(project.shape, t, gap) : footDisc(project.shape, gap))
+  const plug = (gap: number) => (inset ? footPlug(shape, t, gap) : footDisc(shape, gap))
   const disc = plug(0)
-  const recess = footRecess(project.shape)
-  const radius = maxRadius(cup)
+  const recess = footRecess(shape)
+  const radius = wall.outer
   const bottom = disc[0][1]
-  const endsOf = (profile: Profile) => Math.max(maxRadius(profile), maxRadius(disc))
+  const endsOf = (profile: Profile) => Math.max(radius, maxRadius(profile), maxRadius(disc))
   // The well and the disc may cut into some of the plaster's thickness, but not into the keys.
   const besideEnds = (ends: number) => ends + Math.max(t * MIN_SURROUND, m.keyInset + m.keyRadius + 2)
   const { box: fixed, note: boxNote } = pickBox(m, (b) => {
@@ -251,34 +265,37 @@ function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
   const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: half, squareEnds: true, back: facets.back }
   const keys = keyGeometry(project, half, inset ? sides.zMin : 0, top)
   const reliefCuts = reliefCutPositions(radius, half - m.keyInset - keys.radius, m.reliefCutWidth)
-  // Both boards are as thick as side B's needs to be to keep a floor under its key dips, so the sides share walls.
+  // Thick enough to keep a floor under the key dips.
   const floor = Math.max(m.boxFloorThickness, keys.depth - m.keyClearance + MIN_FLOOR_UNDER_KEY)
   const kit = castingKit(api, m, sides, floor, tmp)
-  const former = [...disc, ...inside]
-  const formerCut = tmp(revolve(api, extend(former, OVERCUT, OVERCUT)))
+  const aboveRim = inside.slice(cup.length)
+  const formerCut = tmp(wallSolid(api, wall, extend(disc, OVERCUT, 0), extend(aboveRim, 0, OVERCUT)))
   const capSlab = kit.box([-half, 0, sides.zMin], [half, keys.depth + OVERCUT, top])
-  const caps = (r: number) =>
-    keys.centres.map(([x, z]) => tmp(tmp(tmp(Manifold.sphere(r, KEY_SEGMENTS)).translate([x, keys.sphereCentreY, z])).intersect(capSlab)))
-  const plain = tmp(kit.pourSpace.subtract(formerCut))
-  const pouredA = tmp(Manifold.difference([plain, ...caps(keys.sphereRadius)]))
-  // Bumps reach past the parting face, into side A.
-  const pouredB = tmp(Manifold.union([plain, ...caps(keys.sphereRadius - m.keyClearance).map((x) => tmp(x.mirror([0, 1, 0])))]))
+  const caps = (r: number, side: 1 | -1) =>
+    keys.centres.map(([x, z]) => tmp(tmp(tmp(Manifold.sphere(r, KEY_SEGMENTS)).translate([side * x, keys.sphereCentreY, z])).intersect(capSlab)))
+  const hollows = caps(keys.sphereRadius, -1)
+  // Raised keys reach past the parting face, into the other side.
+  const bumps = caps(keys.sphereRadius - m.keyClearance, 1).map((x) => tmp(x.mirror([0, 1, 0])))
+  const pourAround = (cut: Manifold) => tmp(Manifold.union([tmp(Manifold.difference([tmp(kit.pourSpace.subtract(cut)), ...hollows])), ...bumps]))
+  const poured = pourAround(formerCut)
+  // Side B is the same piece, unless the texture differs from front to back.
+  const pouredB = wall.sidesMatch ? poured : pourAround(tmp(formerCut.rotate([0, 0, 180])))
   const past = 2 * m.reliefSkin + OVERCUT
-  const piece = { inset: tmp(insetPiece(api, extend(former, past, past), m.reliefSkin)), top: ends + 2 }
-  const boardA = kit.makeBoard(pouredA, piece, reliefCuts)
-  const boardB = kit.makeBoard(pouredB, piece, reliefCuts)
+  const piece = { inset: tmp(insetPiece(api, extend([...disc, ...wall.inner, ...aboveRim], past, past), m.reliefSkin)), top: ends + 2 }
+  const board = kit.makeBoard(poured, piece, reliefCuts)
+  const boardB = wall.sidesMatch ? board : kit.makeBoard(pouredB, piece, reliefCuts)
 
   // --- Foot: poured from below, so its board lies against its top face, at z = -sunk, with what stands above that
   // face (the disc, or only the foot ring's boss) sunk into it.
   const sunk = inset ? 0 : FOOT.discHeight
-  const across = inset ? project.shape.footDiameter / 2 - FOOT.discGap : half
+  const across = inset ? shape.footDiameter / 2 - FOOT.discGap : half
   const foot: Footprint = { halfWidth: across, zMin: -across, zMax: across, depth: t, squareEnds: false, ...(inset ? { round: { groove: FOOT.lock } } : { outline: facets.sides }) }
   /** The deepest face of the board: the middle of the pot's foot. */
-  const footFace = -sunk - project.shape.footRingDepth
-  const airFoot = airRadius(m, recess.length > 0 ? recess[0][0] : project.shape.footDiameter / 2)
+  const footFace = -sunk - shape.footRingDepth
+  const airFoot = airRadius(m, recess.length > 0 ? recess[0][0] : shape.footDiameter / 2)
   // In a fixed box the board's thickness, and so its walls' height, changes only in steps with the foot ring's depth.
   const steady = fixed !== null && !inset
-  const deepest = steady ? sunk + FOOT_RING_STEP * Math.max(1, Math.ceil(project.shape.footRingDepth / FOOT_RING_STEP)) : -footFace
+  const deepest = steady ? sunk + FOOT_RING_STEP * Math.max(1, Math.ceil(shape.footRingDepth / FOOT_RING_STEP)) : -footFace
   const floorFoot = Math.max(m.boxFloorThickness, FOOT.minFloor + deepest, airFoot > 0 || (steady && m.airRelease) ? airDepth(m.airSocketDiameter) + deepest : 0)
   const footKit = castingKit(api, m, foot, floorFoot, tmp)
   const footToCup: PourSolids['toCup'] = { turn: [-90, 0, 0], lift: -sunk }
@@ -292,19 +309,23 @@ function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
   const boardFoot = footKit.makeBoard(pouredFoot, undefined, [], valve)
 
   const solids: MouldSolids = {
-    shape: revolve(api, [...recess, ...cup]),
-    cavity: revolve(api, [...recess, ...inside]),
+    shape: wallSolid(api, wall, recess),
+    cavity: wallSolid(api, wall, recess, aboveRim),
     keys,
+    plain: cup,
+    release: checkRelease(wall, 'sides'),
+    textured: wall.textured,
+    sidesMatch: wall.sidesMatch,
     draftAngle: null,
-    standingOverhang: steepest(cup),
     boxNote,
     noRoomForAir: m.airRelease && !valve,
+    footRingCut,
     pours: [
-      pour(kit, sides, pouredA, { name: 'side-a', board: boardA, floorThickness: floor, plug: null, reliefCuts, toCup: { turn: [0, 0, 0], lift: 0 } }),
+      pour(kit, sides, poured, { name: 'side-a', board, floorThickness: floor, plug: null, reliefCuts, toCup: { turn: [0, 0, 0], lift: 0 } }),
       pour(kit, sides, pouredB, { name: 'side-b', board: boardB, floorThickness: floor, plug: null, reliefCuts, toCup: { turn: [0, 0, 180], lift: 0 } }),
       pour(footKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, plug: valve?.plug ?? null, reliefCuts: [], toCup: footToCup }),
     ],
-    print: [printBoard('side-a', boardA, ON_RIM), printBoard('side-b', boardB, ON_RIM), ...printKit(api, m, kit, 'side', 2), printBoard('foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(api, m, footKit, 'foot', 1)],
+    print: [...(wall.sidesMatch ? [{ ...printBoard('side', board, ON_RIM), count: 2 }] : [printBoard('side-a', board, ON_RIM), printBoard('side-b', boardB, ON_RIM)]), ...printKit(api, m, kit, 'side', 2), printBoard('foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(api, m, footKit, 'foot', 1)],
   }
   s.free()
   return solids
@@ -315,38 +336,45 @@ function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
  * upside down on its slip well on the board (the well's top at y = 0) and plaster covers it, so the poured top becomes
  * the underside of the finished mould.
  */
-function buildOnePiece(api: ManifoldApi, project: Project): MouldSolids {
+function buildOnePiece(api: ManifoldApi, project: Project, detail: number): MouldSolids {
   const s = scope()
   const tmp = s.keep
   const m = project.mould
   const t = m.plasterThickness
-  const cup = taperedProfile(project.taperedCup)
+  const { wall } = castPot(project, detail)
+  const cup = wall.plain
   const inside = withGallery(cup, m)
   const top = inside[inside.length - 1][1]
-  const well = maxRadius(inside)
+  const aboveRim = inside.slice(cup.length)
+  const well = Math.max(wall.outer, maxRadius(inside))
   const least = t * MIN_SURROUND
   const { box: fixed, note: boxNote } = pickBox(m, (b) => b.width / 2 >= well + least && b.depth >= top + least)
-  const half = fixed ? fixed.width / 2 : Math.max(maxRadius(cup) + t, well + least)
+  const half = fixed ? fixed.width / 2 : Math.max(wall.outer + t, well + least)
   // In a fixed box, spare depth goes into the plaster under the foot.
   const foot: Footprint = { halfWidth: half, zMin: -half, zMax: half, depth: fixed ? fixed.depth : top + t, squareEnds: false, outline: FACETS[m.blockShape].whole }
   /** Cup space to cast space: y = top - z. */
   const toCast = (x: Manifold) => tmp(tmp(tmp(x).rotate([90, 0, 0])).translate([0, top, 0]))
   const reliefCuts = reliefCutPositions(well, half, m.reliefCutWidth)
   const kit = castingKit(api, m, foot, m.boxFloorThickness, tmp)
-  const poured = tmp(kit.pourSpace.subtract(toCast(revolve(api, extend(inside, 0, OVERCUT)))))
-  const inset = toCast(insetPiece(api, extend(inside, 0, 2 * m.reliefSkin + OVERCUT), m.reliefSkin))
+  const poured = tmp(kit.pourSpace.subtract(toCast(wallSolid(api, wall, [], extend(aboveRim, 0, OVERCUT)))))
+  const inset = toCast(insetPiece(api, extend([...wall.inner, ...aboveRim], 0, 2 * m.reliefSkin + OVERCUT), m.reliefSkin))
   // In the flat of the cup's foot, which is the highest face of the board and the deepest in the plaster.
   const air = airRadius(m, cup[0][0])
   const valve = air > 0 ? kit.airValve(top, air) : undefined
   const board = kit.makeBoard(poured, { inset, top: top + 2 }, reliefCuts, valve)
+  const release = checkRelease(wall, 'up')
   const solids: MouldSolids = {
-    shape: revolve(api, cup),
-    cavity: revolve(api, inside),
+    shape: wallSolid(api, wall),
+    cavity: wallSolid(api, wall, [], aboveRim),
     keys: null,
-    draftAngle: minDraft(cup),
-    standingOverhang: 0,
+    plain: cup,
+    release,
+    textured: wall.textured,
+    sidesMatch: true,
+    draftAngle: release.leastDraft,
     boxNote,
     noRoomForAir: m.airRelease && !valve,
+    footRingCut: false,
     pours: [pour(kit, foot, poured, { name: 'one-piece', board, floorThickness: m.boxFloorThickness, plug: valve?.plug ?? null, reliefCuts, toCup: { turn: [-90, 0, 0], lift: top } })],
     print: [printBoard('one-piece', board), ...printPlug('one-piece', valve?.plug ?? null), ...printKit(api, m, kit, 'one-piece', 1)],
   }
@@ -370,11 +398,29 @@ export function deleteSolids(s: MouldSolids): void {
 }
 
 /** Builds the mould and returns plain arrays (for the worker, the views and the exports). */
-export function buildMould(api: ManifoldApi, project: Project): MouldResult {
-  const solids = buildMouldSolids(api, project)
+export function buildMould(api: ManifoldApi, project: Project, detail = 1): MouldResult {
+  const solids = buildMouldSolids(api, project, detail)
   try {
     const warnings: string[] = []
-    if (solids.standingOverhang > 45) warnings.push('The cup spreads out steeply below its rim, so the side boards will need supports.')
+    const { release, textured } = solids
+    const plainOverhang = steepest(solids.plain)
+    if (release.steepest > 45.05) {
+      const why = plainOverhang > 45 ? 'The cup spreads out steeply below its rim' : 'The texture has ledges steeper than 45°'
+      if (project.mouldType === 'one-piece') warnings.push(`${why}, so its board will need supports.`)
+      else warnings.push(`${why}, so the side boards will need supports.`)
+    }
+    if (project.mouldType === 'three-part' && release.locking) {
+      const pattern = ['waves', 'verticalWaves', 'alternative'].includes(project.pot.texture.type) ? 'use fewer waves' : 'make the pattern bigger'
+      warnings.push(`The texture locks into the mould near the seam. Lower the amplitude, ${pattern}, or widen the seam fade.`)
+    }
+    if (solids.draftAngle !== null) {
+      const plainDraft = minDraft(solids.plain)
+      const least = Math.max(0, solids.draftAngle).toFixed(1)
+      if (plainDraft < -0.05) warnings.push("This shape gets narrower on the way up, so it won't lift out of a one-piece mould. Change to a three-part mould, or make it widen all the way to the rim.")
+      else if (textured && solids.draftAngle < -0.05) warnings.push('The texture stops this pot lifting out of a one-piece mould. Change to a three-part mould, or lower the amplitude and make the edge fade taller.')
+      else if (solids.draftAngle < MIN_DRAFT - 0.05) warnings.push(`This ${textured ? 'texture leaves a taper of' : 'shape tapers by'} only ${least}° in places, so it may stick in a one-piece mould. Give it at least ${MIN_DRAFT}°, or change to a three-part mould.`)
+    }
+    if (solids.footRingCut) warnings.push('The foot ring is too big for this foot, so it has been made smaller.')
     if (solids.boxNote) warnings.push(solids.boxNote)
     if (solids.noRoomForAir) warnings.push('The foot is too small for the air release, so it has been left out.')
     const check = (label: string, s: Manifold) => {
@@ -402,7 +448,7 @@ export function buildMould(api: ManifoldApi, project: Project): MouldResult {
       check(`${p.name} plaster`, p.plaster)
       return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume() }
     })
-    return { shape: toArrays(solids.shape), parts, pieces, assembly, draftAngle: solids.draftAngle, warnings }
+    return { shape: toArrays(solids.shape), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, sidesMatch: solids.sidesMatch, warnings }
   } finally {
     deleteSolids(solids)
   }

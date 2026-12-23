@@ -1,0 +1,5 @@
+[
+  {"raw": {"mouldType": "three-part"}, "built": {"cavity": 300995.7, "plaster": 1264211.1, "boards": 400229, "foot": [478411, 277695.7], "walls": [41039.8, 20934.7, 16512.1, 1348.9, 61989.3, 16885.8, 15618.1]}},
+  {"raw": {"mouldType": "one-piece"}, "built": {"cavity": 408887, "plaster": 2021432, "boards": 467121.7, "foot": [], "walls": [1481.4, 92729.8, 37782.4, 20232.1]}},
+  {"raw": {"mouldType": "three-part", "shape": {"height": 105, "footDiameter": 40, "bellyDiameter": 85, "bellyHeight": 60, "rimDiameter": 74, "footRingDepth": 1.5}, "mould": {"blockShape": "round", "boxSize": "medium", "footStyle": "inset"}}, "built": {"cavity": 592977.9, "plaster": 2653489.9, "boards": 806977, "foot": [36281.1, 14841.8], "walls": [66935.2, 25554.3, 17532.1, 1220.5, 9914, 14847.8, 15168.1]}}
+]

@@ -2,7 +2,7 @@ import { fitsBed } from '../core/printBed'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import type { ViewMode } from '../state/store'
 
-export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'tooBig', string> = {
+export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'locking' | 'tooBig', string> = {
   plaster: '#f1ece2',
   board: '#4f8fd6',
   wall: '#7fb2e5',
@@ -10,6 +10,9 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'tooBig', string> 
   handle: '#c97b2a',
   plug: '#d9534f',
   shape: '#c2410c',
+  /** The pot when part of it locks into the plaster, pale so that the red parts show. */
+  paleShape: '#e3bfa2',
+  locking: '#dc2626',
   tooBig: '#dc2626',
 }
 /** How far each part is pulled away from the cup in the plaster and assembled views, mm. */
@@ -22,7 +25,7 @@ export interface Item {
   color: string
   opacity: number
   position: [number, number, number]
-  what: PieceKind | 'plaster' | 'shape'
+  what: PieceKind | 'plaster' | 'shape' | 'locking'
 }
 export interface Layout {
   items: Item[]
@@ -30,6 +33,22 @@ export interface Layout {
   center: [number, number, number]
   size: number
   fitKey: string
+}
+
+/** The pot by itself, with whatever locks into the plaster in red. */
+function potItems(result: MouldResult, opacity: number, position: [number, number, number]): Item[] {
+  return [
+    { key: 'cup', mesh: result.shape, color: result.locking ? COLORS.paleShape : COLORS.shape, opacity: result.locking ? 1 : opacity, position, what: 'shape' },
+    ...(result.locking ? [{ key: 'locking', mesh: result.locking, color: COLORS.locking, opacity: 1, position, what: 'locking' } satisfies Item] : []),
+  ]
+}
+const heightOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 2 ? Math.max(most, v) : most), 0)
+
+/** The plaster view with the plaster taken away, to see the texture. */
+export function potOnlyLayout(result: MouldResult): Layout {
+  const tall = heightOf(result.shape)
+  const wide = result.shape.positions.reduce((most, v, i) => (i % 3 === 0 ? Math.max(most, v) : most), 0) * 2
+  return { items: potItems(result, 1, [0, 0, 0]), center: [0, 0, tall / 2], size: Math.max(tall, wide) * 0.95, fitKey: 'pot' }
 }
 
 /** Where everything goes in a view. Shared by the 3D view and the help clips. `open` scales how far the parts are pulled apart. */
@@ -69,7 +88,7 @@ export function layoutView(result: MouldResult, view: ViewMode, bed = Infinity, 
         { key: 'plaster', mesh: withPieces ? part.poured : part.plaster, color: COLORS.plaster, opacity: 1, position: [0, 0, 0], what: 'plaster' },
         ...(withPieces
           ? result.assembly.map((x, i): Item => ({ key: `piece-${i}`, mesh: x.mesh, color: COLORS[x.kind], opacity: x.kind === 'wall' ? 0.35 : 1, position: [0, 0, 0], what: x.kind }))
-          : [{ key: 'cup', mesh: result.shape, color: COLORS.shape, opacity: 1, position: [0, 0, boardHeight * 0.8 * open], what: 'shape' } satisfies Item]),
+          : potItems(result, 1, [0, 0, boardHeight * 0.8 * open])),
       ],
       center: [0, 0, boardHeight * (withPieces ? 0.6 : 0.95)],
       size: Math.max(boardWidth, boardLength) * 1.7,
@@ -78,8 +97,8 @@ export function layoutView(result: MouldResult, view: ViewMode, bed = Infinity, 
   }
   // Frame on the board: its print size is (width, length, …) and the cup stands in the middle of its length.
   const [boardW, boardL] = result.pieces[0].size
-  const cupTop = result.shape.positions.reduce((m, v, i) => (i % 3 === 2 ? Math.max(m, v) : m), 0)
-  const items: Item[] = [{ key: 'cup', mesh: result.shape, color: COLORS.shape, opacity: 0.85, position: [0, 0, 0], what: 'shape' }]
+  const cupTop = heightOf(result.shape)
+  const items: Item[] = potItems(result, 0.85, [0, 0, 0])
   for (const p of result.parts) {
     const position = EXPLODE[p.name].map((v) => v * open) as [number, number, number]
     items.push({ key: p.name, mesh: withPieces ? p.poured : p.plaster, color: COLORS.plaster, opacity: 1, position, what: 'plaster' })

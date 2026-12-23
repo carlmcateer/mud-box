@@ -2,7 +2,9 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { MeshArrays, MouldResult } from '../core/types'
 import type { ViewMode } from '../state/store'
-import { layoutView } from './layout'
+import { useStore } from '../state/store'
+import { helpHover } from './HelpCard'
+import { layoutView, potOnlyLayout } from './layout'
 import { Scene } from './Scene'
 
 /** Flat-shaded geometry (manifold shares vertices across sharp edges, so smooth normals would smear them). */
@@ -42,12 +44,27 @@ function Solid({ mesh, color, opacity = 1, position }: { mesh: MeshArrays; color
 
 /** The mould in 3D. In the pieces view, anything too big for a `bed` mm printer is red. */
 export function MouldView({ result, view, bed }: { result: MouldResult; view: ViewMode; bed: number }) {
-  const { items, center, size, fitKey } = useMemo(() => layoutView(result, view, bed), [result, view, bed])
+  const potOnly = useStore((s) => s.potOnly) && view === 'plaster'
+  const setPotOnly = useStore((s) => s.setPotOnly)
+  const { items, center, size, fitKey } = useMemo(() => (potOnly ? potOnlyLayout(result) : layoutView(result, view, bed)), [result, view, bed, potOnly])
   return (
-    <Scene center={center} size={size} fitKey={fitKey}>
-      {items.map((x) => (
-        <Solid key={x.key} mesh={x.mesh} color={x.color} opacity={x.opacity} position={x.position} />
-      ))}
-    </Scene>
+    <>
+      <Scene center={center} size={size} fitKey={fitKey}>
+        {items.map((x) => (
+          <Solid key={x.key} mesh={x.mesh} color={x.color} opacity={x.opacity} position={x.position} />
+        ))}
+      </Scene>
+      {view === 'plaster' && (
+        <button
+          type="button"
+          aria-pressed={potOnly}
+          onClick={() => setPotOnly(!potOnly)}
+          {...helpHover('view.potOnly')}
+          className={`absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border px-3 py-1 text-xs shadow-sm transition ${potOnly ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-panel text-muted hover:text-fg'}`}
+        >
+          Pot only
+        </button>
+      )}
+    </>
   )
 }

@@ -31,12 +31,22 @@ function saveHelpClips(): Plugin {
 // Shown in the About box: the date this build was made.
 const BUILD_DATE = new Date().toISOString().slice(0, 10)
 
+// The preview of the next version, published at <base>/preview/: its own saved design, a badge, and kept out of search.
+const PREVIEW = (process.env.BASE_PATH ?? '').endsWith('/preview/')
+function previewHtml(): Plugin {
+  return {
+    name: 'preview-html',
+    transformIndexHtml: (html) => (PREVIEW ? html.replace('<head>', '<head>\n    <meta name="robots" content="noindex" />').replace('mud-box-v1', 'mud-box-preview-v1') : html),
+  }
+}
+
 export default defineConfig({
   // BASE_PATH is set by the GitHub Pages workflow (e.g. /mud-box/). Locally it is "/".
   base: process.env.BASE_PATH ?? '/',
-  define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE) },
+  define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE), __PREVIEW__: JSON.stringify(PREVIEW) },
   plugins: [
     saveHelpClips(),
+    previewHtml(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -57,10 +67,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,wasm}'],
-        // The docs site is on the same origin: keep the app's service worker off it, off the help clips, and off the
-        // preview of the next version at preview/.
-        globIgnores: ['docs/**', 'help/**'],
-        navigateFallbackDenylist: [/\/docs(\/|$)/, /\/preview(\/|$)/],
+        // The docs site and the preview are on the same origin: keep the app's service worker off them, and off the help clips.
+        globIgnores: ['docs/**', 'help/**', 'preview/**'],
+        // A path inside this build's own base, so that the preview's worker still serves the preview.
+        navigateFallbackDenylist: [/\/docs(\/|$)/, ...(PREVIEW ? [] : [/\/preview(\/|$)/])],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),

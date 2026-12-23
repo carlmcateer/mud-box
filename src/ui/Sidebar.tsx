@@ -1,22 +1,27 @@
-import { AlertTriangle, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, ListChecks, Paperclip, Printer, Puzzle, RotateCcw, Save, Scissors, Shapes, Wind } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, maxEdgeChamfer } from '../core/defaults'
+import { AlertTriangle, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import { BOX_SIZES, defaultMould, defaultPot, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS } from '../core/defaults'
 import { fitsBed, PRINT_BEDS } from '../core/printBed'
-import type { BlockShape, BoxSize, FootStyle, MouldResult, MouldSettings } from '../core/types'
+import { buildProfile } from '../core/profile'
+import { castScale, POT_SIZE } from '../core/pot'
+import type { BlockShape, BoxSize, FootStyle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
+import { helpHover, HelpTip } from './HelpCard'
 import { downloadEverything, downloadPiece } from './downloads'
 import { pickSession, saveSession } from './files'
-import { PART_LABEL, pieceLabel, SHARING_NOTE } from './labels'
+import { TextureTab } from './TextureTab'
+import { PART_LABEL, pieceLabel, sharingNote } from './labels'
 
 const fmt = (n: number) => n.toFixed(0)
 const round = (n: number) => Math.round(n * 10) / 10
 
 const TABS: { id: SidebarTab; label: string; icon: ReactNode }[] = [
   { id: 'start', label: 'Start', icon: <Flag size={16} /> },
-  { id: 'pot', label: 'Pot', icon: <Cylinder size={16} /> },
+  { id: 'form', label: 'Form', icon: <Spline size={16} /> },
+  { id: 'texture', label: 'Texture', icon: <Waves size={16} /> },
   { id: 'mould', label: 'Mould', icon: <Box size={16} /> },
   { id: 'parts', label: 'Parts', icon: <Puzzle size={16} /> },
   { id: 'review', label: 'Review', icon: <ClipboardCheck size={16} /> },
@@ -35,7 +40,7 @@ function TabBar({ warnings }: { warnings: number }) {
     <div
       role="tablist"
       aria-label="Settings"
-      className="grid shrink-0 grid-cols-5 border-b border-line bg-panel"
+      className="grid shrink-0 grid-cols-6 border-b border-line bg-panel"
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight') move(1)
         if (e.key === 'ArrowLeft') move(-1)
@@ -84,7 +89,8 @@ export function Sidebar(state: MouldState) {
       <TabBar warnings={state.warnings.length + (state.error ? 1 : 0)} />
       <div id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="scroll-thin relative min-h-0 flex-1 overflow-y-auto">
         {tab === 'start' && <StartTab />}
-        {tab === 'pot' && <PotTab draftAngle={state.result?.draftAngle ?? null} />}
+        {tab === 'form' && <FormTab draftAngle={state.result?.draftAngle ?? null} />}
+        {tab === 'texture' && <TextureTab />}
         {tab === 'mould' && <MouldTab />}
         {tab === 'parts' && <PartsTab />}
         {tab === 'review' && <ReviewTab {...state} />}
@@ -119,8 +125,8 @@ function StartTab() {
       </Section>
       <Section title="Kind of mould" icon={<Shapes size={15} />} help="start.mouldType">
         <div className="space-y-1.5" role="radiogroup" aria-label="Kind of mould">
-          <Choice active={mouldType === 'one-piece'} title="One-piece" detail="One block of plaster. For straight, tapered cups. The easiest first test." onSelect={() => setMouldType('one-piece')} />
-          <Choice active={mouldType === 'three-part'} title="Three-part" detail="Two sides and a foot. For cups with a belly and a foot ring." onSelect={() => setMouldType('three-part')} />
+          <Choice active={mouldType === 'one-piece'} title="One-piece" detail="One block of plaster. For shapes that widen all the way up. The easiest first test." onSelect={() => setMouldType('one-piece')} />
+          <Choice active={mouldType === 'three-part'} title="Three-part" detail="Two sides and a foot. For any shape that gets wider and narrower, and for a foot ring." onSelect={() => setMouldType('three-part')} />
         </div>
       </Section>
       <Section title="Printer size" icon={<Printer size={15} />} help="start.printer">
@@ -158,52 +164,243 @@ function Choice({ active, title, detail, onSelect }: { active: boolean; title: s
   )
 }
 
-function PotTab({ draftAngle }: { draftAngle: number | null }) {
-  const shape = useStore((s) => s.project.shape)
-  const mould = useStore((s) => s.project.mould)
-  const cup = useStore((s) => s.project.taperedCup)
-  const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
-  const { setShape, setTaperedCup, setMould } = useStore.getState()
+/** Clay shrinkage and, given the fired width of a built-in cup, how wide the mould makes it. */
+function Shrinkage({ widest }: { widest?: number }) {
+  const percent = useStore((s) => s.project.shrinkagePercent)
+  const setShrinkage = useStore((s) => s.setShrinkage)
   return (
-    <>
+    <NumberField
+      label="Shrinkage"
+      help="pot.shrinkage"
+      unit="%"
+      value={percent}
+      min={0}
+      max={20}
+      step={0.5}
+      onChange={setShrinkage}
+      hint={percent > 0 ? (widest === undefined ? 'How much your clay shrinks from the mould to the fired pot.' : `All sizes are after firing. The mould makes the cup ${fmt(widest * castScale(percent))} mm across.`) : 'No shrinkage: the cup is this size as it comes out of the mould.'}
+    />
+  )
+}
+
+/** Height, widest diameter and shrinkage of a drawn pot. */
+function SizeSection({ draftAngle }: { draftAngle: number | null }) {
+  const points = useStore((s) => s.project.pot.points)
+  const percent = useStore((s) => s.project.shrinkagePercent)
+  const locked = useStore((s) => s.lockProportions)
+  const { resizePot, setLockProportions } = useStore.getState()
+  const { height, maxRadius } = useMemo(() => buildProfile(points), [points])
+  const inMould = (mm: number, how: string) => (percent > 0 ? `Final size after firing. The mould makes it ${fmt(mm * castScale(percent))} mm ${how} with ${percent}% shrinkage.` : undefined)
+  return (
+    <Section title="Size" icon={<Ruler size={15} />}>
+      <NumberField label="Height" help="pot.height" unit="mm" value={round(height)} min={POT_SIZE.minHeight} max={POT_SIZE.maxHeight} onChange={(v) => resizePot({ height: v })} hint={inMould(height, 'tall')} />
+      <button
+        type="button"
+        aria-pressed={locked}
+        onClick={() => setLockProportions(!locked)}
+        {...helpHover('form.lock')}
+        className={`flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1 text-xs transition ${locked ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted hover:text-fg'}`}
+      >
+        {locked ? <Link size={13} /> : <Unlink size={13} />} {locked ? 'Proportions locked' : 'Lock proportions'}
+      </button>
+      <NumberField label="Max diameter" help="form.diameter" unit="mm" value={round(2 * maxRadius)} min={POT_SIZE.minDiameter} max={POT_SIZE.maxDiameter} onChange={(v) => resizePot({ diameter: v })} hint={inMould(2 * maxRadius, 'wide')} />
+      <Shrinkage />
+      {draftAngle != null && (
+        <p className="text-xs text-muted">
+          {draftAngle < 0 ? `Leans in by ${(-draftAngle).toFixed(1)}° in places.` : `Least slope: ${draftAngle.toFixed(1)}°.`} A one-piece mould needs an outward slope of at least {MIN_DRAFT}° to pull out.
+        </p>
+      )}
+    </Section>
+  )
+}
+
+/** Presets and the control points of a drawn pot. */
+function ShapeSection() {
+  const points = useStore((s) => s.project.pot.points)
+  const selected = useStore((s) => s.selectedPoint)
+  const { setPot, movePoint, addPoint, deletePoint, selectPoint, setView } = useStore.getState()
+  const point = selected === null ? undefined : points[selected]
+  return (
+    <Section title="Shape" icon={<Spline size={15} />}>
+      <div>
+        <HelpTip id="form.presets" className="mb-1.5">
+          <span className="text-xs text-muted">Start from a preset</span>
+        </HelpTip>
+        <div className="flex flex-wrap gap-1.5">
+          {PRESETS.map((p) => (
+            <button key={p.name} type="button" title={`Suits ${p.suits}`} onClick={() => setPot({ points: p.points })} className="rounded-md border border-line px-2 py-1 text-xs hover:border-accent hover:text-accent">
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="rounded-lg border border-line bg-panel-2/60 p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <HelpTip id="form.points">
+            <span className="text-xs font-semibold">{point ? `Control point ${selected! + 1} of ${points.length}` : `${points.length} control points`}</span>
+          </HelpTip>
+          <div className="flex">
+            <Button variant="ghost" title="Add a control point" disabled={points.length >= POINTS.max} onClick={() => addPoint()}>
+              <Plus size={14} />
+            </Button>
+            <Button variant="ghost" title="Delete this control point" disabled={!point || points.length <= POINTS.min} onClick={() => deletePoint(selected!)}>
+              <Trash2 size={14} />
+            </Button>
+          </div>
+        </div>
+        {point ? (
+          <div key={selected} className="space-y-2.5">
+            <NumberField label="Height" slider={false} unit="mm" value={round(point.height)} min={0} max={300} step={0.5} disabled={selected === 0} onChange={(v) => movePoint(selected!, { height: v })} hint={selected === 0 ? 'The first point is the foot, so it stays at 0.' : undefined} />
+            <NumberField label="Radius" slider={false} unit="mm" value={round(point.radius)} min={selected === 0 || selected === points.length - 1 ? POINTS.endRadius : 0.5} max={200} step={0.5} onChange={(v) => movePoint(selected!, { radius: v })} />
+            <Adv inUse={point.weight !== 1}>
+              <NumberField label="Weight" help="form.weight" value={point.weight} min={0.1} max={5} step={0.1} onChange={(v) => movePoint(selected!, { weight: v })} />
+            </Adv>
+            <Button className="w-full" onClick={() => selectPoint(null)}>
+              Deselect
+            </Button>
+          </div>
+        ) : (
+          <Hint>
+            Drag the points in the{' '}
+            <button type="button" className="underline hover:text-fg" onClick={() => setView('profile')}>
+              Profile view
+            </button>
+            . Double-click there to add one.
+          </Hint>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+function TwistSection() {
+  const twist = useStore((s) => s.project.pot.twist)
+  const plain = useStore((s) => s.project.pot.texture.type === 'none')
+  const { setTwist, setSidebarTab } = useStore.getState()
+  return (
+    <Section title="Twist" icon={<Tornado size={15} />} help="form.twist">
+      <NumberField label="Total twist" help="form.twist" unit="°" value={twist.degrees} min={-360} max={360} step={5} onChange={(degrees) => setTwist({ degrees })} />
+      {plain && (
+        <Hint>
+          A round pot only shows its twist through a texture. Pick one in the{' '}
+          <button type="button" className="underline hover:text-fg" onClick={() => setSidebarTab('texture')}>
+            Texture tab
+          </button>
+          .
+        </Hint>
+      )}
+      <Adv inUse={twist.easing !== 'linear'}>
+        <Row label="Build-up" help="form.twistBuildUp">
+          <Segmented<TwistSettings['easing']>
+            size="sm"
+            value={twist.easing}
+            onChange={(easing) => setTwist({ easing })}
+            options={[
+              { value: 'linear', label: 'Even' },
+              { value: 'easeIn', label: 'In' },
+              { value: 'easeOut', label: 'Out' },
+              { value: 'easeInOut', label: 'In-out' },
+            ]}
+          />
+        </Row>
+      </Adv>
+    </Section>
+  )
+}
+
+/** Sizes of the built-in cup that older designs use. */
+function CupSection({ draftAngle }: { draftAngle: number | null }) {
+  const shape = useStore((s) => s.project.shape)
+  const cup = useStore((s) => s.project.taperedCup)
+  const percent = useStore((s) => s.project.shrinkagePercent)
+  const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
+  const { setShape, setTaperedCup, editAsProfile } = useStore.getState()
+  const heightHint = percent > 0 ? `Final size after firing. The mould makes it ${fmt((onePiece ? cup : shape).height * castScale(percent))} mm tall with ${percent}% shrinkage.` : undefined
+  return (
+    <Section title={onePiece ? 'Tapered cup' : 'Cup shape'} icon={<Cylinder size={15} />} help={onePiece ? 'pot.draft' : undefined}>
       {onePiece ? (
-        <Section title="Tapered cup" icon={<Cylinder size={15} />} help="pot.draft">
-          <NumberField label="Height" help="pot.height" unit="mm" value={cup.height} min={20} max={200} onChange={(v) => setTaperedCup({ height: v })} />
+        <>
+          <NumberField label="Height" help="pot.height" unit="mm" value={cup.height} min={20} max={200} onChange={(v) => setTaperedCup({ height: v })} hint={heightHint} />
           <NumberField label="Rim diameter" help="pot.diameters" unit="mm" value={round(cup.rimDiameter)} min={15} max={250} onChange={(v) => setTaperedCup({ rimDiameter: v })} />
           <NumberField label="Foot diameter" help="pot.draft" unit="mm" value={round(cup.footDiameter)} min={15} max={250} onChange={(v) => setTaperedCup({ footDiameter: v })} />
           <Adv inUse={cup.footRadius !== defaultTaperedCup().footRadius}>
             <NumberField label="Foot edge radius" help="pot.footEdge" unit="mm" value={round(cup.footRadius)} min={1} max={15} step={0.5} onChange={(v) => setTaperedCup({ footRadius: v })} />
           </Adv>
+          <Shrinkage widest={cup.rimDiameter} />
           {draftAngle != null && <p className="text-xs text-muted">Slope: {draftAngle.toFixed(1)}° all round. It needs at least 3° to pull out.</p>}
-        </Section>
+        </>
       ) : (
         <>
-          <Section title="Cup shape" icon={<Cylinder size={15} />}>
-            <NumberField label="Height" help="pot.height" unit="mm" value={shape.height} min={20} max={300} onChange={(v) => setShape({ height: v })} />
-            <NumberField label="Rim diameter" help="pot.diameters" unit="mm" value={shape.rimDiameter} min={10} max={250} onChange={(v) => setShape({ rimDiameter: v })} />
-            <NumberField label="Belly diameter" help="pot.belly" unit="mm" value={shape.bellyDiameter} min={10} max={250} onChange={(v) => setShape({ bellyDiameter: v })} />
-            <NumberField label="Belly height" help="pot.belly" unit="mm" value={round(shape.bellyHeight)} min={round(shape.height * 0.1)} max={round(shape.height * 0.9)} onChange={(v) => setShape({ bellyHeight: v })} />
-            <NumberField label="Foot diameter" help="pot.diameters" unit="mm" value={shape.footDiameter} min={10} max={250} onChange={(v) => setShape({ footDiameter: v })} />
-          </Section>
-          <Section title="Foot" icon={<Layers size={15} />}>
-            <Row label="Foot part" help="pot.footStyle">
-              <Segmented<FootStyle>
-                size="sm"
-                value={mould.footStyle}
-                onChange={(v) => setMould({ footStyle: v })}
-                options={[
-                  { value: 'outside', label: 'Outside' },
-                  { value: 'inset', label: 'Inset' },
-                ]}
-              />
-            </Row>
-            <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(shape.footRingDepth)} min={0} max={15} step={0.5} onChange={(v) => setShape({ footRingDepth: v })} />
-            <Adv inUse={shape.footRingWidth !== defaultShape().footRingWidth}>
-              <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(shape.footRingWidth)} min={2} max={round(shape.footDiameter / 2 - 3)} step={0.5} onChange={(v) => setShape({ footRingWidth: v })} />
-            </Adv>
-          </Section>
+          <NumberField label="Height" help="pot.height" unit="mm" value={shape.height} min={20} max={300} onChange={(v) => setShape({ height: v })} hint={heightHint} />
+          <NumberField label="Rim diameter" help="pot.diameters" unit="mm" value={shape.rimDiameter} min={10} max={250} onChange={(v) => setShape({ rimDiameter: v })} />
+          <NumberField label="Belly diameter" help="pot.belly" unit="mm" value={shape.bellyDiameter} min={10} max={250} onChange={(v) => setShape({ bellyDiameter: v })} />
+          <NumberField label="Belly height" help="pot.belly" unit="mm" value={round(shape.bellyHeight)} min={round(shape.height * 0.1)} max={round(shape.height * 0.9)} onChange={(v) => setShape({ bellyHeight: v })} />
+          <NumberField label="Foot diameter" help="pot.diameters" unit="mm" value={shape.footDiameter} min={10} max={250} onChange={(v) => setShape({ footDiameter: v })} />
+          <Shrinkage widest={Math.max(shape.footDiameter, shape.bellyDiameter, shape.rimDiameter)} />
         </>
       )}
+      <Button className="w-full" help="form.edit" onClick={editAsProfile}>
+        <Spline size={14} /> Edit as a profile
+      </Button>
+      <Hint>Turns this cup into a curve you can drag. The shape may change slightly.</Hint>
+    </Section>
+  )
+}
+
+/** The foot part and foot ring. They need a three-part mould, but stay in view for a one-piece one and say so. */
+function FootSection() {
+  const drawn = useStore((s) => s.project.potSource === 'profile')
+  const pot = useStore((s) => s.project.pot)
+  const shape = useStore((s) => s.project.shape)
+  const footStyle = useStore((s) => s.project.mould.footStyle)
+  const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
+  const { setShape, setPot, setMould, setMouldType } = useStore.getState()
+  const ring = drawn ? pot : shape
+  const setRing = drawn ? setPot : setShape
+  const footRadius = drawn ? pot.points[0].radius : shape.footDiameter / 2
+  return (
+    <Section title="Foot" icon={<Layers size={15} />}>
+      {onePiece && (
+        <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-snug">
+          <p>A one-piece mould makes a flat foot, so these settings do nothing here. They need a three-part mould.</p>
+          <Button onClick={() => setMouldType('three-part')}>Change to three-part</Button>
+        </div>
+      )}
+      <Row label="Foot part" help="pot.footStyle">
+        <Segmented<FootStyle>
+          size="sm"
+          value={footStyle}
+          onChange={(v) => setMould({ footStyle: v })}
+          options={[
+            { value: 'outside', label: 'Outside' },
+            { value: 'inset', label: 'Inset' },
+          ]}
+        />
+      </Row>
+      <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(ring.footRingDepth)} min={0} max={15} step={0.5} onChange={(v) => setRing({ footRingDepth: v })} />
+      <Adv inUse={ring.footRingWidth !== (drawn ? defaultPot() : defaultShape()).footRingWidth}>
+        <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(ring.footRingWidth)} min={2} max={Math.max(round(footRadius - 3), 2)} step={0.5} onChange={(v) => setRing({ footRingWidth: v })} />
+      </Adv>
+    </Section>
+  )
+}
+
+function FormTab({ draftAngle }: { draftAngle: number | null }) {
+  const drawn = useStore((s) => s.project.potSource === 'profile')
+  const mould = useStore((s) => s.project.mould)
+  const { setMould } = useStore.getState()
+  return (
+    <>
+      {drawn ? (
+        <>
+          <SizeSection draftAngle={draftAngle} />
+          <ShapeSection />
+          <TwistSection />
+        </>
+      ) : (
+        <CupSection draftAngle={draftAngle} />
+      )}
+      <FootSection />
       <Section title="Slip well" icon={<Droplets size={15} />} help="pot.slipWell">
         <NumberField label="Well height" help="pot.slipWell" unit="mm" value={mould.galleryHeight} min={5} max={60} onChange={(v) => setMould({ galleryHeight: v })} />
         <Adv inUse={mould.galleryLedge !== defaultMould().galleryLedge}>
@@ -394,7 +591,7 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
               </div>
             ))}
           </dl>
-          <Hint>{SHARING_NOTE[project.mouldType]}</Hint>
+          <Hint>{sharingNote(project.mouldType, result.sidesMatch)}</Hint>
         </Section>
       )}
       <Section title="From print to pot" icon={<ListChecks size={15} />} help="review.steps">

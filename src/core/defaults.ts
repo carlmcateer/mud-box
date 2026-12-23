@@ -1,4 +1,4 @@
-import type { BlockShape, BoxSize, MouldSettings, Project, TaperedCupParams, TestCupParams } from './types'
+import type { BlockShape, BoxSize, ControlPoint, MouldSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -201,8 +201,53 @@ export const WELL_EXTENSION_FLARE = 3 * degrees
 
 export const DEFAULT_NAME = 'Untitled mould'
 
+/** Shrinkage a new design starts with, % (docs/plan.md, section 3; still to be tested with a real cast). */
+export const DEFAULT_SHRINKAGE = 12
+
+const points = (...at: [height: number, radius: number][]): ControlPoint[] => at.map(([height, radius]) => ({ height, radius, weight: 1 }))
+
+/** Starting shapes, fired mm. Tumbler and Bowl widen all the way up, so they suit a one-piece mould. */
+export const PRESETS: { name: string; suits: 'any mould' | 'a three-part mould'; points: ControlPoint[] }[] = [
+  { name: 'Cup', suits: 'a three-part mould', points: points([0, 25], [25, 35], [55, 33], [80, 30]) },
+  { name: 'Tumbler', suits: 'any mould', points: points([0, 30], [40, 35], [80, 40]) },
+  { name: 'Bowl', suits: 'any mould', points: points([0, 25], [10, 42], [35, 56], [60, 62]) },
+  { name: 'Vase', suits: 'a three-part mould', points: points([0, 28], [25, 40], [60, 39], [85, 23], [105, 21], [120, 29]) },
+  { name: 'Bottle', suits: 'a three-part mould', points: points([0, 30], [70, 33], [95, 15], [125, 11], [140, 13]) },
+]
+
+export function defaultPot(): PotDesign {
+  return { points: PRESETS[0].points.map((p) => ({ ...p })), footRingDepth: 3, footRingWidth: 6, texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+}
+
+/** The sizes are guesses, still to be tested with a real cast (docs/plan.md, section 3). */
+export function defaultTexture(): TextureSettings {
+  return {
+    type: 'none',
+    amplitude: 1,
+    count: 12,
+    bandHeight: 12,
+    bandOffset: 0,
+    bubbleWidth: 10,
+    bubbleHeight: 10,
+    image: null,
+    imageFit: 'wrap',
+    imageScale: 100,
+    imageHorizontalPosition: 0,
+    imageVerticalPosition: 0,
+    imageRepeatHorizontal: true,
+    imageRepeatVertical: true,
+    imageInvert: false,
+    gradientStrength: 0,
+    gradientPeak: 50,
+    attractors: [],
+    attractorOutside: 0,
+    seamFadeAngle: 45,
+    edgeFadeHeight: 4,
+  }
+}
+
 export function defaultProject(): Project {
-  return { name: DEFAULT_NAME, mouldType: 'three-part', shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
+  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
 }
 
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
@@ -235,6 +280,88 @@ export function sanitizeShape(raw: Partial<TestCupParams> | undefined): TestCupP
     bellyHeight: num(s.bellyHeight, d.bellyHeight, height * 0.1, height * 0.9),
     rimDiameter: num(s.rimDiameter, d.rimDiameter, 10, 250),
   }
+}
+
+/** Fewest and most control points, and the least radius of the foot and rim, which the mould's own parts need. */
+export const POINTS = { min: 2, max: 100, endRadius: 5 }
+
+export function sanitizePoints(raw: unknown): ControlPoint[] {
+  const list = (Array.isArray(raw) ? raw : []).filter((p) => p && typeof p === 'object').slice(0, POINTS.max) as Partial<ControlPoint>[]
+  if (list.length < POINTS.min) return defaultPot().points
+  const last = list.length - 1
+  return list.map((p, i) => ({
+    height: i === 0 ? 0 : num(p.height, 0, i === last ? 20 : 0, 300),
+    radius: num(p.radius, 30, i === 0 || i === last ? POINTS.endRadius : 0.5, 200),
+    weight: num(p.weight, 1, 0.05, 20),
+  }))
+}
+
+export const MAX_ATTRACTORS = 12
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback)
+const object = <T>(v: unknown) => (v && typeof v === 'object' ? v : {}) as Partial<T>
+
+/** A picture is kept only if it is whole: a sensible size, and exactly one byte for each pixel. */
+function sanitizeImage(raw: unknown): TextureImage | null {
+  const { name, width, height, data } = object<TextureImage>(raw)
+  const side = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 2 && (n as number) <= 1024
+  if (!side(width) || !side(height) || typeof data !== 'string' || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
+  const bytes = (data.length * 3) / 4 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
+  return bytes === width * height ? { name: typeof name === 'string' ? name.slice(0, 200) : 'picture', width, height, data } : null
+}
+
+function sanitizeAttractor(raw: unknown, i: number): Attractor {
+  const a = object<Attractor>(raw)
+  return {
+    id: typeof a.id === 'string' && a.id ? a.id.slice(0, 40) : `attractor-${i}`,
+    kind: a.kind === 'plane' ? 'plane' : 'point',
+    distanceFromAxis: num(a.distanceFromAxis, 0, -1000, 1000),
+    height: num(a.height, 0, -1000, 1000),
+    secondDistanceFromAxis: num(a.secondDistanceFromAxis, 100, -1000, 1000),
+    secondHeight: num(a.secondHeight, 0, -1000, 1000),
+    angle: num(a.angle, 0, -360, 360),
+    reach: num(a.reach, 40, 1, 2000),
+    effect: a.effect === 'fade' ? 'fade' : 'grow',
+    strength: num(a.strength, 100, 0, 100),
+  }
+}
+
+export function sanitizeTexture(raw: unknown): TextureSettings {
+  const [d, t] = [defaultTexture(), object<TextureSettings>(raw)]
+  const types: TextureType[] = ['none', 'waves', 'verticalWaves', 'bubbles', 'alternative', 'image']
+  return {
+    type: oneOf(t.type, types, 'none'),
+    amplitude: num(t.amplitude, d.amplitude, 0, 10),
+    count: Math.round(num(t.count, d.count, 1, 200)),
+    bandHeight: num(t.bandHeight, d.bandHeight, 1, 300),
+    bandOffset: num(t.bandOffset, d.bandOffset, -300, 300),
+    bubbleWidth: num(t.bubbleWidth, d.bubbleWidth, 2, 500),
+    bubbleHeight: num(t.bubbleHeight, d.bubbleHeight, 2, 500),
+    image: sanitizeImage(t.image),
+    imageFit: t.imageFit === 'tile' ? 'tile' : 'wrap',
+    imageScale: num(t.imageScale, d.imageScale, 10, 400),
+    imageHorizontalPosition: num(t.imageHorizontalPosition, d.imageHorizontalPosition, 0, 100),
+    imageVerticalPosition: num(t.imageVerticalPosition, d.imageVerticalPosition, 0, 100),
+    imageRepeatHorizontal: bool(t.imageRepeatHorizontal, d.imageRepeatHorizontal),
+    imageRepeatVertical: bool(t.imageRepeatVertical, d.imageRepeatVertical),
+    imageInvert: bool(t.imageInvert, d.imageInvert),
+    gradientStrength: num(t.gradientStrength, d.gradientStrength, 0, 100),
+    gradientPeak: num(t.gradientPeak, d.gradientPeak, 0, 100),
+    attractors: (Array.isArray(t.attractors) ? t.attractors : []).slice(0, MAX_ATTRACTORS).map(sanitizeAttractor),
+    attractorOutside: num(t.attractorOutside, d.attractorOutside, 0, 100),
+    seamFadeAngle: num(t.seamFadeAngle, d.seamFadeAngle, 0, 90),
+    edgeFadeHeight: num(t.edgeFadeHeight, d.edgeFadeHeight, 1, 100),
+  }
+}
+
+export function sanitizeTwist(raw: unknown): TwistSettings {
+  const t = object<TwistSettings>(raw)
+  return { degrees: num(t.degrees, 0, -720, 720), easing: oneOf(t.easing, ['linear', 'easeIn', 'easeOut', 'easeInOut'], 'linear') }
+}
+
+export function sanitizePot(raw: Partial<PotDesign> | undefined): PotDesign {
+  const [d, p] = [defaultPot(), raw ?? {}]
+  // What fits depends on the shape, so `fitFootRing` limits these further when the pot is built.
+  return { points: sanitizePoints(p.points), footRingDepth: num(p.footRingDepth, d.footRingDepth, 0, 15), footRingWidth: num(p.footRingWidth, d.footRingWidth, 2, 120), texture: sanitizeTexture(p.texture), twist: sanitizeTwist(p.twist) }
 }
 
 /** The foot is held narrow enough to keep `MIN_DRAFT` up the wall. */
@@ -292,10 +419,16 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
 
 /** Clamp every field of anything loaded (storage, files) into a valid project. */
 export function normalizeProject(raw: unknown): Project {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Project>
+  // Nothing saved is a new design. A saved one is old if fields are missing, and must still build the same mould.
+  if (!raw || typeof raw !== 'object') return defaultProject()
+  const r = raw as Partial<Project>
   return {
     name: typeof r.name === 'string' ? r.name.slice(0, 80) : DEFAULT_NAME,
     mouldType: r.mouldType === 'one-piece' ? 'one-piece' : 'three-part',
+    // Before shrinkage was added, sizes meant "as it comes out of the mould".
+    shrinkagePercent: num(r.shrinkagePercent, 0, 0, 40),
+    potSource: r.potSource === 'profile' ? 'profile' : 'test-cup',
+    pot: sanitizePot(r.pot),
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould),

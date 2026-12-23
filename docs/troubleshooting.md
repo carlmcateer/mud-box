@@ -8,8 +8,58 @@ Mud Box checks every design. Warnings are listed under **Review**, and on a comp
 
 *"The cup spreads out steeply below its rim, so the side boards will need supports."*
 
-The side boards print standing up. Where the cup spreads out faster than 45°, they have an overhang. Make the belly
-narrower, the rim wider, or the belly lower. Or turn on supports in your slicer, and expect a rougher surface there.
+*"The texture has ledges steeper than 45°, so the side boards will need supports."*
+
+*"The cup spreads out steeply below its rim, so its board will need supports."*
+
+The boards print with the pot standing on its rim. Where it spreads out faster than 45°, there is an overhang. Make the belly
+narrower, the rim wider, or the belly lower. If it is the texture, lower the amplitude or make its bands or bubbles
+taller. Or turn on supports in your slicer, and expect a rougher surface there.
+
+### Won't come out of a one-piece mould {#wont-release}
+
+*"This shape gets narrower on the way up, so it won't lift out of a one-piece mould."*
+
+The plaster above a wide part would trap the pot. Change to a **three-part** mould under **Start**, or make the shape
+widen all the way to the rim.
+
+### Not much taper {#little-taper}
+
+*"This shape tapers by only 1.5° in places, so it may stick in a one-piece mould."*
+
+The pot has to slide out of the plaster without rubbing. Make the rim wider or the foot narrower, or change to a
+**three-part** mould.
+
+*"This texture leaves a taper of only 1.0° in places, so it may stick in a one-piece mould."*
+
+Here the texture is the cause: lower its amplitude or make the edge fade taller.
+
+### The texture locks near the seam {#texture-locks}
+
+*"The texture locks into the mould near the seam. Lower the amplitude, use fewer waves, or widen the seam fade."*
+
+The red parts of the pot in the 3D views would catch on the plaster as the sides pull apart. Any of the three fixes
+helps. See [Letting go of the mould](./texture#release).
+
+### A texture in a one-piece mould {#texture-one-piece}
+
+*"The texture stops this pot lifting out of a one-piece mould."*
+
+The pot has to slide straight up, and the red parts would catch. Change to a **three-part** mould under **Start**. Or lower
+the amplitude and make the edge fade taller, on a pot that widens a lot.
+
+### Foot ring made smaller {#foot-ring-cut}
+
+*"The foot ring is too big for this foot, so it has been made smaller."*
+
+The hollow under the pot has to leave clay round it and above it. Make the ring shallower or narrower, or the foot wider.
+
+### The outline folds back {#folded}
+
+*"The outline folds back down on itself. Move the points so that it keeps rising."*
+
+Somewhere the curve goes down before it goes up again, so no mould can be made from it. In the Profile view, move the
+points so that each is higher than the one before, or undo your last change.
 
 ### No air release {#no-air-release}
 
@@ -27,7 +77,7 @@ thinner plaster. If it doesn't fit any fixed size, the box is made to fit and it
 
 ### Too big for your printer {#too-big-for-printer}
 
-*"One piece is too big for your printer (256 mm): Side A board."*
+*"One piece is too big for your printer (256 mm): Side board."*
 
 The piece is longer than the printer size chosen under **Start**. It is red in the Pieces view. Make the cup smaller,
 use a thinner plaster or a smaller fixed box, or pick your real printer size if it is set wrong. Don't lay a board down to
@@ -35,14 +85,14 @@ make it fit: its layers would leave steps in your pots.
 
 ### Not a valid solid {#bad-solid}
 
-*"The side A board is not a valid solid (…)."*
+*"The side board is not a valid solid (…)."*
 
 Something went wrong making that piece, so don't print it. Change a size slightly to get round it, and please
 [report it](https://github.com/carlmcateer/mud-box/issues) with your `.mudbox` file.
 
 ### In more than one piece {#loose-bits}
 
-*"The side A board came out in more than one piece."*
+*"The side board came out in more than one piece."*
 
 Part of that piece isn't joined to the rest. Usually two settings are fighting each other. Undo your last change, or use
 **Reset mould and parts**.

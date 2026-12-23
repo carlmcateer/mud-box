@@ -3,11 +3,11 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.2.0',
+  version: '0.3.0',
   bullets: [
-    'Hover over any control to see what it does, or tap the ⓘ on a phone.',
-    'Simple mode shows only what a first mould needs; Advanced has everything.',
-    'Undo and redo, designs you can save and open, and one zip with every piece.',
+    'Draw your own pot: drag its outline in the new Profile view, or start from a preset.',
+    'Add waves, bubbles, cells or a picture, with a check that the mould lets go.',
+    'Type fired sizes. Mud Box makes the mould bigger for your clay’s shrinkage.',
   ],
 }
 

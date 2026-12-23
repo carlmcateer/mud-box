@@ -1,5 +1,5 @@
-import { defaultProject, normalizeProject } from '../core/defaults'
-import type { MouldSettings, Project, TaperedCupParams, TestCupParams } from '../core/types'
+import { defaultPot, defaultProject, normalizeProject, PRESETS } from '../core/defaults'
+import type { MouldSettings, PotDesign, Project, TaperedCupParams, TestCupParams } from '../core/types'
 import type { ViewMode } from '../state/store'
 import type { Item } from '../ui/layout'
 import type { HelpId } from './topics'
@@ -31,15 +31,21 @@ const make = (mouldType: Project['mouldType'], p: Patch = {}): Project => {
   const d = defaultProject()
   return normalizeProject({ mouldType, shape: { ...d.shape, ...p.shape }, taperedCup: { ...d.taperedCup, ...p.taperedCup }, mould: { ...d.mould, ...p.mould } })
 }
+const drawn = (preset: string, pot: Partial<PotDesign> | { texture: Partial<PotDesign['texture']> } = {}): Project =>
+  normalizeProject({ ...defaultProject(), shrinkagePercent: 0, pot: { ...defaultPot(), points: PRESETS.find((p) => p.name === preset)!.points, ...pot } })
 const three = (p?: Patch) => make('three-part', p)
 const one = (p?: Patch) => make('one-piece', p)
 
 const still = 1
+const potAlone = (x: Item): [number, number, number] | null => (x.what === 'shape' || x.what === 'locking' ? [0, 0, 0] : null)
 export const CLIPS: ClipSpec[] = [
   { id: 'view.plaster', view: 'plaster', designs: [{ project: three(), caption: 'The finished plaster mould' }], spin: 60, open: (u) => 0.15 + 0.85 * u },
   { id: 'view.pieces', view: 'pieces', designs: [{ project: one(), caption: 'What you print' }], spin: 40, el: 32 },
   { id: 'view.assembled', view: 'assembled', designs: [{ project: one(), caption: 'Clipped together, plaster in' }], spin: 60 },
   { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: three(), caption: 'Three-part' }], seconds: 7, spin: 25, open: (u) => 0.1 + 0.9 * u },
+  { id: 'form.presets', view: 'plaster', designs: PRESETS.map((p) => ({ project: drawn(p.name), caption: p.name })), el: 12, spin: 20, move: potAlone },
+  { id: 'texture.type', view: 'plaster', designs: [{ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5 } }), caption: 'Waves' }, { project: drawn('Cup', { texture: { type: 'verticalWaves', amplitude: 1.5 } }), caption: 'Vertical waves' }, { project: drawn('Cup', { texture: { type: 'bubbles', amplitude: 2 } }), caption: 'Bubbles' }], el: 10, az: 90, spin: 40, move: potAlone },
+  { id: 'texture.release', view: 'plaster', designs: [0, 45].map((seamFadeAngle) => ({ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5, seamFadeAngle } }), caption: seamFadeAngle ? 'Seam fade 45°: lets go' : 'No seam fade: red parts lock' })), seconds: 7, el: 10, az: 20, spin: 40, move: potAlone },
   { id: 'pot.height', view: 'plaster', designs: [60, 80, 110].map((height) => ({ project: three({ shape: { height, bellyHeight: height * 0.4 } }), caption: `Height ${height} mm` })), open: () => still },
   { id: 'pot.belly', view: 'plaster', designs: [60, 72, 84].map((bellyDiameter) => ({ project: three({ shape: { bellyDiameter } }), caption: `Belly ${bellyDiameter} mm` })), open: () => still },
   { id: 'pot.footStyle', view: 'plaster', designs: [{ project: three(), caption: 'Outside: a slab underneath' }, { project: three({ mould: { footStyle: 'inset' } }), caption: 'Inset: a plug inside the sides' }], seconds: 7, el: 12, open: (u) => u },

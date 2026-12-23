@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
+import { textureReach } from '../core/textures'
 import type { MouldResult, Project } from '../core/types'
+
+/** A coarser grid for the quick builds, and how long to wait before the full one, ms. */
+const QUICK_DETAIL = 0.5
+const SETTLED = 300
+interface Request {
+  project: Project
+  detail: number
+}
 
 /**
  * The mould for a project, built in a Web Worker so editing stays smooth. The last finished result stays on screen
  * until the newest arrives; requests made while one is running collapse into a single follow-up.
+ *
+ * A textured pot takes longer, so while it is being changed it is built coarsely, and in full once it has been left alone
+ * for a moment. `busy` stays true until the full one is in, so a coarse mould can't be downloaded.
  */
 export function useMould(project: Project): { result: MouldResult | null; busy: boolean; error: string | null } {
   const [result, setResult] = useState<MouldResult | null>(null)
@@ -12,13 +24,18 @@ export function useMould(project: Project): { result: MouldResult | null; busy: 
   const worker = useRef<Worker | null>(null)
   const latest = useRef(0)
   const inFlight = useRef(false)
-  const queued = useRef<Project | null>(null)
+  const queued = useRef<Request | null>(null)
+  const waiting = useRef(false)
 
-  const send = (p: Project) => {
+  const send = (request: Request) => {
     latest.current++
     inFlight.current = true
     setBusy(true)
-    worker.current?.postMessage({ id: latest.current, project: p })
+    worker.current?.postMessage({ id: latest.current, ...request })
+  }
+  const ask = (request: Request) => {
+    if (inFlight.current) queued.current = request
+    else send(request)
   }
 
   useEffect(() => {
@@ -37,7 +54,7 @@ export function useMould(project: Project): { result: MouldResult | null; busy: 
       if (next) {
         queued.current = null
         send(next)
-      } else setBusy(false)
+      } else if (!waiting.current) setBusy(false)
     }
     return () => {
       w.terminate()
@@ -47,8 +64,17 @@ export function useMould(project: Project): { result: MouldResult | null; busy: 
   }, [])
 
   useEffect(() => {
-    if (inFlight.current) queued.current = project
-    else send(project)
+    if (project.potSource !== 'profile' || textureReach(project.pot.texture) === 0) return ask({ project, detail: 1 })
+    ask({ project, detail: QUICK_DETAIL })
+    waiting.current = true
+    const settled = setTimeout(() => {
+      waiting.current = false
+      ask({ project, detail: 1 })
+    }, SETTLED)
+    return () => {
+      clearTimeout(settled)
+      waiting.current = false
+    }
   }, [project])
 
   return { result, busy, error }
