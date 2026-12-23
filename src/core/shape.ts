@@ -1,6 +1,6 @@
 import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import type { TestCupParams } from './types'
+import type { TaperedCupParams, TestCupParams } from './types'
 
 /** Segments around a full circle for revolved shapes (a multiple of 4, so there are vertices on the parting plane). */
 export const REVOLVE_SEGMENTS = 128
@@ -34,6 +34,35 @@ export function cupProfile(p: TestCupParams): [number, number][] {
   }
   out.push(knots[knots.length - 1])
   return out
+}
+
+/** The tapered cup's outer profile as (radius, z) points from the foot to the rim: flat foot, rounded edge, straight wall. */
+export function taperedProfile(p: TaperedCupParams): [number, number][] {
+  const rf = p.footDiameter / 2
+  const rr = p.rimDiameter / 2
+  /** Draft: how far the wall leans out from vertical. */
+  const a = Math.atan2(rr - rf, p.height)
+  const r = p.footRadius
+  // An arc touching the foot plane and the wall line through (rf, 0) and (rr, height).
+  const cx = rf + r * Math.tan(a) - r / Math.cos(a)
+  const out: [number, number][] = []
+  const steps = 12
+  for (let i = 0; i <= steps; i++) {
+    const q = -Math.PI / 2 + ((Math.PI / 2 - a) * i) / steps
+    out.push([cx + r * Math.cos(q), r + r * Math.sin(q)])
+  }
+  out.push([rr, p.height])
+  return out
+}
+
+/** Least angle (degrees) the profile leans out from vertical, foot to rim. Zero or less won't pull out in one piece. */
+export function minDraft(profile: [number, number][]): number {
+  let least = 90
+  for (let i = 1; i < profile.length; i++) {
+    const [dr, dz] = [profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]]
+    least = Math.min(least, (Math.atan2(dr, dz) * 180) / Math.PI)
+  }
+  return least
 }
 
 /** Widest radius of the profile, mm. */

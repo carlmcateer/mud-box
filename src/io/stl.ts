@@ -1,5 +1,3 @@
-import type { PartName } from '../core/types'
-
 /** Binary STL from indexed triangles (x, y, z per vertex, mm, Z up). Copied from Mud Wire's src/io/exports.ts. */
 export function writeBinaryStl(pos: ArrayLike<number>, index: ArrayLike<number>, header = 'Mud Box'): Uint8Array {
   const tris = Math.floor(index.length / 3)
@@ -36,9 +34,12 @@ export function writeBinaryStl(pos: ArrayLike<number>, index: ArrayLike<number>,
   return bytes
 }
 
-/** `mudbox_<part>_YYYYMMDD_HHMMSS.stl`: no spaces or brackets, so every slicer and printer accepts it. */
-export function boxFileName(part: PartName, date = new Date()): string {
+/**
+ * `mudbox_<piece>[_x<count>]_YYYYMMDD_HHMMSS.stl`: no spaces or brackets, so every slicer and printer accepts it.
+ * The count says how many to print.
+ */
+export function pieceFileName(piece: string, count: number, date = new Date()): string {
   const p = (n: number) => n.toString().padStart(2, '0')
   const stamp = `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}_${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`
-  return `mudbox_${part}_${stamp}.stl`
+  return `mudbox_${piece}${count > 1 ? `_x${count}` : ''}_${stamp}.stl`
 }

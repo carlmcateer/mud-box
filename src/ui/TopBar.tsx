@@ -24,9 +24,9 @@ export function TopBar({ onDownload, canDownload }: { onDownload: () => void; ca
           value={view}
           onChange={setView}
           options={[
-            { value: 'plaster', label: <><Layers size={15} /> Plaster</>, title: 'The plaster mould parts, pulled apart' },
-            { value: 'boxes', label: <><Box size={15} /> Boxes</>, title: 'The PLA boxes, laid out as printed' },
-            { value: 'assembled', label: <><Package size={15} /> Assembled</>, title: 'Plaster in its boxes, both sides pulled apart' },
+            { value: 'plaster', label: <><Layers size={15} /> Plaster</>, title: 'The finished plaster mould, opened up' },
+            { value: 'pieces', label: <><Box size={15} /> Pieces</>, title: 'The PLA pieces, laid out as printed' },
+            { value: 'assembled', label: <><Package size={15} /> Assembled</>, title: 'Poured plaster in its boards, walls and clips' },
           ]}
         />
       </div>
@@ -34,7 +34,7 @@ export function TopBar({ onDownload, canDownload }: { onDownload: () => void; ca
         <Button variant="ghost" title={`Theme: ${theme}`} onClick={() => setTheme(THEME_NEXT[theme])}>
           {theme === 'system' ? <Monitor size={16} /> : theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
         </Button>
-        <Button variant="primary" onClick={onDownload} disabled={!canDownload} title="Download one STL per box">
+        <Button variant="primary" onClick={onDownload} disabled={!canDownload} title="Download one STL per piece">
           <Download size={15} /> <span className="hidden sm:inline">Download </span>STLs
         </Button>
       </div>

@@ -5,7 +5,7 @@ import { loadManifold } from '../geom/manifold'
 
 /** All the typed-array buffers in a result, so they move to the main thread without a copy. */
 function buffers(r: MouldResult): ArrayBuffer[] {
-  const meshes = [r.shape, ...r.parts.flatMap((p) => [p.plaster, p.box, p.boxPrint])]
+  const meshes = [r.shape, ...r.parts.flatMap((p) => [p.plaster, p.poured]), ...r.pieces.map((p) => p.print), ...r.assembly.map((p) => p.mesh)]
   return meshes.flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer])
 }
 
