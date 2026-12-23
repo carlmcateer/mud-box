@@ -1,7 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { CLIP, RAIL, SEAT } from './defaults'
-import { REVOLVE_SEGMENTS } from './shape'
+import { AIR, CLIP, RAIL, SEAT } from './defaults'
+import { revolve, REVOLVE_SEGMENTS, type Profile } from './shape'
 import type { MouldSettings } from './types'
 
 /** How far cutting tools reach past a face they must cut through, so no two faces are coplanar. */
@@ -124,7 +124,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
    * `reliefSkin` short of every face the plaster touches: the plate's top, or the piece's surface where `piece.inset`
    * (the piece shrunk by the skin) carries them up inside it.
    */
-  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = []) => {
+  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = [], air?: { bore: Manifold; column: Manifold }) => {
     const body = [boardEdge(SEAT.fit, -floor, 0)]
     // Kept inside the bevels, whose PLA belongs to the walls: the board stays flat there and free to flex.
     if (piece) {
@@ -134,9 +134,35 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     let reach = box([-halfWidth, -floor - OVERCUT, zMin - 1], [halfWidth, -m.reliefSkin, zMax + 1])
     // Inside the piece the cut starts just inside the plate cut, so they join.
     if (piece) reach = tmp(reach.add(tmp(piece.inset.intersect(box([-halfWidth, -m.reliefSkin - 0.1, zMin], [halfWidth, piece.top, zMax])))))
+    if (air) reach = tmp(reach.subtract(air.column))
     const c = m.reliefCutWidth / 2
     const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
-    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts]))
+    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(air ? [air.bore] : [])]))
+  }
+
+  /**
+   * The air valve on the axis, under a face of the board at `face`: what to bore out, the plug that fills it, and the
+   * column the relief cuts must keep out of so the air can't escape into them.
+   */
+  const airValve = (face: number, radius: number) => {
+    /** Revolves an (r, y) profile about the vertical axis. */
+    const turned = (profile: Profile) => tmp(tmp(revolve(api, profile)).rotate([-90, 0, 0]))
+    const mouth = m.airSocketDiameter / 2
+    const c = AIR.channelRadius
+    const seatTop = face - AIR.land
+    const seatLow = seatTop - AIR.seat
+    const channelTop = seatLow - AIR.chamber
+    const channelLow = mouth - c - floor
+    const inner = radius - AIR.seat
+    const bore = turned([[mouth, -floor - OVERCUT], [mouth, -floor], [c, channelLow], [c, channelTop], [inner, channelTop], [inner, seatLow], [radius, seatTop], [radius, face + OVERCUT]])
+    const head = turned([[inner - AIR.seatGap, seatLow], [radius - AIR.landGap, seatTop - AIR.landGap + AIR.seatGap], [radius - AIR.landGap, face]])
+    // Crossed fins keep the plug square to its seat and let the air past.
+    const reachIn = c - AIR.stemGap
+    const stemLow = Math.max(channelLow, channelTop - AIR.stem)
+    const half = AIR.finThickness / 2
+    const fins = [box([-reachIn, stemLow, -half], [reachIn, seatLow + 0.5, half]), box([-half, stemLow, -reachIn], [half, seatLow + 0.5, reachIn])]
+    const wide = Math.max(radius, mouth) + AIR.surround
+    return { bore, plug: tmp(Manifold.union([head, ...fins])), column: turned([[wide, -floor - 2], [wide, face + 2]]) }
   }
 
   // --- Walls -----------------------------------------------------------------------------------------------------
@@ -246,5 +272,5 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
   const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - w])), tmp(x.translate([0, 0, zMax + w]))] as const
 
-  return { box, pourSpace, full, makeBoard,  walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
+  return { box, pourSpace, full, makeBoard, airValve,  walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
 }

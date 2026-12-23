@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, OVERCUT, scope, type Footprint, type Vec3 } from './casting'
-import { FOOT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND } from './defaults'
+import { AIR, airDepth, FOOT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND } from './defaults'
 import { cupProfile, extend, footDisc, footPlug, footRecess, maxRadius, minDraft, revolve, steepest, REVOLVE_SEGMENTS, taperedProfile, withGallery, type Profile } from './shape'
 import type { MouldResult, PartName, PieceKind, PieceResult, PlacedPiece, Project } from './types'
 
@@ -28,6 +28,8 @@ export interface PourSolids {
   /** The plate under the plaster, with the piece, the keys and the relief cuts. */
   board: Manifold
   floorThickness: number
+  /** The air valve's loose plug, in its seat. */
+  plug: Manifold | null
   /** x of each relief cut's centre line (they run the length of the board, along z). */
   reliefCuts: number[]
   /** The two U-walls, and the two clips that join them: a jaw and a handle each, as assembled. */
@@ -50,6 +52,8 @@ export interface MouldSolids {
   draftAngle: number | null
   /** Steepest overhang on the side boards' half-cups, which print standing on their rim ends, degrees past vertical. */
   standingOverhang: number
+  /** An air valve was asked for, but the foot is too small for one. */
+  noRoomForAir: boolean
 }
 
 /**
@@ -135,12 +139,13 @@ export function buildMouldSolids(api: ManifoldApi, project: Project): MouldSolid
 type Kit = ReturnType<typeof castingKit>
 
 /** Collects one pour's solids, which the caller of `buildMouldSolids` will own. */
-function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'reliefCuts' | 'toCup'>): PourSolids {
+function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'plug' | 'reliefCuts' | 'toCup'>): PourSolids {
   const pair = (p: readonly [Manifold, Manifold]): [Manifold, Manifold] => [copy(p[0]), copy(p[1])]
   return {
     ...rest,
     foot,
     board: copy(rest.board),
+    plug: rest.plug && copy(rest.plug),
     poured: copy(poured),
     // Finished: sanded flat at the top of the chamfer.
     plaster: poured.trimByPlane([0, -1, 0], -foot.depth),
@@ -156,6 +161,13 @@ const printKit = (kit: Kit, name: string, pours: number): MouldSolids['print'] =
   { name: `${name}-clip-jaw`, kind: 'clip', count: 2 * pours, solid: onBed(kit.jaw, ON_CAP) },
   { name: `${name}-clip-handle`, kind: 'handle', count: 2 * pours, solid: onBed(kit.handle, FLAT) },
 ]
+/** The plug prints on its face, so the pot's foot gets the bed's finish. */
+const printPlug = (name: string, plug: Manifold | null): MouldSolids['print'] => (plug ? [{ name: `${name}-air-plug`, kind: 'plug', count: 1, solid: onBed(plug, ON_CAP) }] : [])
+/** Radius for an air plug in a flat face this wide, or 0 for none. */
+const airRadius = (m: Project['mould'], flat: number) => {
+  const r = Math.min(AIR.radius, flat - AIR.margin)
+  return m.airRelease && r >= AIR.minRadius ? r : 0
+}
 const printBoard = (name: string, board: Manifold, turn = UPRIGHT): MouldSolids['print'][number] => ({ name: `${name}-board`, kind: 'board', count: 1, solid: onBed(board, turn) })
 
 /**
@@ -212,7 +224,10 @@ function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
   const sunk = inset ? 0 : FOOT.discHeight
   const across = inset ? project.shape.footDiameter / 2 - FOOT.discGap : half
   const foot: Footprint = { halfWidth: across, zMin: -across, zMax: across, depth: t, squareEnds: false, ...(inset && { round: { groove: FOOT.lock } }) }
-  const floorFoot = Math.max(m.boxFloorThickness, sunk + project.shape.footRingDepth + FOOT.minFloor)
+  /** The deepest face of the board: the middle of the pot's foot. */
+  const footFace = -sunk - project.shape.footRingDepth
+  const airFoot = airRadius(m, recess.length > 0 ? recess[0][0] : project.shape.footDiameter / 2)
+  const floorFoot = Math.max(m.boxFloorThickness, FOOT.minFloor - footFace, airFoot > 0 ? airDepth(m.airSocketDiameter) - footFace : 0)
   const footKit = castingKit(api, m, foot, floorFoot, tmp)
   const footToCup: PourSolids['toCup'] = { turn: [-90, 0, 0], lift: -sunk }
   // The boss's outline is the recess's, read from the ring up to the middle.
@@ -221,7 +236,8 @@ function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
   const boss = above.length > 0 ? [tmp(tmp(tmp(revolve(api, extend(above, OVERCUT, 0))).rotate([90, 0, 0])).translate([0, -sunk, 0]))] : []
   const pouredFoot = tmp(Manifold.union([footKit.pourSpace, ...boss]))
   // No relief cuts: the sunken shape stops this board folding, and its tapers let go without.
-  const boardFoot = footKit.makeBoard(pouredFoot)
+  const valve = airFoot > 0 ? footKit.airValve(footFace, airFoot) : undefined
+  const boardFoot = footKit.makeBoard(pouredFoot, undefined, [], valve)
 
   const solids: MouldSolids = {
     shape: revolve(api, [...recess, ...cup]),
@@ -229,12 +245,13 @@ function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
     keys,
     draftAngle: null,
     standingOverhang: steepest(cup),
+    noRoomForAir: m.airRelease && !valve,
     pours: [
-      pour(kit, sides, pouredA, { name: 'side-a', board: boardA, floorThickness: floor, reliefCuts, toCup: { turn: [0, 0, 0], lift: 0 } }),
-      pour(kit, sides, pouredB, { name: 'side-b', board: boardB, floorThickness: floor, reliefCuts, toCup: { turn: [0, 0, 180], lift: 0 } }),
-      pour(footKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, reliefCuts: [], toCup: footToCup }),
+      pour(kit, sides, pouredA, { name: 'side-a', board: boardA, floorThickness: floor, plug: null, reliefCuts, toCup: { turn: [0, 0, 0], lift: 0 } }),
+      pour(kit, sides, pouredB, { name: 'side-b', board: boardB, floorThickness: floor, plug: null, reliefCuts, toCup: { turn: [0, 0, 180], lift: 0 } }),
+      pour(footKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, plug: valve?.plug ?? null, reliefCuts: [], toCup: footToCup }),
     ],
-    print: [printBoard('side-a', boardA, ON_RIM), printBoard('side-b', boardB, ON_RIM), ...printKit(kit, 'side', 2), printBoard('foot', boardFoot), ...printKit(footKit, 'foot', 1)],
+    print: [printBoard('side-a', boardA, ON_RIM), printBoard('side-b', boardB, ON_RIM), ...printKit(kit, 'side', 2), printBoard('foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(footKit, 'foot', 1)],
   }
   s.free()
   return solids
@@ -262,15 +279,19 @@ function buildOnePiece(api: ManifoldApi, project: Project): MouldSolids {
   const kit = castingKit(api, m, foot, m.boxFloorThickness, tmp)
   const poured = tmp(kit.pourSpace.subtract(toCast(revolve(api, extend(inside, 0, OVERCUT)))))
   const inset = toCast(insetPiece(api, extend(inside, 0, 2 * m.reliefSkin + OVERCUT), m.reliefSkin))
-  const board = kit.makeBoard(poured, { inset, top: top + 2 }, reliefCuts)
+  // In the flat of the cup's foot, which is the highest face of the board and the deepest in the plaster.
+  const air = airRadius(m, cup[0][0])
+  const valve = air > 0 ? kit.airValve(top, air) : undefined
+  const board = kit.makeBoard(poured, { inset, top: top + 2 }, reliefCuts, valve)
   const solids: MouldSolids = {
     shape: revolve(api, cup),
     cavity: revolve(api, inside),
     keys: null,
     draftAngle: minDraft(cup),
     standingOverhang: 0,
-    pours: [pour(kit, foot, poured, { name: 'one-piece', board, floorThickness: m.boxFloorThickness, reliefCuts, toCup: { turn: [-90, 0, 0], lift: top } })],
-    print: [printBoard('one-piece', board), ...printKit(kit, 'one-piece', 1)],
+    noRoomForAir: m.airRelease && !valve,
+    pours: [pour(kit, foot, poured, { name: 'one-piece', board, floorThickness: m.boxFloorThickness, plug: valve?.plug ?? null, reliefCuts, toCup: { turn: [-90, 0, 0], lift: top } })],
+    print: [printBoard('one-piece', board), ...printPlug('one-piece', valve?.plug ?? null), ...printKit(kit, 'one-piece', 1)],
   }
   s.free()
   return solids
@@ -287,7 +308,7 @@ export function pieceCount(m: Manifold): number {
 export function deleteSolids(s: MouldSolids): void {
   s.shape.delete()
   s.cavity.delete()
-  for (const p of s.pours) for (const x of [p.plaster, p.poured, p.board, ...p.walls, ...p.clips, ...p.handles]) x.delete()
+  for (const p of s.pours) for (const x of [p.plaster, p.poured, p.board, ...(p.plug ? [p.plug] : []), ...p.walls, ...p.clips, ...p.handles]) x.delete()
   for (const p of s.print) p.solid.delete()
 }
 
@@ -297,6 +318,7 @@ export function buildMould(api: ManifoldApi, project: Project): MouldResult {
   try {
     const warnings: string[] = []
     if (solids.standingOverhang > 45) warnings.push('The cup spreads out steeply below its rim, so the side boards will need supports.')
+    if (solids.noRoomForAir) warnings.push('The foot is too small for the air release, so it has been left out.')
     const check = (label: string, s: Manifold) => {
       if (s.status() !== 'NoError') warnings.push(`The ${label} is not a valid solid (${s.status()}).`)
       else if (pieceCount(s) !== 1) warnings.push(`The ${label} came out in more than one piece.`)
@@ -316,7 +338,7 @@ export function buildMould(api: ManifoldApi, project: Project): MouldResult {
     })
     const assembly: PlacedPiece[] = solids.pours.flatMap((p) => {
       const place = (kind: PieceKind) => (x: Manifold): PlacedPiece => ({ kind, side: p.name, mesh: placed(x, asPoured(p)) })
-      return [place('board')(p.board), ...p.walls.map(place('wall')), ...p.clips.map(place('clip')), ...p.handles.map(place('handle'))]
+      return [place('board')(p.board), ...(p.plug ? [place('plug')(p.plug)] : []), ...p.walls.map(place('wall')), ...p.clips.map(place('clip')), ...p.handles.map(place('handle'))]
     })
     const parts = solids.pours.map((p) => {
       check(`${p.name} plaster`, p.plaster)

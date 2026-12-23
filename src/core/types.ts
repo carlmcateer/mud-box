@@ -64,6 +64,10 @@ export interface MouldSettings {
   galleryHeight: number
   galleryLedge: number
   footStyle: FootStyle
+  /** Air valve in the foot of the cup, to blow set plaster off a one-piece board or a foot board. */
+  airRelease: boolean
+  /** Width of the cone-shaped socket for a blow gun's rubber tip, where it opens under the board. */
+  airSocketDiameter: number
 }
 
 export interface Project {
@@ -93,7 +97,7 @@ export interface MouldPartResult {
   pouredVolume: number
 }
 
-export type PieceKind = 'board' | 'wall' | 'clip' | 'handle'
+export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug'
 
 /** One printable PLA piece. */
 export interface PieceResult {

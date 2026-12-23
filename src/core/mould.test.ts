@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
-import { defaultProject, FOOT, MIN_DRAFT, normalizeProject, RAIL, SEAT } from './defaults'
+import { AIR, defaultProject, FOOT, MIN_DRAFT, normalizeProject, RAIL, SEAT } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
@@ -183,10 +183,10 @@ describe.each([
 ] as const)('PLA pieces, %s mould', (_type, get) => {
   it('are each one valid solid', () => {
     const mould = get()
-    // A clip jaw has a tunnel for its handle. Nothing else has a hole through it.
+    // A clip jaw has a tunnel for its handle, and a board with an air valve has its bore. Nothing else has a hole.
     const all: [Manifold, number][] = [
-      ...mould.pours.flatMap((s): [Manifold, number][] => [...[s.board, ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
-      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' ? 1 : 0]),
+      ...mould.pours.flatMap((s): [Manifold, number][] => [[s.board, s.plug ? 1 : 0], ...[...(s.plug ? [s.plug] : []), ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
+      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : 0]),
     ]
     for (const [x, genus] of all) {
       expect(x.status()).toBe('NoError')
@@ -197,7 +197,7 @@ describe.each([
 
   it('fit together with no clashes, and leave the plaster clear', () => {
     for (const s of get().pours) {
-      const all = [s.board, ...s.walls, ...s.clips, ...s.handles, s.poured]
+      const all = [s.board, ...(s.plug ? [s.plug] : []), ...s.walls, ...s.clips, ...s.handles, s.poured]
       all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(0.01)))
     }
   })
@@ -370,9 +370,14 @@ describe.each([
       const { min, max } = s.board.boundingBox()
       for (const x of s.reliefCuts) {
         const yCut = -reliefSkin - 0.3
-        expect(s.board.rayCast([x, yCut, min[2] - 1], [x, yCut, max[2] + 1])).toHaveLength(0)
+        // The cut on the axis stops either side of an air valve, leaving its channel in solid PLA.
+        const hits = s.board.rayCast([x, yCut, min[2] - 1], [x, yCut, max[2] + 1]).map((hit) => hit.position[2])
+        if (x === 0 && s.plug) {
+          expect(Math.min(...hits)).toBeCloseTo(-AIR.radius - AIR.surround, 1)
+          expect(Math.max(...hits)).toBeCloseTo(AIR.radius + AIR.surround, 1)
+        } else expect(hits).toHaveLength(0)
         // At each end of the plaster and through the middle. Beside the axis, stay clear of the slip well's flank.
-        const zs = s.foot.squareEnds ? (x === 0 ? [-5.5, project.shape.bellyHeight, h + 14] : [-5.5, project.shape.bellyHeight, h - 2]) : [s.foot.zMin + 7, 0, s.foot.zMax - 7]
+        const zs = s.foot.squareEnds ? (x === 0 ? [-5.5, project.shape.bellyHeight, h + 14] : [-5.5, project.shape.bellyHeight, h - 2]) : [s.foot.zMin + 7, 20, s.foot.zMax - 7]
         for (const z of zs) {
           const ys = s.board.rayCast([x, min[1] - 1, z], [x, max[1] + 1, z]).map((hit) => hit.position[1])
           expect(ys).toHaveLength(2)
@@ -432,7 +437,7 @@ describe.each([
       expect(high).toBeCloseTo(-(project.mould.keyDepth - c), 1)
       expect(high - low).toBeGreaterThanOrEqual(1.2 - 1e-6)
     }
-    const [low, high] = under(foot.board, 0.1, 0.1)
+    const [low, high] = under(foot.board, AIR.radius + 1, 0.1)
     expect(high).toBeCloseTo(-sunk - project.shape.footRingDepth, 3)
     expect(high - low).toBeGreaterThanOrEqual(FOOT.minFloor - 1e-6)
   })
@@ -460,16 +465,68 @@ describe('one-piece mould', () => {
   })
 })
 
+describe.each([
+  ['one-piece', () => onePiece.pours[0]],
+  ['outside foot', () => solids.pours[2]],
+  ['inset foot', () => insetFoot.pours[2]],
+] as const)('air release, %s', (_name, get) => {
+  it('has a plug flush with the foot, held shut by the plaster and free to lift', () => {
+    const p = get()
+    const plug = p.plug!
+    const face = plug.boundingBox().max[1]
+    // Flush with the board's face beside it.
+    const beside = p.board.rayCast([AIR.radius + 1, 200, 0], [AIR.radius + 1, -100, 0])[0].position[1]
+    expect(face).toBeCloseTo(beside, 3)
+    // Pressed down it meets its seat at once; sideways too; lifting it is free.
+    expect(moved(plug, [0, -0.2, 0], (m) => overlap(m, p.board))).toBeGreaterThan(1)
+    expect(moved(plug, [0.3, 0, 0], (m) => overlap(m, p.board))).toBeGreaterThan(0.1)
+    for (const d of [0.1, 1, 3, 20]) expect(moved(plug, [0, d, 0], (m) => overlap(m, p.board))).toBeLessThan(0.01)
+    // Plaster covers it all, so nothing but the plug is in the way of the air.
+    expect(moved(plug, [0, 0.1, 0], (m) => overlap(m, p.poured))).toBeGreaterThan(0.1 * Math.PI * (AIR.radius - 1) ** 2)
+  })
+
+  it('leads from the socket to the plug and nowhere else', () => {
+    const p = get()
+    const bottom = p.board.boundingBox().min[1]
+    // Fill the air passage: everything empty inside the valve's column, below the plug's face.
+    const top = p.plug!.boundingBox().max[1]
+    const r = AIR.radius + AIR.surround - 0.1
+    const column = using(api.Manifold.cylinder(top - bottom, r, r, 64), (m) => m.rotate([-90, 0, 0]))
+    const inPlace = using(column, (m) => m.translate([0, bottom, 0]))
+    const air = api.Manifold.difference([inPlace, p.board])
+    expect(pieceCount(air)).toBe(1)
+    // It opens at the socket, the set width, and never reaches the column's side, where the relief cuts are.
+    const bb = air.boundingBox()
+    expect(bb.min[1]).toBeCloseTo(bottom, 3)
+    expect(bb.max[0]).toBeCloseTo(Math.max(AIR.radius, project.mould.airSocketDiameter / 2), 2)
+    inPlace.delete()
+    air.delete()
+  })
+})
+
+describe('air release', () => {
+  it('can be left out, and is when the foot is too small', () => {
+    for (const mouldType of ['one-piece', 'three-part'] as const) {
+      const off = buildMould(api, { ...project, mouldType, mould: { ...project.mould, airRelease: false } })
+      expect(off.warnings).toEqual([])
+      expect(off.pieces.some((p) => p.kind === 'plug')).toBe(false)
+      const small = buildMould(api, normalizeProject({ mouldType, shape: { footDiameter: 20 }, taperedCup: { footDiameter: 15 } }))
+      expect(small.warnings.some((x) => x.includes('air release'))).toBe(true)
+      expect(small.pieces.some((p) => p.kind === 'plug')).toBe(false)
+    }
+  }, 30_000)
+})
+
 describe('buildMould', () => {
   it('returns the piece, the plaster parts and every PLA piece, with no warnings', () => {
     const r = buildMould(api, project)
     expect(r.warnings).toEqual([])
     expect(r.parts.map((p) => p.name)).toEqual(['side-a', 'side-b', 'foot'])
-    expect(r.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['side-a-board×1', 'side-b-board×1', 'side-wall×4', 'side-clip-jaw×4', 'side-clip-handle×4', 'foot-board×1', 'foot-wall×2', 'foot-clip-jaw×2', 'foot-clip-handle×2'])
-    expect(r.assembly).toHaveLength(21)
+    expect(r.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['side-a-board×1', 'side-b-board×1', 'side-wall×4', 'side-clip-jaw×4', 'side-clip-handle×4', 'foot-board×1', 'foot-air-plug×1', 'foot-wall×2', 'foot-clip-jaw×2', 'foot-clip-handle×2'])
+    expect(r.assembly).toHaveLength(22)
     const one = buildMould(api, { ...project, mouldType: 'one-piece' })
     expect(one.warnings).toEqual([])
-    expect(one.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['one-piece-board×1', 'one-piece-wall×2', 'one-piece-clip-jaw×2', 'one-piece-clip-handle×2'])
+    expect(one.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['one-piece-board×1', 'one-piece-air-plug×1', 'one-piece-wall×2', 'one-piece-clip-jaw×2', 'one-piece-clip-handle×2'])
     for (const p of r.pieces) expect(p.print.indices.length).toBeGreaterThan(0)
   })
 
@@ -484,6 +541,7 @@ describe('buildMould', () => {
       { shape: { footRingDepth: 99, footRingWidth: 0, footDiameter: 250 }, mould: { galleryHeight: 99, galleryLedge: 99, plasterThickness: 15, edgeChamfer: 99 } },
       { shape: { footRingDepth: 0, footRingWidth: 99, footDiameter: 10 }, mould: { galleryLedge: 0 } },
       { shape: { footRingDepth: 99, footRingWidth: 99, footDiameter: 10 } },
+      { mould: { airSocketDiameter: 99 } },
       { mould: { edgeChamfer: 0, sandingAllowance: 0 } },
       { taperedCup: { height: 20, rimDiameter: 1, footDiameter: 1 }, mould: { plasterThickness: 15, boxWallThickness: 5, edgeChamfer: 99 } },
       { taperedCup: { height: 200, rimDiameter: 250, footDiameter: 250, footRadius: 99 } },
@@ -492,7 +550,7 @@ describe('buildMould', () => {
       for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
         // A wild shape may well need supports, and says so; everything must still come out valid.
         const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle } }))
-        expect(warnings.filter((x) => !x.includes('supports')), JSON.stringify([mouldType, footStyle, raw])).toEqual([])
+        expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release')), JSON.stringify([mouldType, footStyle, raw])).toEqual([])
       }
     }
   }, 60_000)

@@ -1,4 +1,4 @@
-import { Box, Cylinder, Droplets, KeyRound, Paperclip, RotateCcw } from 'lucide-react'
+import { Box, Cylinder, Droplets, KeyRound, Paperclip, RotateCcw, Wind } from 'lucide-react'
 import { MAX_KEY_SLOPE, maxEdgeChamfer } from '../core/defaults'
 import type { FootStyle, MouldResult, MouldType, PartName } from '../core/types'
 import { useStore } from '../state/store'
@@ -13,10 +13,12 @@ const PIECE_LABEL: Record<string, string> = {
   'side-clip-jaw': 'Side clip jaw (upright)',
   'side-clip-handle': 'Side clip handle (flat)',
   'foot-board': 'Foot board',
+  'foot-air-plug': 'Foot air plug',
   'foot-wall': 'Foot wall',
   'foot-clip-jaw': 'Foot clip jaw (upright)',
   'foot-clip-handle': 'Foot clip handle (flat)',
   'one-piece-board': 'Board',
+  'one-piece-air-plug': 'Air plug',
   'one-piece-wall': 'Wall',
   'one-piece-clip-jaw': 'Clip jaw (upright)',
   'one-piece-clip-handle': 'Clip handle (flat)',
@@ -113,6 +115,32 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
         <NumberField label="Key inset" unit="mm" value={mould.keyInset} min={4} max={mould.plasterThickness} step={0.5} onChange={(v) => setMould({ keyInset: v })} hint="From the outer edge of the plaster to each key centre." />
       </Section>
       )}
+
+      <Section title="Air release" icon={<Wind size={15} />} note={`Blows the set plaster off ${onePiece ? 'the cup' : "the foot board (the side boards don't have it)"} with a blow gun. A loose plug in the cup's foot keeps plaster out while you pour, and lifts when air comes up from under the board.`}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted">Air valve</span>
+          <Segmented<'on' | 'off'>
+            value={mould.airRelease ? 'on' : 'off'}
+            onChange={(v) => setMould({ airRelease: v === 'on' })}
+            options={[
+              { value: 'off', label: 'Off', title: 'Leave the air valve out' },
+              { value: 'on', label: 'On', title: 'Add the air valve, its plug and the blow gun socket' },
+            ]}
+          />
+        </div>
+        {mould.airRelease && (
+          <>
+            <NumberField label="Socket width" unit="mm" value={mould.airSocketDiameter} min={10} max={30} step={0.5} onChange={(v) => setMould({ airSocketDiameter: v })} hint="Where it opens under the board. Make it a little wider than your blow gun's rubber tip at its middle." />
+            <p className="text-[11px] leading-snug text-muted">
+              <strong className="text-fg">Before pouring:</strong> smear the plug and its seat with petroleum jelly and press it in flush.
+              <br />
+              <strong className="text-fg">To release:</strong> take the walls off first. Lay the block on its side on something soft, facing away from you, and wear eye protection. Use a regulator: start at 5 psi with short bursts and go up slowly, to 15 psi at most.
+              <br />
+              Print the board with at least 4 perimeters so the channel doesn't leak.
+            </p>
+          </>
+        )}
+      </Section>
 
       <Section title="Clips and relief cuts" icon={<Paperclip size={15} />}>
         <NumberField label="Clip clearance" unit="mm" value={mould.clipClearance} min={0.05} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} hint="Gap between each clip and its rail, all round. Loosen it if the clips are hard to slide on." />

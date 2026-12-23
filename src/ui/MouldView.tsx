@@ -10,6 +10,7 @@ const COLORS: Record<PieceKind | 'plaster' | 'shape', string> = {
   wall: '#7fb2e5',
   clip: '#e0a23a',
   handle: '#c97b2a',
+  plug: '#d9534f',
   shape: '#c2410c',
 }
 /** How far each part is pulled away from the cup in the plaster and assembled views, mm. */
@@ -54,7 +55,10 @@ function Solid({ mesh, color, opacity = 1, position }: { mesh: MeshArrays; color
 export function MouldView({ result, view }: { result: MouldResult; view: ViewMode }) {
   if (view === 'pieces') {
     // As printed: one of each distinct piece on the bed, with the foot's in a row of their own in front.
-    const rows = [result.pieces.filter((p) => !p.name.startsWith('foot-')), result.pieces.filter((p) => p.name.startsWith('foot-'))].filter((r) => r.length > 0)
+    // An air plug is small, so it goes in front of its board, where nothing hides it.
+    const plug = result.pieces.find((p) => p.kind === 'plug')
+    const inRows = result.pieces.filter((p) => p !== plug)
+    const rows = [inRows.filter((p) => !p.name.startsWith('foot-')), inRows.filter((p) => p.name.startsWith('foot-'))].filter((r) => r.length > 0)
     const widths = rows.map((r) => r.reduce((sum, p) => sum + p.size[0] + GAP, -GAP))
     const deepest = Math.max(...result.pieces.map((p) => p.size[1]))
     const placed = rows.flatMap((row, i) => {
@@ -65,6 +69,8 @@ export function MouldView({ result, view }: { result: MouldResult; view: ViewMod
         return { p, at }
       })
     })
+    const board = placed.find(({ p }) => plug && p.name === plug.name.replace('air-plug', 'board'))
+    if (plug && board) placed.push({ p: plug, at: [board.at[0], board.at[1] - board.p.size[1] / 2 - GAP - plug.size[1] / 2, 0] })
     return (
       <Scene center={[0, 0, 30]} size={Math.max(...widths) * 0.75} fitKey={`pieces-${result.parts[0].name}`}>
         {placed.map(({ p, at }) => (

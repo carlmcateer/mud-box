@@ -32,6 +32,8 @@ export function defaultMould(): MouldSettings {
     galleryHeight: 15,
     galleryLedge: 4,
     footStyle: 'outside',
+    airRelease: true,
+    airSocketDiameter: 18,
   }
 }
 
@@ -116,6 +118,35 @@ export const FOOT = {
   minFloor: 2,
 }
 
+/**
+ * The air valve: a loose plug, flush with the foot of the cup, in a 45° seat. Wet plaster presses it shut; air from the
+ * socket under the board fills the chamber beneath it, lifts it and spreads between the plaster and the PLA.
+ */
+export const AIR = {
+  /** Plug radius on a foot with room for it, the least worth having, and the flat kept round it. */
+  radius: 12,
+  minRadius: 6.5,
+  margin: 2,
+  /** Straight edge at the plug's face and the gap round it, then the height of the sloping seat and its gap. */
+  land: 0.6,
+  landGap: 0.2,
+  seat: 3,
+  seatGap: 0.05,
+  /** Chamber under the plug, so the air pushes on all of it. */
+  chamber: 0.5,
+  /** The channel down to the socket, and the longest the plug's finned stem reaches into it. */
+  channelRadius: 3,
+  minChannel: 3,
+  stem: 12,
+  stemGap: 0.3,
+  finThickness: 1.6,
+  /** Solid PLA kept round the valve, where the relief cuts stop. */
+  surround: 4,
+}
+
+/** Least board under the plug's face for the whole valve and its 45° socket. */
+export const airDepth = (socketDiameter: number) => AIR.land + AIR.seat + AIR.chamber + AIR.minChannel + socketDiameter / 2 - AIR.channelRadius
+
 /** Least plaster beside the slip well and the foot disc, as a share of the plaster thickness. */
 export const MIN_SURROUND = 2 / 3
 
@@ -194,6 +225,8 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
     galleryHeight: num(m.galleryHeight, d.galleryHeight, 5, 60),
     galleryLedge: num(m.galleryLedge, d.galleryLedge, 0, 15),
     footStyle: m.footStyle === 'inset' ? 'inset' : 'outside',
+    airRelease: typeof m.airRelease === 'boolean' ? m.airRelease : d.airRelease,
+    airSocketDiameter: num(m.airSocketDiameter, d.airSocketDiameter, 10, 30),
     keyRadius,
     keyDepth: num(m.keyDepth, d.keyDepth, keyClearance + 0.2, keyRadius * MAX_KEY_SLOPE),
     keyClearance,
