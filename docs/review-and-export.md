@@ -66,6 +66,17 @@ P1S, P1P, P2S, A1 or X1 Carbon.
 Bambu Studio uses its own standard settings for that printer: 0.4 mm nozzle, 0.20 mm layers and PLA. Check them, and
 the filament, before you print. If it asks how to open the file, open it as a project, or the plates are lost.
 
+### Plastic prototype {#prototype}
+
+**Download prototype (STL)** saves the finished pot itself, to print in plastic and hold before you make the mould. It is at its
+**fired** size, with the wall thickness and rim radius you see in the [Preview](#finished-piece). Changing them in either place changes both.
+
+Print it standing on its foot. The hollow inside a [foot ring](./pot#foot-ring) is a ceiling that the printer has to bridge, so turn
+on supports there or turn the foot ring off. Bold textures may need supports too.
+
+It is only a model to look at: don't eat or drink from it, and don't cast plaster round it, because it is smaller than the mould
+needs.
+
 ## Printing {#printing}
 
 <Clip id="view.pieces" caption="Every piece comes the right way up." />

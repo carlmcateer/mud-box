@@ -87,10 +87,30 @@ function insideOf(outside: Radii, t: number, heights: number[], spacing: number)
           }
         }
       })
-      // Where the clay meets in the middle there is no hollow: too thin to see, but still a solid to cut with.
       return inner.map((r) => Math.max(r, 0.001))
     }),
   }
+}
+
+/** The parts of a hollow with room in them: where the clay meets in the middle, there is none. */
+function openParts({ z, radii, around }: Radii): Radii[] {
+  const parts: Radii[] = []
+  let part: Radii | null = null
+  radii.forEach((row, i) => {
+    if (!row.some((r) => r > 0.3)) part = null
+    else {
+      if (!part) parts.push((part = { z: [], radii: [], around }))
+      part.z.push(z[i])
+      part.radii.push(row)
+    }
+  })
+  return parts.filter((p) => p.z.length > 1)
+}
+
+/** The finished pot to print in plastic: at its fired size, standing on the bed. */
+export function prototypeMesh(piece: MeshArrays, project: Pick<Project, 'shrinkagePercent'>): MeshArrays {
+  const k = 1 / castScale(project.shrinkagePercent)
+  return { positions: piece.positions.map((v) => v * k), indices: piece.indices }
 }
 
 /** The rounding of an edge `r` below `top`: heights, and how far the surface has come in (or out) by each. */
@@ -156,9 +176,9 @@ export function finishedPiece(api: ManifoldApi, project: Project, wallThickness:
     const right = [...recess, [wide, 0], [wide, top + 3 * t]].filter(([radius]) => radius > 1e-6)
     const underside = keep(new api.CrossSection([[...right, ...[...right].reverse().map(([radius, z]) => [-radius, z])] as [number, number][]]))
     const aboveFloor = keep(api.Manifold.revolve(keep(underside.offset(-t, 'Round', 2, 64)), REVOLVE_SEGMENTS))
-    const hollow: Manifold = keep(keep(wallSolid(api, asWall(wall, inside))).intersect(aboveFloor))
+    const hollows: Manifold[] = openParts(inside).map((part) => keep(keep(wallSolid(api, asWall(wall, part))).intersect(aboveFloor)))
     const pot = keep(wallSolid(api, rounded ? roundRim(wall, top, r) : wall, recess))
-    return toArrays(keep(pot.subtract(hollow)))
+    return toArrays(hollows.length > 0 ? keep(api.Manifold.difference([pot, ...hollows])) : pot)
   } finally {
     for (const x of free) x.delete()
   }

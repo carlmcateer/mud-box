@@ -1,5 +1,26 @@
+import { prototypeMesh } from '../core/piece'
 import { useEffect, useRef, useState } from 'react'
 import type { MeshArrays, Project } from '../core/types'
+
+const newWorker = () => new Worker(new URL('../workers/mould.worker.ts', import.meta.url), { type: 'module' })
+
+/** Makes the finished pot once, at its fired size, to print in plastic. */
+export function makePrototype(project: Project, wallThickness: number, rimRadius: number): Promise<MeshArrays> {
+  return new Promise<MeshArrays>((resolve, reject) => {
+    const w = newWorker()
+    const done = () => w.terminate()
+    w.onmessage = (e: MessageEvent<{ piece?: MeshArrays; error?: string }>) => {
+      done()
+      if (e.data.piece) resolve(prototypeMesh(e.data.piece, project))
+      else reject(new Error(e.data.error ?? 'nothing came back'))
+    }
+    w.onerror = (e) => {
+      done()
+      reject(new Error(e.message))
+    }
+    w.postMessage({ id: 1, project, pieceWall: wallThickness, pieceRim: rimRadius })
+  })
+}
 
 /** The hollow pot for the preview, made in a worker of its own while `on`. Null until the first one is ready. */
 export function usePiece(project: Project, wallThickness: number, rimRadius: number, on: boolean): MeshArrays | null {
@@ -20,7 +41,7 @@ export function usePiece(project: Project, wallThickness: number, rimRadius: num
   useEffect(() => {
     if (!on) return
     if (!worker.current) {
-      const w = new Worker(new URL('../workers/mould.worker.ts', import.meta.url), { type: 'module' })
+      const w = newWorker()
       w.onmessage = (e: MessageEvent<{ piece?: MeshArrays }>) => {
         if (e.data.piece) setPiece(e.data.piece)
         running.current = next.current !== null

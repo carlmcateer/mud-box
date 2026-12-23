@@ -97,6 +97,7 @@ export const HELP = {
   // Review
   'review.checks': { title: 'Checks', body: 'Problems Mud Box has found with this design. Each one links to what it means and what to do.', docs: 'troubleshooting#warnings' },
   'review.printList': { title: 'What to print', body: 'Every piece, how many to print, and its size. Print each one the way up it comes: the layers are lined up with the load.', docs: 'review-and-export#printing' },
+  'review.prototype': { title: 'Plastic prototype', body: 'The finished pot as an STL, hollow and at its fired size, to print and hold before you make the mould. It uses the same wall and rim as the Preview.', docs: 'review-and-export#prototype' },
   'review.plaster': { title: 'Plaster to pour', body: 'The space to fill for each part, including the extra that gets sanded off. Mix a little more than this.', docs: 'pouring-and-casting#mixing' },
   'review.steps': { title: 'From print to pot', body: 'The steps after printing: put the box together, pour the plaster, take it apart, then cast.', docs: 'pouring-and-casting' },
   'welcome.overview': { title: 'From shape to mould', body: 'Choose a cup, print the pieces, clip them together, pour the plaster, and take the box apart.', clip: true, docs: 'getting-started' },

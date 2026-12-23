@@ -4,6 +4,7 @@ import { serializeSession, sessionFileName, safeName } from '../io/session'
 import { packPlates } from '../core/plates'
 import { printerFor, type PrintBed } from '../core/printBed'
 import { write3mf } from '../io/threemf'
+import { makePrototype } from './usePiece'
 import { fileStamp, pieceFileName, writeBinaryStl } from '../io/stl'
 import { pieceLabel, PART_LABEL, sharingNote } from './labels'
 
@@ -66,4 +67,10 @@ export function downloadPlates(project: Project, result: MouldResult, bed: Print
   if (!setUpFor) return
   const file = write3mf({ title: project.name || 'Untitled mould', pieces: result.pieces, plates: packPlates(result.pieces, bed), bed, printer: setUpFor, label: pieceLabel })
   downloadBlob(new Blob([file as BlobPart], { type: 'model/3mf' }), `mudbox_${safeName(project.name)}_${fileStamp(new Date())}.3mf`)
+}
+
+/** The finished pot itself, at its fired size, to print in plastic. */
+export async function downloadPrototype(project: Project, wallThickness: number, rimRadius: number) {
+  const { positions, indices } = await makePrototype(project, wallThickness, rimRadius)
+  downloadBlob(new Blob([writeBinaryStl(positions, indices) as BlobPart], { type: 'model/stl' }), pieceFileName('prototype', 1))
 }

@@ -6,7 +6,7 @@ import { write3mf } from '../io/threemf'
 import { bedsLayout, plasterLayout, releaseLayout } from '../ui/layout'
 import { defaultPot, defaultProject, normalizeProject } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids } from './mould'
-import { finishedPiece } from './piece'
+import { finishedPiece, prototypeMesh } from './piece'
 import { KEEP_CLEAR, packPlates, plateOrigin } from './plates'
 import { fitsBed, printerFor, printersFor } from './printBed'
 import type { MouldType, PieceResult, Project } from './types'
@@ -198,6 +198,18 @@ describe('the finished piece', () => {
     // So the inside isn't round where the outside isn't.
     if (type === 'waves') expect(widest - narrowest).toBeGreaterThan(1)
   }, 30_000)
+  it.each([['three-part', 5], ['one-piece', 5], ['four-part', 15], ['four-part', 1]] as const)('makes one sound solid to print at the fired size: %s, %i mm', (kind, wall) => {
+    const base = make(kind)
+    const project = normalizeProject({ ...base, pot: { ...base.pot, texture: { ...base.pot.texture, type: 'waves', amplitude: 1.5 } } })
+    const m = prototypeMesh(finishedPiece(api, project, wall, 2), project)
+    const solid = new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }))
+    expect(solid.status()).toBe('NoError')
+    expect(solid.decompose()).toHaveLength(1)
+    expect(solid.genus()).toBe(0)
+    const { min, max } = solid.boundingBox()
+    expect(min[2]).toBeCloseTo(0, 2)
+    expect(max[2]).toBeCloseTo(Math.max(...project.pot.points.map((p) => p.height)), 1)
+  })
   it('never rounds away more than half the wall', () => {
     expect(cut(make('three-part'), 1, 30)).toHaveLength(2)
     const m = finishedPiece(api, make('three-part'), 1, 6)
@@ -205,8 +217,7 @@ describe('the finished piece', () => {
   })
   it('is solid when the wall leaves no room inside', () => {
     const pot = { ...defaultPot(), points: defaultPot().points.map((p) => ({ ...p, radius: 11, height: p.height / 2 })) }
-    // All that is left is a thread too thin to see.
-    expect(cut(make('three-part', { pot }), 15, 30)[1] ?? 0).toBeLessThan(0.01)
+    expect(cut(make('three-part', { pot }), 15, 30)).toHaveLength(1)
   })
 })
 

@@ -1,16 +1,17 @@
-import { AlertTriangle, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import { AlertTriangle, Coffee, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
-import { castScale, POT_SIZE, ringDepth } from '../core/pot'
+import { PIECE_RIM, PIECE_WALL } from '../core/piece'
+import { castScale, firedOutline, POT_SIZE, ringDepth } from '../core/pot'
 import type { BlockShape, BoxSize, FootStyle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
 import { helpHover, HelpTip } from './HelpCard'
-import { downloadEverything, downloadPiece, downloadPlates } from './downloads'
+import { downloadEverything, downloadPiece, downloadPlates, downloadPrototype } from './downloads'
 import { pickSession, saveSession } from './files'
 import { TextureTab } from './TextureTab'
 import { PART_LABEL, pieceLabel, sharingNote } from './labels'
@@ -603,6 +604,40 @@ const STEPS = (onePiece: boolean, inset: boolean, air: boolean): string[] => [
   ...(onePiece ? [] : [inset ? 'Close the sides round the foot, so their ridge sits in its groove, and strap them.' : 'Stand the sides on the foot and strap them.']),
 ]
 
+/** The finished pot to print in plastic, with the wall and rim that the Preview shows. */
+function PrototypeSection({ ready }: { ready: boolean }) {
+  const project = useStore((s) => s.project)
+  const bed = useStore((s) => s.printBed)
+  const wall = useStore((s) => s.pieceWall)
+  const rim = useStore((s) => s.pieceRim)
+  const [making, setMaking] = useState(false)
+  const { setPieceWall, setPieceRim, notify } = useStore.getState()
+  const { height, maxRadius } = firedOutline(project)
+  const download = async () => {
+    setMaking(true)
+    try {
+      await downloadPrototype(project, wall, rim)
+    } catch (e) {
+      notify({ kind: 'error', text: `Couldn’t make the prototype: ${e instanceof Error ? e.message : e}` })
+    } finally {
+      setMaking(false)
+    }
+  }
+  return (
+    <Section title="Plastic prototype" icon={<Coffee size={15} />} help="review.prototype">
+      <NumberField label="Wall thickness" help="preview.wall" unit="mm" value={wall} min={PIECE_WALL.min} max={PIECE_WALL.max} step={0.5} onChange={setPieceWall} />
+      <NumberField label="Rim radius" help="preview.rim" unit="mm" value={rim} min={PIECE_RIM.min} max={PIECE_RIM.max} step={0.5} onChange={setPieceRim} />
+      <Button className="w-full" help="review.prototype" disabled={!ready || making} onClick={download}>
+        <Download size={14} /> {making ? 'Making it…' : 'Download prototype (STL)'}
+      </Button>
+      <Hint>
+        The finished pot at its fired size, to print and hold before you make the mould.
+        {Math.max(height, 2 * maxRadius) > bed ? ` It is too big for your ${bed} mm printer.` : ''}
+      </Hint>
+    </Section>
+  )
+}
+
 function ReviewTab({ result, busy, error, warnings }: MouldState) {
   const project = useStore((s) => s.project)
   const bed = useStore((s) => s.printBed)
@@ -665,6 +700,7 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
           </div>
         </Section>
       )}
+      <PrototypeSection ready={ready} />
       {result && (
         <Section title="Plaster to pour" icon={<Droplets size={15} />} help="review.plaster">
           <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-xs tabular-nums">

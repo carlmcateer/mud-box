@@ -8,6 +8,7 @@ What changed in each version of Mud Box, newest first. Your version number is in
   same walls and clips as a three-part mould.
 - **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
   coming off. A part that would catch turns red.
+- **Plastic prototype**: download the finished pot at its fired size, to print and hold before you make the mould.
 - **Print beds**: the Pieces view can show every copy laid out on beds of your printer size.
 - **Bambu Studio plates**: download one 3MF with every piece laid out on build plates.
 - **Draw your own pot.** Drag the outline in the new **Profile view**, or start from five presets in the **Form** tab, which
