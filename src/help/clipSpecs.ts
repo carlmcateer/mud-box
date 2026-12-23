@@ -1,13 +1,12 @@
 import { defaultPot, defaultProject, normalizeProject, PRESETS } from '../core/defaults'
 import type { MouldSettings, PotDesign, Project, TaperedCupParams, TestCupParams } from '../core/types'
-import type { ViewMode } from '../state/store'
-import type { Item } from '../ui/layout'
+import type { Item, LayoutMode } from '../ui/layout'
 import type { HelpId } from './topics'
 
 /** Dev only: what each help clip shows. Rendered by clipRender.ts from the app's real geometry. */
 export interface ClipSpec {
   id: HelpId
-  view: ViewMode
+  view: LayoutMode
   /** One design, or several shown in turn. */
   designs: { project: Project; caption: string }[]
   seconds?: number
@@ -39,7 +38,7 @@ const one = (p?: Patch) => make('one-piece', p)
 const still = 1
 const potAlone = (x: Item): [number, number, number] | null => (x.what === 'shape' || x.what === 'locking' ? [0, 0, 0] : null)
 export const CLIPS: ClipSpec[] = [
-  { id: 'view.plaster', view: 'plaster', designs: [{ project: three(), caption: 'The finished plaster mould' }], spin: 60, open: (u) => 0.15 + 0.85 * u },
+  { id: 'view.preview', view: 'plaster', designs: [{ project: three(), caption: 'The finished plaster mould' }], spin: 60, open: (u) => 0.15 + 0.85 * u },
   { id: 'view.pieces', view: 'pieces', designs: [{ project: one(), caption: 'What you print' }], spin: 40, el: 32 },
   { id: 'view.assembled', view: 'assembled', designs: [{ project: one(), caption: 'Clipped together, plaster in' }], spin: 60 },
   { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: three(), caption: 'Three-part' }, { project: make('four-part'), caption: 'Four-part' }, { project: make('five-part'), caption: 'Five-part' }], seconds: 10, el: 30, spin: 25, open: (u) => 0.1 + 0.9 * u },

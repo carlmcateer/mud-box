@@ -8,6 +8,8 @@ export const WHATS_NEW = {
     'Draw your own pot: drag its outline in the new Profile view, or start from a preset.',
     'Add waves, bubbles, cells or a picture, with a check that the mould lets go.',
     'Four-part and five-part moulds, for bolder textures.',
+    'Watch the mould come off the pot in the new Preview, and see what would catch.',
+    'Download every piece laid out on build plates for Bambu Studio.',
     'Type fired sizes. Mud Box makes the mould bigger for your clay’s shrinkage.',
   ],
 }

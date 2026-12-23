@@ -159,6 +159,8 @@ const wallSin = (i: number, n: number) => (i % (n / 2) === 0 ? 0 : Math.sin((2 *
 export interface ReleaseCheck {
   /** The parts of the wall that lock into the plaster (cast mm, cup space), or null when it all lets go. */
   locking: MeshArrays | null
+  /** Which sides of the mould have some of it (0 for a one-piece mould's single block). */
+  lockedSides: number[]
   /** How far round from a seam the locking reaches, degrees. */
   lockedTo: number
   /** Least outward slope on the way up, and the steepest ledge when it prints standing on its rim, degrees from upright. */
@@ -178,6 +180,7 @@ export function checkRelease(wall: Wall, sides: number): ReleaseCheck {
   const pulls = Array.from({ length: sides }, (_, i) => [Math.cos(sideAngle(i, sides)), Math.sin(sideAngle(i, sides))])
   const { points: p, around: n, rows } = wall
   const locked: number[] = []
+  const lockedSides = new Set<number>()
   let [leastDraft, steepest, lockedTo] = [90, 0, 0]
   const face = (a: number, b: number, c: number) => {
     const [ax, ay, az] = [p[a * 3], p[a * 3 + 1], p[a * 3 + 2]]
@@ -190,13 +193,17 @@ export function checkRelease(wall: Wall, sides: number): ReleaseCheck {
     leastDraft = Math.min(leastDraft, -up)
     steepest = Math.max(steepest, up)
     if (sides === 0) {
-      if (nz / length > HOLD) locked.push(a, b, c)
+      if (nz / length <= HOLD) return
+      locked.push(a, b, c)
+      lockedSides.add(0)
       return
     }
     const angle = Math.atan2(ay + (uy + vy) / 3, ax + (ux + vx) / 3)
-    const [px, py] = pulls[sideAt(angle, sides)]
+    const side = sideAt(angle, sides)
+    const [px, py] = pulls[side]
     if (-(nx * px + ny * py) / length <= HOLD) return
     locked.push(a, b, c)
+    lockedSides.add(side)
     lockedTo = Math.max(lockedTo, fromSeam(angle, sides))
   }
   for (let row = 0; row < rows - 1; row++)
@@ -208,7 +215,7 @@ export function checkRelease(wall: Wall, sides: number): ReleaseCheck {
     }
   // A plain pot's outline gives these exactly; its facets are very slightly flatter.
   if (!wall.textured) [leastDraft, steepest] = [minDraft(wall.plain), steepestOf(wall.plain)]
-  if (locked.length === 0) return { locking: null, lockedTo: 0, leastDraft, steepest }
+  if (locked.length === 0) return { locking: null, lockedSides: [], lockedTo: 0, leastDraft, steepest }
   const positions = new Float32Array(locked.length * 3)
   // Just proud of the pot, so it shows on top of it.
   locked.forEach((v, i) => {
@@ -216,5 +223,5 @@ export function checkRelease(wall: Wall, sides: number): ReleaseCheck {
     const k = 1 + 0.08 / Math.max(Math.hypot(x, y), 1)
     positions.set([x * k, y * k, z], i * 3)
   })
-  return { locking: { positions, indices: Uint32Array.from(locked, (_, i) => i) }, lockedTo, leastDraft, steepest }
+  return { locking: { positions, indices: Uint32Array.from(locked, (_, i) => i) }, lockedSides: [...lockedSides].sort(), lockedTo, leastDraft, steepest }
 }

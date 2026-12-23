@@ -23,7 +23,7 @@ There is no linter. Before committing, run typecheck, the tests and the build.
 
 The data flows in one direction:
 
-**Project → Shape → Plaster parts → PLA pieces → (views | checks | STL export)**
+**Project → Shape → Plaster parts → PLA pieces → (views | checks | STL and 3MF export)**
 
 - **`Project`** (`src/core/types.ts`): `mouldType`, `shrinkagePercent`, `potSource` (`profile` for a drawn pot, `test-cup` for older designs), `pot` (`PotDesign`: control points, `footRing` curve, texture and twist), `shape` and `taperedCup` (the built-in cups) and `mould` (`MouldSettings`: plaster thickness, box wall and floor, keys). Every parameter name is spelled out in full.
 - **`src/core/defaults.ts`**: defaults and `normalizeProject` / `sanitizeShape` / `sanitizeMould`, which clamp every field. Anything loaded (localStorage, `.mudbox` files through `src/io/session.ts`) goes through them. **When you add a field to `Project`, add its default and its clamping there.**
@@ -53,6 +53,10 @@ The data flows in one direction:
   - Cutting tools overshoot faces by `OVERCUT` so no two faces are coplanar.
 - **`useMould`** (`src/ui/useMould.ts`) runs `buildMould` in `src/workers/mould.worker.ts`. A textured pot is built coarsely (`detail`) while it changes, then in full once it settles. Arrays come back as transferables, and only the newest request is applied.
 - **Free every manifold.** Wasm memory isn't garbage-collected: delete temporaries, and anything `decompose()` returns (see `pieceCount`).
+
+- **Preview** (`MouldView.tsx`, `releaseLayout` in layout.ts): the finished pot (`finishedPiece` in `src/core/piece.ts`, made in a second worker by `usePiece`), the plaster, or the release. A part in `MouldResult.lockedParts` is red all over once it moves. The wall thickness and rim radius are view settings in fired mm; nothing in the mould may depend on them.
+- **Print beds** (`src/core/plates.ts`): `packPlates` lays every copy out on a 2 mm grid of the pieces' real outlines, turning them only about Z. The Pieces view and the 3MF share it.
+- **3MF** (`src/io/threemf.ts`): a Bambu Studio project. Plates only survive if the file says it comes from Bambu Studio (`Application`) and names a printer preset it knows; Bambu Studio then fills in all other settings itself. Checked in Bambu Studio 2.9.2. Printers are in `SLICER_PRINTERS`; check preset names against `BambuStudio.app/Contents/Resources/profiles/BBL` when adding one.
 
 ### State
 

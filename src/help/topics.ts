@@ -15,8 +15,14 @@ export interface HelpTopic {
 export const HELP = {
   // Top bar
   'view.profile': { title: 'Profile view', body: 'The pot from the side, at its fired size. Drag the points to shape it. The dashed outline is the bigger size it has in the mould.', docs: 'pot#profile' },
-  'view.plaster': { title: 'Plaster view', body: 'The finished plaster mould, opened up so you can see inside. This is what you will cast your pots in.', clip: true, docs: 'review-and-export#views' },
-  'view.potOnly': { title: 'Pot only', body: 'Takes the plaster away so you can see the whole pot and its texture. Any part that would lock into the plaster is red.', docs: 'texture#release' },
+  'view.preview': { title: 'Preview', body: 'The finished pot, the plaster mould on its own, or the mould coming off the pot, step by step.', clip: true, docs: 'review-and-export#preview' },
+  'preview.piece': { title: 'Finished piece', body: 'The pot at its fired size, hollow, with the wall thickness you set.', docs: 'review-and-export#finished-piece' },
+  'preview.wall': { title: 'Wall thickness', body: 'How thick the pot is in the preview, after firing. It never changes the mould. In real life it depends on how long you leave the slip in.', docs: 'review-and-export#finished-piece' },
+  'preview.rim': { title: 'Rim radius', body: 'Rounds the edges of the rim in the preview, as you would with a sponge. It never changes the mould, which leaves the rim square.', docs: 'review-and-export#finished-piece' },
+  'preview.plaster': { title: 'Plaster only', body: 'The plaster parts without the pot, opened up so you can see inside.', docs: 'review-and-export#preview' },
+  'preview.release': { title: 'Release', body: 'Plays the mould coming off the pot, in the order it comes apart. Drag the slider to look at any moment. A part that would catch turns red.', docs: 'review-and-export#release' },
+  'pieces.layout': { title: 'One of each or print beds', body: 'Print beds shows every copy you need to print, laid out on beds of the printer size you chose. Red means too big for the bed.', docs: 'review-and-export#beds' },
+  'export.threemf': { title: 'Bambu Studio project', body: 'One 3MF file with every piece already laid out on build plates, set up for the printer you pick here.', docs: 'review-and-export#threemf' },
   'view.closeUp': { title: 'Foot close-up', body: 'Zooms in on the foot, where the points of the foot ring are close together.', docs: 'pot#foot-ring' },
   'view.pieces': { title: 'Pieces view', body: 'One of each plastic piece, the way up it prints. A piece turns red if it is too big for your printer.', clip: true, docs: 'review-and-export#views' },
   'view.assembled': { title: 'Assembled view', body: 'The plastic pieces clipped together with the plaster poured in. Use it to see how the parts go together.', clip: true, docs: 'review-and-export#views' },

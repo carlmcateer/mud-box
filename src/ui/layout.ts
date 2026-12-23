@@ -1,7 +1,10 @@
 import { fitsBed } from '../core/printBed'
 import { sideAngle } from '../core/textures'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
-import type { ViewMode } from '../state/store'
+import { packPlates, plateOrigin } from '../core/plates'
+
+/** What `layoutView` can lay out. `plaster` is the opened mould with the pot in it. */
+export type LayoutMode = 'plaster' | 'pieces' | 'assembled'
 
 export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'locking' | 'tooBig', string> = {
   plaster: '#f1ece2',
@@ -31,6 +34,8 @@ export interface Item {
   color: string
   opacity: number
   position: [number, number, number]
+  /** Turned about Z, degrees. */
+  turn?: number
   what: PieceKind | 'plaster' | 'shape' | 'locking'
 }
 export interface Layout {
@@ -50,15 +55,104 @@ function potItems(result: MouldResult, opacity: number, position: [number, numbe
 }
 const heightOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 2 ? Math.max(most, v) : most), 0)
 
-/** The plaster view with the plaster taken away, to see the texture. */
-export function potOnlyLayout(result: MouldResult): Layout {
-  const tall = heightOf(result.shape)
-  const wide = result.shape.positions.reduce((most, v, i) => (i % 3 === 0 ? Math.max(most, v) : most), 0) * 2
-  return { items: potItems(result, 1, [0, 0, 0]), center: [0, 0, tall / 2], size: Math.max(tall, wide) * 0.95, fitKey: 'pot' }
+const reachOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 0 ? Math.max(most, v) : most), 0)
+
+/** The finished pot by itself, at its fired size: `scale` is fired mm per cast mm. */
+export function pieceLayout(piece: MeshArrays, scale: number): Layout {
+  const [tall, wide] = [heightOf(piece) * scale, reachOf(piece) * 2 * scale]
+  return { items: [{ key: 'pot', mesh: piece, color: COLORS.shape, opacity: 1, position: [0, 0, 0], what: 'shape' }], center: [0, 0, tall * 0.42], size: Math.max(tall, wide) * 1.08, fitKey: 'pot' }
+}
+
+/** Only the plaster parts, opened up. */
+export function plasterLayout(result: MouldResult): Layout {
+  const layout = layoutView(result, 'plaster')
+  return { ...layout, items: layout.items.filter((x) => x.what === 'plaster') }
+}
+
+const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
+
+/** Taking the pot out of the mould: its steps, and where everything is at `t`, from 0 (closed) to 1 (apart). */
+export interface Release {
+  steps: { label: string; from: number; to: number }[]
+  at: (t: number) => Item[]
+  center: [number, number, number]
+  size: number
+  fitKey: string
+}
+
+/**
+ * The order it really comes apart in. An outside foot drops off first and an inset one last, since the sides hold it.
+ * A part that catches on the pot is red all over from the moment it moves; so is the pot in a one-piece mould.
+ */
+export function releaseLayout(result: MouldResult, piece: MeshArrays | null, footInset: boolean): Release {
+  const pot = piece ?? result.shape
+  const cup = heightOf(result.shape)
+  const catches = (name: PartName) => result.lockedParts.includes(name)
+  const potColor = result.locking ? COLORS.paleShape : COLORS.shape
+  const patches = (position: Item['position']): Item[] => (result.locking ? [{ key: 'locking', mesh: result.locking, color: COLORS.locking, opacity: 1, position, what: 'locking' }] : [])
+  if (result.parts[0].name === 'one-piece') {
+    const [block] = result.parts
+    const travel = heightOf(block.plaster) + 15
+    return {
+      steps: [{ label: 'The pot lifts out', from: 0.05, to: 0.95 }],
+      at: (t) => {
+        const up = smooth((t - 0.05) / 0.9)
+        const at: Item['position'] = [0, 0, travel * up]
+        return [
+          { key: 'one-piece', mesh: block.plaster, color: COLORS.plaster, opacity: 1, position: [0, 0, 0], what: 'plaster' },
+          { key: 'cup', mesh: pot, color: catches('one-piece') && up > 0 ? COLORS.locking : potColor, opacity: 1, position: at, what: 'shape' },
+          ...patches(at),
+        ]
+      },
+      center: [0, 0, travel * 0.6],
+      size: Math.max(travel + cup, 2 * reachOf(block.plaster)) * 0.95,
+      fitKey: 'release-one-piece',
+    }
+  }
+  const footStep = { label: 'The foot comes off', from: footInset ? 0.62 : 0.05, to: footInset ? 0.95 : 0.38 }
+  const sideStep = { label: 'The sides pull away', from: footInset ? 0.05 : 0.38, to: footInset ? 0.62 : 0.95 }
+  const out = reachOf(result.shape) + 25
+  const half = Math.max(...result.parts.map((p) => reachOf(p.plaster)))
+  return {
+    steps: footInset ? [sideStep, footStep] : [footStep, sideStep],
+    at: (t) => [
+      { key: 'cup', mesh: pot, color: potColor, opacity: 1, position: [0, 0, 0], what: 'shape' },
+      ...patches([0, 0, 0]),
+      ...result.parts.map((p): Item => {
+        const step = p.name === 'foot' ? footStep : sideStep
+        const moved = smooth((t - step.from) / (step.to - step.from))
+        const [x, y] = explode(result, p.name, out)
+        return { key: p.name, mesh: p.plaster, color: catches(p.name) && moved > 0 ? COLORS.locking : COLORS.plaster, opacity: 1, position: p.name === 'foot' ? [0, 0, -65 * moved] : [x * moved, y * moved, 0], what: 'plaster' }
+      }),
+    ],
+    center: [0, 0, cup / 2 - 45],
+    size: (half + out) * 1.85,
+    fitKey: `release-${result.parts.length}`,
+  }
+}
+
+/** Every copy of every piece on print beds, side by side as Bambu Studio shows them. */
+export function bedsLayout(result: MouldResult, bed: number): Layout & { beds: [number, number][] } {
+  const plates = packPlates(result.pieces, bed)
+  const origins = plates.map((_, i) => plateOrigin(i, plates.length, bed))
+  const right = Math.max(...origins.map(([x]) => x)) + bed
+  const front = Math.min(...origins.map(([, y]) => y))
+  return {
+    beds: origins,
+    items: plates.flatMap((plate, i) =>
+      plate.items.map(({ piece, copy, turn, x, y }): Item => {
+        const p = result.pieces[piece]
+        return { key: `${p.name}-${copy}`, mesh: p.print, color: fitsBed(p.size, bed) ? COLORS[p.kind] : COLORS.tooBig, opacity: 1, position: [origins[i][0] + x, origins[i][1] + y, 0], turn, what: p.kind }
+      }),
+    ),
+    center: [right / 2, (front + bed) / 2, 20],
+    size: Math.max(right, bed - front) * 0.68,
+    fitKey: `beds-${bed}-${plates.length}`,
+  }
 }
 
 /** Where everything goes in a view. Shared by the 3D view and the help clips. `open` scales how far the parts are pulled apart. */
-export function layoutView(result: MouldResult, view: ViewMode, bed = Infinity, open = 1): Layout {
+export function layoutView(result: MouldResult, view: LayoutMode, bed = Infinity, open = 1): Layout {
   if (view === 'pieces') {
     // As printed: one of each distinct piece on the bed, with the foot's in a row of their own in front.
     // An air plug is small, so it goes in front of its board, where nothing hides it.

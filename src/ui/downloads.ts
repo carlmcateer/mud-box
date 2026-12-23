@@ -1,6 +1,9 @@
 import { strToU8, zipSync } from 'fflate'
 import type { MouldResult, PieceResult, Project } from '../core/types'
 import { serializeSession, sessionFileName, safeName } from '../io/session'
+import { packPlates } from '../core/plates'
+import { printerFor, type PrintBed } from '../core/printBed'
+import { write3mf } from '../io/threemf'
 import { fileStamp, pieceFileName, writeBinaryStl } from '../io/stl'
 import { pieceLabel, PART_LABEL, sharingNote } from './labels'
 
@@ -55,4 +58,12 @@ export function mouldZip(project: Project, result: MouldResult, now = new Date()
 export function downloadEverything(project: Project, result: MouldResult) {
   const now = new Date()
   downloadBlob(new Blob([mouldZip(project, result, now) as BlobPart], { type: 'application/zip' }), `mudbox_${safeName(project.name)}_${fileStamp(now)}.zip`)
+}
+
+/** All the pieces on build plates, as a Bambu Studio project. */
+export function downloadPlates(project: Project, result: MouldResult, bed: PrintBed, printer: string) {
+  const setUpFor = printerFor(printer, bed)
+  if (!setUpFor) return
+  const file = write3mf({ title: project.name || 'Untitled mould', pieces: result.pieces, plates: packPlates(result.pieces, bed), bed, printer: setUpFor, label: pieceLabel })
+  downloadBlob(new Blob([file as BlobPart], { type: 'model/3mf' }), `mudbox_${safeName(project.name)}_${fileStamp(new Date())}.3mf`)
 }

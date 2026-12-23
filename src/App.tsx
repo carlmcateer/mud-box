@@ -39,7 +39,7 @@ export default function App() {
         <Sidebar {...state} />
         <main className="relative order-first h-[42dvh] min-h-[220px] min-w-0 shrink-0 md:order-none md:h-auto md:min-h-0 md:flex-1 md:shrink">
           {view === 'profile' && <ProfileEditor />}
-          {result && view !== 'profile' && <MouldView result={result} view={view} bed={bed} />}
+          {result && view !== 'profile' && <MouldView result={result} project={geometry} view={view} bed={bed} />}
           <div className="pointer-events-none absolute right-4 top-4 hidden md:block">
             <StatsPanel {...state} />
           </div>

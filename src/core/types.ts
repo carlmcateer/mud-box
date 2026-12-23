@@ -243,6 +243,8 @@ export interface MouldResult {
   assembly: PlacedPiece[]
   /** The parts of the cup's wall that lock into the plaster, in cup space, to show in red. */
   locking: MeshArrays | null
+  /** The plaster parts it locks into. */
+  lockedParts: PartName[]
   /** All the sides are the same piece, made on one board. */
   sidesMatch: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */

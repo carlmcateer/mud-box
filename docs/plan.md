@@ -128,6 +128,7 @@ All three proposals above were accepted: upload only plus `.mudwire`, 2-part fir
 - **Design in the app.** Decision 1 is reversed: pots are designed in Mud Box, with a Form tab, a Texture tab and a Profile view adapted from Mud Wire. Loading STL, STEP and `.mudwire` files comes later.
 - **Shrinkage** was planned for stage 2, after the first pour. It is in now, at 12% for new designs, and still to be tested.
 - **Four- and five-part moulds** have three or four matching sides and a foot. Each side is cast in a V-shaped board, with the walls and clips a three-part mould uses. Still to be tested with a real pour.
+- **3MF export** (from stage 5) is in, as a Bambu Studio project with the pieces laid out on plates.
 - **Foot ring**: its own curve, on by default (6 mm wide, 3 mm deep), in every kind of mould.
 - **Textures** must release, and are checked against the pull. In a three-part mould they fade out at the seams (45°). They fade at a round foot part (4 mm) but run right to the rim. The starting sizes (1 mm, 12 round, 12 mm bands, 10 mm bubbles) are guesses, still to be tested with a real cast.
 - **Keys** are the same on both sides: raised on the right and hollow on the left, seen face on. The two sides of a pot that looks the same from front and back are then one piece, made with one board.

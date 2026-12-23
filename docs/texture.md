@@ -38,7 +38,8 @@ Pictures with soft edges work best. Hard edges make steep walls, which lock into
 ## Letting go of the mould {#release}
 
 A texture can lock the pot into the plaster. Mud Box checks the whole surface. The parts that lock are **red** in the
-Plaster view (press **Pot only** to see all of it), and there is a warning under **Review**. You can still download the mould.
+Assembled view, and in the [Preview](./review-and-export#release) the whole part that catches turns red as it comes off.
+There is a warning under **Review**. You can still download the mould.
 
 <Clip id="texture.release" caption="Without a seam fade, the red parts lock into the plaster." />
 

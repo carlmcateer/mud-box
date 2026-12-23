@@ -1,0 +1,41 @@
+import { useEffect, useRef, useState } from 'react'
+import type { MeshArrays, Project } from '../core/types'
+
+/** The hollow pot for the preview, made in a worker of its own while `on`. Null until the first one is ready. */
+export function usePiece(project: Project, wallThickness: number, rimRadius: number, on: boolean): MeshArrays | null {
+  const [piece, setPiece] = useState<MeshArrays | null>(null)
+  const worker = useRef<Worker | null>(null)
+  const running = useRef(false)
+  const next = useRef<object | null>(null)
+  const id = useRef(0)
+
+  useEffect(
+    () => () => {
+      worker.current?.terminate()
+      worker.current = null
+      running.current = false
+    },
+    [],
+  )
+  useEffect(() => {
+    if (!on) return
+    if (!worker.current) {
+      const w = new Worker(new URL('../workers/mould.worker.ts', import.meta.url), { type: 'module' })
+      w.onmessage = (e: MessageEvent<{ piece?: MeshArrays }>) => {
+        if (e.data.piece) setPiece(e.data.piece)
+        running.current = next.current !== null
+        if (next.current) w.postMessage(next.current)
+        next.current = null
+      }
+      worker.current = w
+    }
+    const request = { id: ++id.current, project, pieceWall: wallThickness, pieceRim: rimRadius }
+    // Whatever was asked for while one is being made waits its turn, and only the newest of it counts.
+    if (running.current) next.current = request
+    else {
+      running.current = true
+      worker.current.postMessage(request)
+    }
+  }, [project, wallThickness, rimRadius, on])
+  return piece
+}

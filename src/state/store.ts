@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { insertAt, longestGap } from '../core/profile'
 import { cupAsPot, insertRingAt, resizePoints } from '../core/pot'
 import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
 import type { Attractor, ControlPoint, FootRing, FootRingPoint, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
@@ -36,6 +37,8 @@ export function resolveUiMode(persisted: unknown): UiMode {
   return m === 'simple' || m === 'advanced' ? m : 'advanced'
 }
 
+const within = (limits: { default: number; min: number; max: number }, mm: unknown) => (typeof mm === 'number' && Number.isFinite(mm) ? Math.min(limits.max, Math.max(limits.min, mm)) : limits.default)
+
 export const DAY_MS = 24 * 60 * 60 * 1000
 /** The welcome snooze: a time no more than a day ahead, or 0. */
 export function sanitizeSnooze(t: unknown, now = Date.now()): number {
@@ -44,8 +47,12 @@ export function sanitizeSnooze(t: unknown, now = Date.now()): number {
 /** `?nowelcome` in the address skips the welcome screen (for testing and screenshots). */
 const NO_WELCOME = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nowelcome')
 
-/** The pot's outline to edit, then the plaster parts, PLA pieces laid out as printed, or the whole mould pulled apart. */
-export type ViewMode = 'profile' | 'plaster' | 'pieces' | 'assembled'
+/** The pot's outline to edit, then the finished pot and its mould, the PLA pieces as printed, or the whole mould pulled apart. */
+export type ViewMode = 'profile' | 'preview' | 'pieces' | 'assembled'
+
+/** The Preview: the finished pot, the plaster parts, or the mould coming off the pot. */
+export const PREVIEW_MODES = ['piece', 'plaster', 'release'] as const
+export type PreviewMode = (typeof PREVIEW_MODES)[number]
 
 interface State {
   project: Project
@@ -66,9 +73,20 @@ interface State {
   /** The same for a bubble's width and height. */
   lockBubbles: boolean
   setLockBubbles: (on: boolean) => void
-  /** Not saved: the Plaster view shows the pot without the plaster. */
-  potOnly: boolean
-  setPotOnly: (on: boolean) => void
+  previewMode: PreviewMode
+  setPreviewMode: (m: PreviewMode) => void
+  /** Wall thickness of the pot in the Preview, fired mm. Never changes the mould. */
+  pieceWall: number
+  setPieceWall: (mm: number) => void
+  /** The same for the radius of its rim's edges. */
+  pieceRim: number
+  setPieceRim: (mm: number) => void
+  /** The Pieces view shows every copy laid out on print beds, instead of one of each. */
+  onBeds: boolean
+  setOnBeds: (on: boolean) => void
+  /** The printer a 3MF is set up for: an id from SLICER_PRINTERS. */
+  slicerPrinter: string
+  setSlicerPrinter: (id: string) => void
   /** Not saved: the attractor being edited. Never at the same time as a point. */
   selectedAttractor: string | null
   selectAttractor: (id: string | null) => void
@@ -143,8 +161,16 @@ export const useStore = create<State>()(
       selectPoint: (selectedPoint) => set({ ...NOTHING_SELECTED, selectedPoint }),
       selectedRingPoint: null,
       selectRingPoint: (selectedRingPoint) => set({ ...NOTHING_SELECTED, selectedRingPoint }),
-      potOnly: false,
-      setPotOnly: (potOnly) => set({ potOnly }),
+      previewMode: 'piece',
+      setPreviewMode: (previewMode) => set({ previewMode }),
+      pieceWall: PIECE_WALL.default,
+      setPieceWall: (mm) => set({ pieceWall: within(PIECE_WALL, mm) }),
+      pieceRim: PIECE_RIM.default,
+      setPieceRim: (mm) => set({ pieceRim: within(PIECE_RIM, mm) }),
+      onBeds: false,
+      setOnBeds: (onBeds) => set({ onBeds }),
+      slicerPrinter: '',
+      setSlicerPrinter: (slicerPrinter) => set({ slicerPrinter }),
       selectedAttractor: null,
       selectAttractor: (selectedAttractor) => set({ ...NOTHING_SELECTED, selectedAttractor }),
       lockBubbles: true,
@@ -246,12 +272,12 @@ export const useStore = create<State>()(
         if (mould) for (const [key, was] of Object.entries(old)) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system'
-        // 'boxes' was the name of the pieces view before the boxes came apart into pieces.
-        const view = !persisted ? current.view : p.view === 'plaster' || p.view === 'profile' ? p.view : p.view === 'pieces' || (p.view as string) === 'boxes' ? 'pieces' : 'assembled'
+        // The Preview was called Plaster. 'boxes' was the name of the pieces view before the boxes came apart into pieces.
+        const view = !persisted ? current.view : (p.view as string) === 'plaster' || p.view === 'preview' ? 'preview' : p.view === 'profile' ? p.view : p.view === 'pieces' || (p.view as string) === 'boxes' ? 'pieces' : 'assembled'
         // The Form tab was called Pot.
         const sidebarTab = (p.sidebarTab as string) === 'pot' ? 'form' : SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const welcomeSnoozeUntil = sanitizeSnooze(p.welcomeSnoozeUntil)
@@ -266,6 +292,11 @@ export const useStore = create<State>()(
           uiMode: resolveUiMode(persisted),
           helpTips: p.helpTips !== false,
           printBed: PRINT_BEDS.includes(p.printBed as PrintBed) ? (p.printBed as PrintBed) : DEFAULT_BED,
+          previewMode: PREVIEW_MODES.includes(p.previewMode as PreviewMode) ? (p.previewMode as PreviewMode) : (p.view as string) === 'plaster' ? 'plaster' : 'piece',
+          pieceWall: within(PIECE_WALL, p.pieceWall),
+          pieceRim: within(PIECE_RIM, p.pieceRim),
+          onBeds: p.onBeds === true,
+          slicerPrinter: typeof p.slicerPrinter === 'string' ? p.slicerPrinter : '',
           welcomeSnoozeUntil,
           welcomeOpen: !NO_WELCOME && welcomeSnoozeUntil === 0,
         }

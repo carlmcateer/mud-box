@@ -471,7 +471,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
       check(`${p.name} plaster`, p.plaster)
       return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume() }
     })
-    return { shape: toArrays(solids.shape), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, sidesMatch: solids.sidesMatch, warnings }
+    return { shape: toArrays(solids.shape), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, warnings }
   } finally {
     deleteSolids(solids)
   }

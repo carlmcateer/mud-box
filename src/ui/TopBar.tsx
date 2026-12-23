@@ -1,4 +1,4 @@
-import { Box, Download, FolderOpen, Info, Layers, Monitor, Moon, Package, Redo2, Save, SlidersHorizontal, Sun, Spline, Undo2 } from 'lucide-react'
+import { Box, Download, Eye, FolderOpen, Info, Monitor, Moon, Package, Redo2, Save, SlidersHorizontal, Sun, Spline, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { redo, undo, useHistory } from '../state/history'
 import { useStore, type ThemeMode, type ViewMode } from '../state/store'
@@ -38,7 +38,7 @@ export function TopBar({ onDownload, canDownload }: { onDownload: () => void; ca
           onChange={setView}
           options={[
             { value: 'profile', help: 'view.profile', label: <><Spline size={15} className="hidden sm:block" /> Profile</> },
-            { value: 'plaster', help: 'view.plaster', label: <><Layers size={15} className="hidden sm:block" /> Plaster</> },
+            { value: 'preview', help: 'view.preview', label: <><Eye size={15} className="hidden sm:block" /> Preview</> },
             { value: 'pieces', help: 'view.pieces', label: <><Box size={15} className="hidden sm:block" /> Pieces</> },
             { value: 'assembled', help: 'view.assembled', label: <><Package size={15} className="hidden sm:block" /> Assembled</> },
           ]}

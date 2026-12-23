@@ -1,7 +1,7 @@
 import { AlertTriangle, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
-import { fitsBed, PRINT_BEDS } from '../core/printBed'
+import { fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { castScale, POT_SIZE, ringDepth } from '../core/pot'
 import type { BlockShape, BoxSize, FootStyle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
@@ -10,7 +10,7 @@ import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
 import { helpHover, HelpTip } from './HelpCard'
-import { downloadEverything, downloadPiece } from './downloads'
+import { downloadEverything, downloadPiece, downloadPlates } from './downloads'
 import { pickSession, saveSession } from './files'
 import { TextureTab } from './TextureTab'
 import { PART_LABEL, pieceLabel, sharingNote } from './labels'
@@ -608,6 +608,9 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
   const bed = useStore((s) => s.printBed)
   const onePiece = project.mouldType === 'one-piece'
   const ready = !!result && !busy && !error
+  const slicerPrinter = useStore((s) => s.slicerPrinter)
+  const printer = printerFor(slicerPrinter, bed)
+  const { setSlicerPrinter } = useStore.getState()
   return (
     <>
       <Section title="Checks" icon={<AlertTriangle size={15} />} help="review.checks">
@@ -636,6 +639,30 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
           <Button variant="primary" className="w-full" help="export.download" disabled={!ready} onClick={() => downloadEverything(project, result)}>
             <Download size={14} /> Download everything
           </Button>
+          <div className="space-y-2 border-t border-line pt-3">
+            {printer && (
+            <Row label="Bambu Lab printer" help="export.threemf">
+              <select
+                aria-label="Bambu Lab printer"
+                value={printer.id}
+                onChange={(e) => setSlicerPrinter(e.target.value)}
+                className="rounded-md border border-line bg-panel-2 px-2 py-1 text-xs outline-none focus:border-accent"
+              >
+                {printersFor(bed).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            )}
+            <Button className="w-full" help="export.threemf" disabled={!ready || !printer} onClick={() => downloadPlates(project, result, bed, slicerPrinter)}>
+              <Download size={14} /> Download plates (3MF)
+            </Button>
+            <Hint>
+              {printer ? `Opens in Bambu Studio with every piece laid out on ${bed} mm plates.` : `Needs a Bambu Lab printer with a 180 or 256 mm bed. Your printer size is ${bed} mm: change it in the Start tab.`}
+            </Hint>
+          </div>
         </Section>
       )}
       {result && (

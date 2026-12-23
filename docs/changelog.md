@@ -6,6 +6,10 @@ What changed in each version of Mud Box, newest first. Your version number is in
 
 - **Four-part and five-part moulds**, with three or four matching sides and a foot. They let bolder textures go, and use the
   same walls and clips as a three-part mould.
+- **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
+  coming off. A part that would catch turns red.
+- **Print beds**: the Pieces view can show every copy laid out on beds of your printer size.
+- **Bambu Studio plates**: download one 3MF with every piece laid out on build plates.
 - **Draw your own pot.** Drag the outline in the new **Profile view**, or start from five presets in the **Form** tab, which
   replaces Pot. A design with a built-in cup keeps it; **Edit as a profile** turns the cup into an outline you can drag.
 - **A foot ring you can draw**, with its own curve in the Profile view. It is on for new designs, and now works in a one-piece
