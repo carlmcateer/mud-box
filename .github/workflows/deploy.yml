@@ -28,6 +28,23 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+      # The preview of the next version: the `preview` branch, if it exists, built into dist/preview/.
+      # Only main may deploy to Pages, so a push to that branch re-runs this workflow on main (see its preview.yml).
+      - id: preview
+        run: |
+          if git ls-remote --exit-code --heads origin preview >/dev/null; then echo "branch=preview" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.preview.outputs.branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.preview.outputs.branch }}
+          path: preview-src
+      - if: steps.preview.outputs.branch
+        working-directory: preview-src
+        run: npm ci && npm test && npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/preview/
+      - if: steps.preview.outputs.branch
+        run: cp -R preview-src/dist dist/preview
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

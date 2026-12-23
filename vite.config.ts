@@ -57,9 +57,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,wasm}'],
-        // The docs site is on the same origin: keep the app's service worker off it, and off the help clips.
+        // The docs site is on the same origin: keep the app's service worker off it, off the help clips, and off the
+        // preview of the next version at preview/.
         globIgnores: ['docs/**', 'help/**'],
-        navigateFallbackDenylist: [/\/docs(\/|$)/],
+        navigateFallbackDenylist: [/\/docs(\/|$)/, /\/preview(\/|$)/],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),
