@@ -1,8 +1,8 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
-import { castingKit, OVERCUT, scope, type Vec3 } from './casting'
-import { MIN_FLOOR_UNDER_KEY } from './defaults'
-import { cupProfile, cupSolid, maxRadius, minDraft, REVOLVE_SEGMENTS, taperedProfile } from './shape'
+import { castingKit, OVERCUT, scope, type Footprint, type Vec3 } from './casting'
+import { FOOT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND } from './defaults'
+import { cupProfile, extend, footDisc, footPlug, footRecess, maxRadius, minDraft, revolve, steepest, REVOLVE_SEGMENTS, taperedProfile, withGallery, type Profile } from './shape'
 import type { MouldResult, PartName, PieceKind, PieceResult, PlacedPiece, Project } from './types'
 
 const KEY_SEGMENTS = 64
@@ -10,60 +10,64 @@ const KEY_SEGMENTS = 64
 export interface KeyGeometry {
   /** Key centres on the parting face (x, z), cup space. */
   centres: [number, number][]
+  /** Radius where a key meets the parting face, and how far it reaches in (less than set on a piece too small for it). */
+  radius: number
+  depth: number
   /** Radius of the sphere whose cap forms the hollow, and the y of its centre (below the parting face). */
   sphereRadius: number
   sphereCentreY: number
 }
 
-export interface SideSolids {
+/** One pour: a plaster part and the PLA kit it is cast in, all in cast space (board top at y = 0, poured from +y). */
+export interface PourSolids {
   name: PartName
-  /** The way plaster is poured on: +1 from +y, -1 from -y (side B). */
-  side: 1 | -1
+  foot: Footprint
   /** The finished plaster part, and the same part as poured (with the sanding allowance on top). */
   plaster: Manifold
   poured: Manifold
-  /** The plate under the plaster, the piece, the keys, the pegs and the relief cuts. */
+  /** The plate under the plaster, with the piece, the keys and the relief cuts. */
   board: Manifold
   floorThickness: number
+  /** x of each relief cut's centre line (they run the length of the board, along z). */
+  reliefCuts: number[]
   /** The two U-walls, and the two clips that join them: a jaw and a handle each, as assembled. */
   walls: [Manifold, Manifold]
   clips: [Manifold, Manifold]
   handles: [Manifold, Manifold]
+  /** Takes cast space to cup space: a turn, then a lift. */
+  toCup: { turn: Vec3; lift: number }
 }
 
 export interface MouldSolids {
-  /** The piece, in the same space as the sides. */
+  /** The cup, and everything slip fills (the cup and the slip well), in cup space: Z up, foot at z = 0. */
   shape: Manifold
-  /** Bounds of the whole finished mould (before its chamfers), piece included. */
-  block: { min: Vec3; max: Vec3 }
+  cavity: Manifold
   keys: KeyGeometry | null
-  /** x of each relief cut's centre line (they run the length of the board, along z). */
-  reliefCuts: number[]
-  sides: SideSolids[]
+  pours: PourSolids[]
   /** Distinct pieces laid out for printing. */
   print: { name: string; kind: PieceKind; count: number; solid: Manifold }[]
   /** Least draft angle of the piece, degrees (one-piece moulds, which rely on it to let go). */
   draftAngle: number | null
+  /** Steepest overhang on the side boards' half-cups, which print standing on their rim ends, degrees past vertical. */
+  standingOverhang: number
 }
 
 /**
- * Key layout. A key is a spherical cap: radius `keyRadius` where it meets the parting face, `keyDepth` deep.
+ * Key layout for sides `half` deep and wide, with room for keys from `bottom` to `top`. A key is a spherical cap.
  * Side A's plaster gets the hollows; side B's gets bumps on the same centres, smaller by `keyClearance` all round.
  */
-export function keyGeometry(project: Project, radius: number): KeyGeometry {
-  const { plasterThickness: t, keyRadius: r, keyDepth: d, keyInset } = project.mould
-  const h = project.shape.height
-  const x = radius + t - keyInset
-  const zLow = -t + keyInset
-  const zHigh = h - keyInset
+export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, bottom: number, top: number): KeyGeometry {
+  const r = Math.min(m.keyRadius, (top - bottom) / 2 - 3)
+  const d = Math.min(m.keyDepth, r)
+  const x = half - m.keyInset
+  const [low, high] = [bottom + m.keyInset, top - m.keyInset]
+  // A short piece has room for one pair only.
+  const heights = high - low >= 2 * r + 4 ? [low, high] : [(bottom + top) / 2]
   const sphereRadius = (r * r + d * d) / (2 * d)
   return {
-    centres: [
-      [-x, zLow],
-      [x, zLow],
-      [-x, zHigh],
-      [x, zHigh],
-    ],
+    centres: heights.flatMap((z): [number, number][] => [[-x, z], [x, z]]),
+    radius: r,
+    depth: d,
     sphereRadius,
     sphereCentreY: d - sphereRadius,
   }
@@ -78,19 +82,24 @@ export function reliefCutPositions(radius: number, edge: number, cutWidth: numbe
   return side - radius >= 2 + cutWidth / 2 ? [-side, 0, side] : [0]
 }
 
-/** The piece shrunk by the relief skin (a normal offset, then revolved). It runs on past the rim, where no plaster is. */
-function insetPiece(api: ManifoldApi, profile: [number, number][], skin: number): Manifold {
+/** The piece shrunk by the relief skin (a normal offset, then revolved). `profile` must run on past any open end. */
+function insetPiece(api: ManifoldApi, profile: Profile, skin: number): Manifold {
   const s = scope()
-  const top = profile[profile.length - 1]
-  const extended: [number, number][] = [...profile, [top[0], top[1] + 2 * skin + OVERCUT]]
-  const section = [...extended, ...[...extended].reverse().map(([r, z]) => [-r, z] as [number, number])]
+  const section = [...profile, ...[...profile].reverse().map(([r, z]): [number, number] => [-r, z])]
   const solid = api.Manifold.revolve(s.keep(s.keep(new api.CrossSection([section])).offset(-skin, 'Round')), REVOLVE_SEGMENTS)
   s.free()
   return solid
 }
 
 const copy = (x: Manifold) => x.translate([0, 0, 0])
-const mirrorY = (x: Manifold) => x.mirror([0, 1, 0])
+
+/** Puts something in cast space where it belongs in cup space. */
+export function placeInCup(x: Manifold, { turn, lift }: PourSolids['toCup']): Manifold {
+  const turned = x.rotate(turn)
+  const placed = turned.translate([0, 0, lift])
+  turned.delete()
+  return placed
+}
 
 /** Centres a piece on the bed after an optional turn. */
 function onBed(x: Manifold, turn: Vec3): Manifold {
@@ -101,152 +110,167 @@ function onBed(x: Manifold, turn: Vec3): Manifold {
   return placed
 }
 /**
- * Print turns, from cast space. Boards lie plaster-face up; walls stand on their bottom edge. Clip jaws stand on their
+ * Print turns, from cast space. Boards lie plaster-face up, except a mould's side boards (see `ON_RIM`); walls stand on their bottom edge. Clip jaws stand on their
  * caps, so their layers run round the C; clip handles lie flat, so their layers run along the pull.
  */
 const UPRIGHT: Vec3 = [90, 0, 0]
 const ON_CAP: Vec3 = [-90, 0, 0]
 const FLAT: Vec3 = [0, 0, 0]
+/** A side board stands on its rim end, so its layers ring the pot and leave no steps down its sides. */
+const ON_RIM: Vec3 = [180, 0, 0]
 
 /**
  * Builds the mould as manifolds. The caller owns every returned manifold and must call `deleteSolids`.
  *
- * Every pour uses the same kit (`castingKit`): a **board** carrying the piece, with a peg under each rail to locate the
- * walls and **relief cuts** underneath so it can flex; two **U-walls** that bevel the plaster's corners and bottom edge, lean in at 45° near the top to
- * chamfer the plaster, then rise straight as a collar for the sanding allowance; and two **clips** on the T-rails.
+ * Every pour uses the same kit (`castingKit`): a **board** carrying the piece, held by a bead round
+ * its edge in a groove in the walls, with **relief cuts** underneath so it can flex; two **U-walls** that bevel the plaster's corners and bottom edge,
+ * lean in at 45° near the top to chamfer it, then rise straight as a collar for the sanding allowance; and two **clips** on the T-rails.
  * After the pour: slide the clips up, pull the walls off sideways (they hook over the chamfer, so they can't lift),
  * lift the plaster off the board, and sand its top back to the chamfer.
  */
 export function buildMouldSolids(api: ManifoldApi, project: Project): MouldSolids {
-  return project.mouldType === 'one-piece' ? buildOnePiece(api, project) : buildTwoPart(api, project)
+  return project.mouldType === 'one-piece' ? buildOnePiece(api, project) : buildThreePart(api, project)
 }
 
+type Kit = ReturnType<typeof castingKit>
+
+/** Collects one pour's solids, which the caller of `buildMouldSolids` will own. */
+function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'reliefCuts' | 'toCup'>): PourSolids {
+  const pair = (p: readonly [Manifold, Manifold]): [Manifold, Manifold] => [copy(p[0]), copy(p[1])]
+  return {
+    ...rest,
+    foot,
+    board: copy(rest.board),
+    poured: copy(poured),
+    // Finished: sanded flat at the top of the chamfer.
+    plaster: poured.trimByPlane([0, -1, 0], -foot.depth),
+    walls: pair(kit.walls),
+    clips: pair(kit.jaws),
+    handles: pair(kit.handles),
+  }
+}
+
+/** The walls and clips for `pours` pours in the same kit. */
+const printKit = (kit: Kit, name: string, pours: number): MouldSolids['print'] => [
+  { name: `${name}-wall`, kind: 'wall', count: 2 * pours, solid: onBed(kit.walls[0], UPRIGHT) },
+  { name: `${name}-clip-jaw`, kind: 'clip', count: 2 * pours, solid: onBed(kit.jaw, ON_CAP) },
+  { name: `${name}-clip-handle`, kind: 'handle', count: 2 * pours, solid: onBed(kit.handle, FLAT) },
+]
+const printBoard = (name: string, board: Manifold, turn = UPRIGHT): MouldSolids['print'][number] => ({ name: `${name}-board`, kind: 'board', count: 1, solid: onBed(board, turn) })
+
 /**
- * Two sides split on the cup's axis, in cup space: Z up, foot at z = 0; the parting plane is y = 0. The plaster
- * surrounds the piece by `plasterThickness` beside it and below the foot, and is flush with the rim at the top, so the
- * rim opening is the pour hole for now (stage 3 adds a proper one). Side A is cast from +y, side B from -y.
+ * Two sides split on the cup's axis (y = 0), and a foot below them. The sides run from the bottom of the foot part's
+ * disc to the top of the slip well, and the piece runs out at both ends: the well at the top, the socket for the disc
+ * at the bottom. The foot part's boss hollows out the foot ring. It comes off first, straight down; then the sides
+ * pull apart.
+ *
+ * That is the outside foot. An **inset** foot is a round plug as deep as the plaster is thick, inside the sides, which
+ * run down past it. A ridge in them locks into a groove round it, so here the sides come off first.
  */
-function buildTwoPart(api: ManifoldApi, project: Project): MouldSolids {
+function buildThreePart(api: ManifoldApi, project: Project): MouldSolids {
   const { Manifold } = api
   const s = scope()
   const tmp = s.keep
   const m = project.mould
-  const h = project.shape.height
   const t = m.plasterThickness
-  const profile = cupProfile(project.shape)
-  const radius = maxRadius(profile)
-  const half = radius + t
-  const shape = cupSolid(api, profile)
-  const shapeCut = tmp(cupSolid(api, profile, OVERCUT))
-  const keys = keyGeometry(project, radius)
-  const reliefCuts = reliefCutPositions(radius, keys.centres[1][0] - m.keyRadius, m.reliefCutWidth)
-  const kit = castingKit(api, m, { halfWidth: half, zMin: -t, zMax: h, depth: half, squareRimEdge: true }, tmp)
+  const cup = cupProfile(project.shape)
+  const inside = withGallery(cup, m)
+  const inset = m.footStyle === 'inset'
+  /** The foot part where it fills the sides: smaller by `gap` than the socket it sits in. */
+  const plug = (gap: number) => (inset ? footPlug(project.shape, t, gap) : footDisc(project.shape, gap))
+  const disc = plug(0)
+  const recess = footRecess(project.shape)
+  const top = inside[inside.length - 1][1]
+  const radius = maxRadius(cup)
+  const ends = Math.max(maxRadius(inside), maxRadius(disc))
+  // Full thickness beside the cup; the well and the disc may cut into some of it, but not into the keys.
+  const half = Math.max(radius + t, ends + t * MIN_SURROUND, ends + m.keyInset + m.keyRadius + 2)
 
-  // Key tools: the caps that become hollows in A and bumps on B, both clipped to y >= 0.
-  const capSlab = kit.box([-half, 0, -t], [half, m.keyDepth + OVERCUT, h])
-  const cap = (r: number) =>
+  // --- Sides: cast space is cup space for side A, and turned half a turn about the axis for side B.
+  const sides: Footprint = { halfWidth: half, zMin: disc[0][1], zMax: top, depth: half, squareEnds: true }
+  const keys = keyGeometry(project, half, inset ? sides.zMin : 0, top)
+  const reliefCuts = reliefCutPositions(radius, half - m.keyInset - keys.radius, m.reliefCutWidth)
+  // Both boards are as thick as side B's needs to be to keep a floor under its key dips, so the sides share walls.
+  const floor = Math.max(m.boxFloorThickness, keys.depth - m.keyClearance + MIN_FLOOR_UNDER_KEY)
+  const kit = castingKit(api, m, sides, floor, tmp)
+  const former = [...disc, ...inside]
+  const formerCut = tmp(revolve(api, extend(former, OVERCUT, OVERCUT)))
+  const capSlab = kit.box([-half, 0, sides.zMin], [half, keys.depth + OVERCUT, top])
+  const caps = (r: number) =>
     keys.centres.map(([x, z]) => tmp(tmp(tmp(Manifold.sphere(r, KEY_SEGMENTS)).translate([x, keys.sphereCentreY, z])).intersect(capSlab)))
-  const pouredA = Manifold.difference([kit.pourSpace, shapeCut, ...cap(keys.sphereRadius)])
-  const pouredB = Manifold.union([tmp(tmp(mirrorY(kit.pourSpace)).subtract(shapeCut)), ...cap(keys.sphereRadius - m.keyClearance)])
+  const plain = tmp(kit.pourSpace.subtract(formerCut))
+  const pouredA = tmp(Manifold.difference([plain, ...caps(keys.sphereRadius)]))
+  // Bumps reach past the parting face, into side A.
+  const pouredB = tmp(Manifold.union([plain, ...caps(keys.sphereRadius - m.keyClearance).map((x) => tmp(x.mirror([0, 1, 0])))]))
+  const past = 2 * m.reliefSkin + OVERCUT
+  const piece = { inset: tmp(insetPiece(api, extend(former, past, past), m.reliefSkin)), top: ends + 2 }
+  const boardA = kit.makeBoard(pouredA, piece, reliefCuts)
+  const boardB = kit.makeBoard(pouredB, piece, reliefCuts)
 
-  // Side B's board holds the key dips, so it is thick enough to leave a floor under them and still sits flat.
-  const floorA = m.boxFloorThickness
-  const floorB = Math.max(m.boxFloorThickness, m.keyDepth - m.keyClearance + MIN_FLOOR_UNDER_KEY)
-  const inset = tmp(insetPiece(api, profile, m.reliefSkin))
-  const boardA = kit.makeBoard(pouredA, inset, radius + 2, floorA, reliefCuts)
-  // Built facing the same way as side A, then turned to face its own plaster.
-  const boardB = tmp(mirrorY(kit.makeBoard(tmp(mirrorY(pouredB)), inset, radius + 2, floorB, reliefCuts)))
+  // --- Foot: poured from below, so its board lies against its top face, at z = -sunk, with what stands above that
+  // face (the disc, or only the foot ring's boss) sunk into it.
+  const sunk = inset ? 0 : FOOT.discHeight
+  const across = inset ? project.shape.footDiameter / 2 - FOOT.discGap : half
+  const foot: Footprint = { halfWidth: across, zMin: -across, zMax: across, depth: t, squareEnds: false, ...(inset && { round: { groove: FOOT.lock } }) }
+  const floorFoot = Math.max(m.boxFloorThickness, sunk + project.shape.footRingDepth + FOOT.minFloor)
+  const footKit = castingKit(api, m, foot, floorFoot, tmp)
+  const footToCup: PourSolids['toCup'] = { turn: [-90, 0, 0], lift: -sunk }
+  // The boss's outline is the recess's, read from the ring up to the middle.
+  const hollow = [...recess].reverse()
+  const above = inset ? hollow : [...plug(FOOT.discGap), ...hollow]
+  const boss = above.length > 0 ? [tmp(tmp(tmp(revolve(api, extend(above, OVERCUT, 0))).rotate([90, 0, 0])).translate([0, -sunk, 0]))] : []
+  const pouredFoot = tmp(Manifold.union([footKit.pourSpace, ...boss]))
+  // No relief cuts: the sunken shape stops this board folding, and its tapers let go without.
+  const boardFoot = footKit.makeBoard(pouredFoot)
 
   const solids: MouldSolids = {
-    shape,
-    block: { min: [-half, -half, -t], max: [half, half, h] },
+    shape: revolve(api, [...recess, ...cup]),
+    cavity: revolve(api, [...recess, ...inside]),
     keys,
-    reliefCuts,
     draftAngle: null,
-    sides: [
-      {
-        name: 'side-a',
-        side: 1,
-        // Finished: sanded flat at the top of the chamfer.
-        plaster: pouredA.trimByPlane([0, -1, 0], -half),
-        poured: pouredA,
-        board: copy(boardA),
-        floorThickness: floorA,
-        walls: [copy(kit.walls[0]), copy(kit.walls[1])],
-        clips: [copy(kit.jaws[0]), copy(kit.jaws[1])],
-        handles: [copy(kit.handles[0]), copy(kit.handles[1])],
-      },
-      {
-        name: 'side-b',
-        side: -1,
-        plaster: pouredB.trimByPlane([0, 1, 0], -half),
-        poured: pouredB,
-        board: copy(boardB),
-        floorThickness: floorB,
-        walls: [mirrorY(kit.walls[0]), mirrorY(kit.walls[1])],
-        clips: [mirrorY(kit.jaws[0]), mirrorY(kit.jaws[1])],
-        handles: [mirrorY(kit.handles[0]), mirrorY(kit.handles[1])],
-      },
+    standingOverhang: steepest(cup),
+    pours: [
+      pour(kit, sides, pouredA, { name: 'side-a', board: boardA, floorThickness: floor, reliefCuts, toCup: { turn: [0, 0, 0], lift: 0 } }),
+      pour(kit, sides, pouredB, { name: 'side-b', board: boardB, floorThickness: floor, reliefCuts, toCup: { turn: [0, 0, 180], lift: 0 } }),
+      pour(footKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, reliefCuts: [], toCup: footToCup }),
     ],
-    print: [
-      { name: 'board-side-a', kind: 'board', count: 1, solid: onBed(boardA, UPRIGHT) },
-      { name: 'board-side-b', kind: 'board', count: 1, solid: onBed(boardB, [-90, 0, 0]) },
-      // Each side takes one of each: side B's walls are these two swapped over.
-      { name: 'wall-left', kind: 'wall', count: 2, solid: onBed(kit.walls[0], UPRIGHT) },
-      { name: 'wall-right', kind: 'wall', count: 2, solid: onBed(kit.walls[1], UPRIGHT) },
-      { name: 'clip-jaw', kind: 'clip', count: 4, solid: onBed(kit.jaw, ON_CAP) },
-      { name: 'clip-handle', kind: 'handle', count: 4, solid: onBed(kit.handle, FLAT) },
-    ],
+    print: [printBoard('side-a', boardA, ON_RIM), printBoard('side-b', boardB, ON_RIM), ...printKit(kit, 'side', 2), printBoard('foot', boardFoot), ...printKit(footKit, 'foot', 1)],
   }
   s.free()
   return solids
 }
 
 /**
- * One block of plaster with the cup's outside as its cavity, for a tapered cup that pulls straight out. In cast
- * space: the cup stands rim-down on the board (rim at y = 0, foot at y = height) and plaster covers it, so the
- * poured top becomes the underside of the finished mould.
+ * One block of plaster with the cup's outside as its cavity, for a tapered cup that pulls straight out. The cup stands
+ * upside down on its slip well on the board (the well's top at y = 0) and plaster covers it, so the poured top becomes
+ * the underside of the finished mould.
  */
 function buildOnePiece(api: ManifoldApi, project: Project): MouldSolids {
   const s = scope()
   const tmp = s.keep
   const m = project.mould
-  const h = project.taperedCup.height
-  const profile = taperedProfile(project.taperedCup)
-  const radius = maxRadius(profile)
-  const half = radius + m.plasterThickness
-  const depth = h + m.plasterThickness
-  /** Cup space (foot at z = 0) to cast space: y = h - z. */
-  const toCast = (x: Manifold) => tmp(tmp(x).rotate([90, 0, 0])).translate([0, h, 0])
-  const reliefCuts = reliefCutPositions(radius, half, m.reliefCutWidth)
-  const kit = castingKit(api, m, { halfWidth: half, zMin: -half, zMax: half, depth, squareRimEdge: false }, tmp)
-  const poured = kit.pourSpace.subtract(tmp(toCast(cupSolid(api, profile, OVERCUT))))
-  const board = kit.makeBoard(poured, tmp(toCast(insetPiece(api, profile, m.reliefSkin))), h + 2, m.boxFloorThickness, reliefCuts)
+  const t = m.plasterThickness
+  const cup = taperedProfile(project.taperedCup)
+  const inside = withGallery(cup, m)
+  const top = inside[inside.length - 1][1]
+  const well = maxRadius(inside)
+  const half = Math.max(maxRadius(cup) + t, well + t * MIN_SURROUND)
+  const foot: Footprint = { halfWidth: half, zMin: -half, zMax: half, depth: top + t, squareEnds: false }
+  /** Cup space to cast space: y = top - z. */
+  const toCast = (x: Manifold) => tmp(tmp(tmp(x).rotate([90, 0, 0])).translate([0, top, 0]))
+  const reliefCuts = reliefCutPositions(well, half, m.reliefCutWidth)
+  const kit = castingKit(api, m, foot, m.boxFloorThickness, tmp)
+  const poured = tmp(kit.pourSpace.subtract(toCast(revolve(api, extend(inside, 0, OVERCUT)))))
+  const inset = toCast(insetPiece(api, extend(inside, 0, 2 * m.reliefSkin + OVERCUT), m.reliefSkin))
+  const board = kit.makeBoard(poured, { inset, top: top + 2 }, reliefCuts)
   const solids: MouldSolids = {
-    shape: toCast(cupSolid(api, profile)),
-    block: { min: [-half, 0, -half], max: [half, depth, half] },
+    shape: revolve(api, cup),
+    cavity: revolve(api, inside),
     keys: null,
-    reliefCuts,
-    draftAngle: minDraft(profile),
-    sides: [
-      {
-        name: 'one-piece',
-        side: 1,
-        plaster: poured.trimByPlane([0, -1, 0], -depth),
-        poured,
-        board: copy(board),
-        floorThickness: m.boxFloorThickness,
-        walls: [copy(kit.walls[0]), copy(kit.walls[1])],
-        clips: [copy(kit.jaws[0]), copy(kit.jaws[1])],
-        handles: [copy(kit.handles[0]), copy(kit.handles[1])],
-      },
-    ],
-    print: [
-      { name: 'one-piece-board', kind: 'board', count: 1, solid: onBed(board, UPRIGHT) },
-      { name: 'one-piece-wall', kind: 'wall', count: 2, solid: onBed(kit.walls[0], UPRIGHT) },
-      { name: 'one-piece-clip-jaw', kind: 'clip', count: 2, solid: onBed(kit.jaw, ON_CAP) },
-      { name: 'one-piece-clip-handle', kind: 'handle', count: 2, solid: onBed(kit.handle, FLAT) },
-    ],
+    draftAngle: minDraft(cup),
+    standingOverhang: 0,
+    pours: [pour(kit, foot, poured, { name: 'one-piece', board, floorThickness: m.boxFloorThickness, reliefCuts, toCup: { turn: [-90, 0, 0], lift: top } })],
+    print: [printBoard('one-piece', board), ...printKit(kit, 'one-piece', 1)],
   }
   s.free()
   return solids
@@ -262,7 +286,8 @@ export function pieceCount(m: Manifold): number {
 /** Frees every manifold in a MouldSolids. */
 export function deleteSolids(s: MouldSolids): void {
   s.shape.delete()
-  for (const side of s.sides) for (const x of [side.plaster, side.poured, side.board, ...side.walls, ...side.clips, ...side.handles]) x.delete()
+  s.cavity.delete()
+  for (const p of s.pours) for (const x of [p.plaster, p.poured, p.board, ...p.walls, ...p.clips, ...p.handles]) x.delete()
   for (const p of s.print) p.solid.delete()
 }
 
@@ -271,44 +296,33 @@ export function buildMould(api: ManifoldApi, project: Project): MouldResult {
   const solids = buildMouldSolids(api, project)
   try {
     const warnings: string[] = []
+    if (solids.standingOverhang > 45) warnings.push('The cup spreads out steeply below its rim, so the side boards will need supports.')
     const check = (label: string, s: Manifold) => {
       if (s.status() !== 'NoError') warnings.push(`The ${label} is not a valid solid (${s.status()}).`)
       else if (pieceCount(s) !== 1) warnings.push(`The ${label} came out in more than one piece.`)
     }
-    const arrays = (s: Manifold, turn?: (x: Manifold) => Manifold) => {
-      if (!turn) return toArrays(s)
-      const turned = turn(s)
-      const a = toArrays(turned)
-      turned.delete()
+    const placed = (x: Manifold, to: PourSolids['toCup']) => {
+      const at = placeInCup(x, to)
+      const a = toArrays(at)
+      at.delete()
       return a
     }
-    // The views are Z-up. A one-piece mould is shown as poured (board down) and as used (opening up).
-    const onePiece = project.mouldType === 'one-piece'
-    const asPoured = onePiece ? (x: Manifold) => x.rotate([90, 0, 0]) : undefined
-    const asUsed = onePiece
-      ? (x: Manifold) => {
-          const turned = x.rotate([-90, 0, 0])
-          const lifted = turned.translate([0, 0, solids.block.max[1]])
-          turned.delete()
-          return lifted
-        }
-      : undefined
+    // Plaster is shown where it belongs round the cup. A one-piece mould is shown board-down while it is poured.
+    const asPoured = (p: PourSolids): PourSolids['toCup'] => (p.name === 'one-piece' ? { turn: UPRIGHT, lift: 0 } : p.toCup)
     const pieces: PieceResult[] = solids.print.map(({ name, kind, count, solid }) => {
       check(name.replace(/-/g, ' '), solid)
       const bb = solid.boundingBox()
       return { name, kind, count, print: toArrays(solid), size: [0, 1, 2].map((i) => bb.max[i] - bb.min[i]) as Vec3 }
     })
-    const assembly: PlacedPiece[] = solids.sides.flatMap((s) => [
-      { kind: 'board' as const, side: s.name, mesh: arrays(s.board, asPoured) },
-      ...s.walls.map((x) => ({ kind: 'wall' as const, side: s.name, mesh: arrays(x, asPoured) })),
-      ...s.clips.map((x) => ({ kind: 'clip' as const, side: s.name, mesh: arrays(x, asPoured) })),
-      ...s.handles.map((x) => ({ kind: 'handle' as const, side: s.name, mesh: arrays(x, asPoured) })),
-    ])
-    const parts = solids.sides.map((s) => {
-      check(`${s.name} plaster`, s.plaster)
-      return { name: s.name, plaster: arrays(s.plaster, asUsed), poured: arrays(s.poured, asPoured), pouredVolume: s.poured.volume() }
+    const assembly: PlacedPiece[] = solids.pours.flatMap((p) => {
+      const place = (kind: PieceKind) => (x: Manifold): PlacedPiece => ({ kind, side: p.name, mesh: placed(x, asPoured(p)) })
+      return [place('board')(p.board), ...p.walls.map(place('wall')), ...p.clips.map(place('clip')), ...p.handles.map(place('handle'))]
     })
-    return { shape: arrays(solids.shape, asUsed), parts, pieces, assembly, draftAngle: solids.draftAngle, warnings }
+    const parts = solids.pours.map((p) => {
+      check(`${p.name} plaster`, p.plaster)
+      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume() }
+    })
+    return { shape: toArrays(solids.shape), parts, pieces, assembly, draftAngle: solids.draftAngle, warnings }
   } finally {
     deleteSolids(solids)
   }

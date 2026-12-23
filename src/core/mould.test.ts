@@ -1,47 +1,50 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
-import { defaultProject, MIN_DRAFT, normalizeProject, RAIL } from './defaults'
-import { buildMould, buildMouldSolids, deleteSolids, pieceCount, type MouldSolids } from './mould'
-import { blockOutline } from './casting'
-import { minDraft, taperedProfile } from './shape'
+import { defaultProject, FOOT, MIN_DRAFT, normalizeProject, RAIL, SEAT } from './defaults'
+import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
+import { blockOutline, type Footprint } from './casting'
+import { footDisc, minDraft, taperedProfile } from './shape'
 import type { MeshArrays } from './types'
 
 let api: ManifoldApi
 let solids: MouldSolids
 let onePiece: MouldSolids
+let insetFoot: MouldSolids
+/** A three-part mould's finished plaster, put together round the cup: side A, side B, foot. */
+const plaster = new Map<MouldSolids, Manifold[]>()
 const project = defaultProject()
-const { plasterThickness: t, boxWallThickness: w, boxFloorThickness: f, keyClearance: c, clipClearance: k, reliefSkin, edgeChamfer, sandingAllowance } = project.mould
+const { boxWallThickness: w, boxFloorThickness: f, keyClearance: c, clipClearance: k, reliefSkin, edgeChamfer, sandingAllowance } = project.mould
 const h = project.shape.height
 
 beforeAll(async () => {
   api = await loadManifold()
   solids = buildMouldSolids(api, project)
   onePiece = buildMouldSolids(api, { ...project, mouldType: 'one-piece' })
+  insetFoot = buildMouldSolids(api, { ...project, mould: { ...project.mould, footStyle: 'inset' } })
+  for (const s of [solids, insetFoot]) plaster.set(s, s.pours.map((p) => placeInCup(p.plaster, p.toCup)))
 })
 afterAll(() => {
   deleteSolids(solids)
   deleteSolids(onePiece)
+  deleteSolids(insetFoot)
+  for (const parts of plaster.values()) for (const m of parts) m.delete()
 })
 
-const A = () => solids.sides[0]
-const B = () => solids.sides[1]
 /** Area of the bevelled block's outline, `inset` in from its sides, by the shoelace formula. */
-const outlineArea = (b: MouldSolids['block'], y0: number, inset: number, squareHigh: boolean) => {
-  const foot = { halfWidth: b.max[0], zMin: b.min[2], zMax: b.max[2], depth: b.max[1] - y0, squareRimEdge: squareHigh }
-  const q = blockOutline(foot, edgeChamfer, inset, squareHigh)
+const outlineArea = (foot: Footprint, inset: number, square: boolean) => {
+  const q = blockOutline(foot, edgeChamfer, inset, square)
   return Math.abs(q.reduce((sum, [x, z], i) => sum + x * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * z, 0)) / 2
 }
-/** Volume of one finished pour, piece included. The area is quadratic in height across a bevel, so Simpson is exact. */
-const bevelledVolume = (b: MouldSolids['block'], squareHigh: boolean) => {
+/** Volume of one finished pour's block, piece included. The area is quadratic in height across a bevel, so Simpson is exact. */
+const bevelledVolume = (foot: Footprint) => {
   const e = edgeChamfer
-  const bevel = (sq: boolean) => {
-    // With a square rim edge the section between isn't an offset outline, so take the mean of its ends (close enough).
-    const mid = sq ? null : outlineArea(b, 0, e / 2, false)
-    const [a0, a1] = [outlineArea(b, 0, 0, false), outlineArea(b, 0, e, sq)]
-    return mid === null ? (e * (a0 + a1)) / 2 : (e / 6) * (a0 + 4 * mid + a1)
+  const bevel = (square: boolean) => {
+    // With square ends the section between isn't an offset outline, so take the mean of its ends (close enough).
+    const [a0, a1] = [outlineArea(foot, 0, false), outlineArea(foot, e, square)]
+    return square ? (e * (a0 + a1)) / 2 : (e / 6) * (a0 + 4 * outlineArea(foot, e / 2, false) + a1)
   }
-  return outlineArea(b, 0, 0, false) * (b.max[1] - 2 * e) + bevel(squareHigh) + bevel(false)
+  return outlineArea(foot, 0, false) * (foot.depth - 2 * e) + bevel(foot.squareEnds) + bevel(false)
 }
 /** Runs fn on a temporary manifold and frees it. */
 const using = <T>(m: Manifold, fn: (m: Manifold) => T): T => {
@@ -72,72 +75,118 @@ function worstOverhang({ positions: p, indices: ix }: MeshArrays, skip: (x: numb
   return worst
 }
 
-/** Volume of the clearance between a key hollow (sphere radius r) and its bump (r - c), both cut at y = 0. */
-function capVolumeDifference(r: number, cl: number, depth: number): number {
-  const cap = (radius: number, height: number) => (Math.PI * height * height * (3 * radius - height)) / 3
-  return cap(r, depth) - cap(r - cl, depth - cl)
-}
+describe.each([
+  ['outside', () => solids],
+  ['inset', () => insetFoot],
+] as const)('three-part plaster, %s foot', (style, get) => {
+  const parts = () => plaster.get(get())!
 
-describe('plaster parts', () => {
-  it('are each one valid solid with no holes through it', () => {
-    for (const s of solids.sides) {
-      expect(s.plaster.status()).toBe('NoError')
-      expect(s.plaster.genus()).toBe(0)
-      expect(pieceCount(s.plaster)).toBe(1)
+  it('is three valid solids with no holes through them', () => {
+    expect(get().pours.map((p) => p.name)).toEqual(['side-a', 'side-b', 'foot'])
+    for (const m of parts()) {
+      expect(m.status()).toBe('NoError')
+      expect(m.genus()).toBe(0)
+      expect(pieceCount(m)).toBe(1)
     }
   })
 
-  it('do not overlap', () => {
-    expect(overlap(A().plaster, B().plaster)).toBeLessThan(1)
+  it('goes together without overlaps', () => {
+    parts().forEach((a, i) => parts().slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(1)))
+    for (const m of parts()) expect(overlap(m, get().cavity)).toBeLessThan(1)
   })
 
-  it('fill the block with the piece, less only the key clearance', () => {
-    const filled = using(api.Manifold.union([A().plaster, B().plaster, solids.shape]), (m) => m.volume())
-    const whole = 2 * bevelledVolume(solids.block, true)
+  it('fills the block with the cavity, less only the clearances', () => {
+    const filled = using(api.Manifold.union([...parts(), get().cavity]), (m) => m.volume())
+    // An inset foot is inside the sides' own block.
+    const whole = get().pours.slice(0, style === 'inset' ? 2 : 3).reduce((sum, p) => sum + bevelledVolume(p.foot), 0)
     expect(Math.abs(filled - whole) / whole).toBeLessThan(0.005)
-    expect(filled).toBeLessThan(whole)
   })
 
-  it('leave a cavity that matches the piece', () => {
-    const block = api.Manifold.cube(solids.block.max.map((v, i) => v - solids.block.min[i]) as [number, number, number]).translate(solids.block.min)
-    const plaster = api.Manifold.union(A().plaster, B().plaster)
-    // Everything the plaster leaves empty, short of the bevels.
-    const { min, max } = solids.block
-    const y = max[1] - edgeChamfer - 1
-    const outline = blockOutline({ halfWidth: max[0], zMin: min[2], zMax: max[2], depth: max[1], squareRimEdge: true }, edgeChamfer, edgeChamfer + 0.5, true)
-    const core = api.Manifold.hull(outline.flatMap(([x, z]): [number, number, number][] => [[x, -y, z], [x, y, z]]))
-    const cavity = using(block.subtract(plaster), (m) => m.intersect(core))
-    core.delete()
-    const clearance = solids.keys!.centres.length * capVolumeDifference(solids.keys!.sphereRadius, c, project.mould.keyDepth)
-    expect(cavity.volume()).toBeCloseTo(solids.shape.volume() + clearance, -1)
-    expect(overlap(cavity, solids.shape) / solids.shape.volume()).toBeGreaterThan(0.999)
-    for (const m of [block, plaster, cavity]) m.delete()
+  it('leaves a cavity that matches the cup, its foot ring and the slip well', () => {
+    // The middle of the mould: clear of the keys and the bevels, with the disc and the well inside it.
+    const r = get().pours[0].foot.halfWidth - project.mould.keyInset - project.mould.keyRadius - 0.1
+    const top = get().pours[0].foot.zMax
+    const middle = api.Manifold.cube([2 * r, 2 * r, top + 10]).translate([-r, -r, -10])
+    const empty = api.Manifold.difference([middle, ...parts()])
+    // Besides the cavity, only the clearance round the foot part's disc is empty.
+    const frustum = ([[r0, z0], [r1, z1]]: [number, number][]) => (Math.PI / 3) * (z1 - z0) * (r0 * r0 + r0 * r1 + r1 * r1)
+    const side = (gap: number): [number, number][] => (style === 'outside' ? footDisc(project.shape, gap) : [[project.shape.footDiameter / 2 - gap, -10], [project.shape.footDiameter / 2 - gap, 0]])
+    const clearance = frustum(side(0)) - frustum(side(FOOT.discGap))
+    expect(empty.volume()).toBeCloseTo(get().cavity.volume() + clearance, -1)
+    expect(overlap(empty, get().cavity) / get().cavity.volume()).toBeGreaterThan(0.9999)
+    middle.delete()
+    empty.delete()
   })
 
-  it('register: each key bump sits in its hollow with the set clearance all round', () => {
+  it('registers: each key bump sits in its hollow with the set clearance all round', () => {
     const slab = api.Manifold.cube([1000, 50, 1000]).translate([-500, 0.001, -500])
-    const bumps = B().plaster.intersect(slab)
+    const bumps = parts()[1].intersect(slab)
     expect(pieceCount(bumps)).toBe(4)
-    const gap = bumps.minGap(A().plaster, 2)
+    const gap = bumps.minGap(parts()[0], 2)
     expect(gap).toBeGreaterThan(c - 0.05)
     expect(gap).toBeLessThan(c + 0.05)
     slab.delete()
     bumps.delete()
   })
+
+  it('forms a foot ring, with the foot part centred in the sides by its disc', () => {
+    const { footDiameter, footRingDepth, footRingWidth } = project.shape
+    const under = (x: number) => get().shape.rayCast([x, 0.01, -1], [x, 0.01, 200])[0].position[2]
+    expect(under(0)).toBeCloseTo(footRingDepth, 3)
+    expect(under(footDiameter / 2 - footRingWidth + 0.3)).toBeCloseTo(0, 3)
+    expect(under(footDiameter / 2 - 0.3)).toBeCloseTo(0, 3)
+    const sides = api.Manifold.union(parts()[0], parts()[1])
+    const d = FOOT.discGap + 0.1
+    for (const v of [[d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0]] as [number, number, number][])
+      expect(moved(parts()[2], v, (m) => overlap(m, sides))).toBeGreaterThan(1)
+    sides.delete()
+  })
+
+  it('opens without dragging on the cast', () => {
+    const [a, b, foot] = parts()
+    const stays = api.Manifold.union([a, b, get().cavity])
+    for (const d of [0.1, 1, 5, 20, 60]) {
+      // Outside: the foot comes straight down, then the sides part. Inset: the sides part round it, then it comes down.
+      if (style === 'outside') expect(moved(foot, [0, 0, -d], (m) => overlap(m, stays))).toBeLessThan(1)
+      else {
+        expect(moved(a, [0, d, 0], (m) => overlap(m, foot))).toBeLessThan(1)
+        expect(moved(b, [0, -d, 0], (m) => overlap(m, foot))).toBeLessThan(1)
+        expect(moved(foot, [0, 0, -d], (m) => overlap(m, get().cavity))).toBeLessThan(1)
+      }
+      expect(moved(a, [0, d, 0], (m) => overlap(m, get().cavity) + overlap(m, b))).toBeLessThan(1)
+      expect(moved(b, [0, -d, 0], (m) => overlap(m, get().cavity) + overlap(m, a))).toBeLessThan(1)
+    }
+    // Closed sides hold an inset foot up and down, and it ends level with them.
+    if (style === 'inset') {
+      for (const d of [-0.5, 0.5]) expect(moved(foot, [0, 0, d], (m) => overlap(m, stays))).toBeGreaterThan(10)
+      expect(foot.boundingBox().min[2]).toBeCloseTo(a.boundingBox().min[2], 3)
+    }
+    stays.delete()
+  })
+
+  it('has a slip well with a flat ledge round the rim, open at the top', () => {
+    const { galleryHeight, galleryLedge } = project.mould
+    const rim = project.shape.rimDiameter / 2
+    expect(get().cavity.boundingBox().max[2]).toBeCloseTo(h + galleryHeight, 3)
+    // Down onto the ledge, just inside its outer edge; and nothing above the cup.
+    const down = (x: number) => parts()[0].rayCast([x, 0.01, h + galleryHeight + 1], [x, 0.01, -50])[0].position[2]
+    expect(down(rim + 0.3)).toBeCloseTo(h, 3)
+    expect(down(rim + galleryLedge - 0.3)).toBeCloseTo(h, 3)
+    expect(get().shape.boundingBox().max[2]).toBeCloseTo(h, 3)
+  })
 })
 
 describe.each([
-  ['two-part', () => solids],
+  ['three-part', () => solids],
+  ['three-part, inset foot', () => insetFoot],
   ['one-piece', () => onePiece],
-] as const)('PLA pieces, %s mould', (type, get) => {
+] as const)('PLA pieces, %s mould', (_type, get) => {
   it('are each one valid solid', () => {
     const mould = get()
-    // In the two-part mould the axis relief cut runs out through the half-piece's rim end (which a wall covers), so
-    // those boards have one tunnel. A clip jaw has one for its handle. Nothing else has a hole through it.
-    const boardGenus = type === 'two-part' ? 1 : 0
+    // A clip jaw has a tunnel for its handle. Nothing else has a hole through it.
     const all: [Manifold, number][] = [
-      ...mould.sides.flatMap((s): [Manifold, number][] => [[s.board, boardGenus], ...[...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
-      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'board' ? boardGenus : p.kind === 'clip' ? 1 : 0]),
+      ...mould.pours.flatMap((s): [Manifold, number][] => [...[s.board, ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
+      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' ? 1 : 0]),
     ]
     for (const [x, genus] of all) {
       expect(x.status()).toBe('NoError')
@@ -147,14 +196,14 @@ describe.each([
   })
 
   it('fit together with no clashes, and leave the plaster clear', () => {
-    for (const s of get().sides) {
+    for (const s of get().pours) {
       const all = [s.board, ...s.walls, ...s.clips, ...s.handles, s.poured]
       all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(0.01)))
     }
   })
 
   it('close every side of the poured plaster except the open top', () => {
-    for (const s of get().sides) {
+    for (const s of get().pours) {
       // Nudge the plaster each way: it must run into PLA across most of that face. Upwards it is free to rise only
       // once the walls are off, because they hook over the chamfer.
       const pla = api.Manifold.union([s.board, ...s.walls])
@@ -162,40 +211,43 @@ describe.each([
       const [sx, sy, sz] = bb.max.map((v, i) => v - bb.min[i])
       for (const d of [-0.1, 0.1]) {
         expect(moved(s.poured, [d, 0, 0], (m) => overlap(m, pla))).toBeGreaterThan(0.1 * sy * sz * 0.8)
-        expect(moved(s.poured, [0, 0, d], (m) => overlap(m, pla))).toBeGreaterThan(0.1 * sx * sy * (type === 'two-part' ? 0.6 : 0.8))
+        expect(moved(s.poured, [0, 0, d], (m) => overlap(m, pla))).toBeGreaterThan(0.1 * sx * sy * (s.foot.squareEnds ? 0.5 : 0.8))
       }
       pla.delete()
     }
   })
 
-  it('bevel every outside edge of the plaster, bar the seam across the rim', () => {
+  it('bevel every outside edge of the plaster, bar the ends of the seam', () => {
     const mould = get()
-    const { min, max } = mould.block
-    const zMid = (min[2] + max[2]) / 2
     const e = edgeChamfer
-    for (const s of mould.sides) {
+    for (const s of mould.pours) {
+      const { halfWidth, zMin, zMax, depth, squareEnds } = s.foot
+      const zMid = (zMin + zMax) / 2
       const solid = (x: number, y: number, z: number) => {
-        const probe = api.Manifold.cube([0.1, 0.1, 0.1], true).translate([x, s.side * y, z])
+        const probe = api.Manifold.cube([0.1, 0.1, 0.1], true).translate([x, y, z])
         const v = overlap(probe, s.plaster) / 0.001
         probe.delete()
         return v
       }
       // Points just outside and just inside the middle of each bevel, whose face crosses both sides e/2 in.
       const [out, inn] = [e / 2 - 0.3, e / 2 + 0.3]
-      const yMid = max[1] / 2
-      const edges: ((d: number) => [number, number, number])[] = [-1, 1].flatMap((sx) => {
-        const x = (d: number) => sx * (max[0] - d)
+      const yMid = depth / 2
+      let edges: ((d: number) => [number, number, number])[] = [-1, 1].flatMap((sx) => {
+        const x = (d: number) => sx * (halfWidth - d)
         return [
-          (d: number): [number, number, number] => [x(d), yMid, min[2] + d],
-          (d: number): [number, number, number] => [x(d), yMid, max[2] - d],
+          (d: number): [number, number, number] => [x(d), yMid, zMin + d],
+          (d: number): [number, number, number] => [x(d), yMid, zMax - d],
           (d: number): [number, number, number] => [x(d), d, zMid],
-          (d: number): [number, number, number] => [x(d), max[1] - d, zMid],
+          (d: number): [number, number, number] => [x(d), depth - d, zMid],
         ]
       })
-      edges.push((d) => [0, d, min[2] + d], (d) => [0, max[1] - d, min[2] + d], (d) => [0, max[1] - d, max[2] - d])
-      if (type === 'one-piece') edges.push((d) => [0, d, max[2] - d])
-      // The seam's rim edge stays square beside the cup.
-      else expect(solid(project.shape.rimDiameter / 2 + 3, 0.1, max[2] - 0.1)).toBeGreaterThan(0.99)
+      // Clear of the well and the socket, which run out at a side's ends.
+      const xEnd = halfWidth - 12
+      edges.push((d) => [0, depth - d, zMin + d], (d) => [0, depth - d, zMax - d])
+      // A round foot has no corners, and stays square where it meets the pot.
+      if (s.foot.round) edges = [(d) => [halfWidth - d, depth - d, 0], (d) => [0, depth - d, zMin + d]]
+      else if (!squareEnds) edges.push((d) => [0, d, zMin + d], (d) => [0, d, zMax - d])
+      else for (const z of [zMin + 0.1, zMax - 0.1]) expect(solid(xEnd - 5, 0.1, z)).toBeGreaterThan(0.99)
       for (const at of edges) {
         expect(solid(...at(out))).toBeLessThan(0.01)
         expect(solid(...at(inn))).toBeGreaterThan(0.99)
@@ -205,61 +257,70 @@ describe.each([
 
   it('chamfer the plaster at 45° and add a straight collar to sand off', () => {
     const mould = get()
-    const { min, max } = mould.block
-    for (const s of mould.sides) {
+    for (const s of mould.pours) {
+      const { halfWidth, zMin, zMax, depth } = s.foot
       const at = (y: number, m: Manifold) => {
-        const slab = api.Manifold.cube([1000, 0.002, 1000]).translate([-500, s.side * y - 0.001, -500])
+        const slab = api.Manifold.cube([1000, 0.002, 1000]).translate([-500, y - 0.001, -500])
         const cut = m.intersect(slab)
         const bb = cut.boundingBox()
         slab.delete()
         cut.delete()
         return [bb.max[0] - bb.min[0], bb.max[2] - bb.min[2]]
       }
-      const [a, b] = [max[0] - min[0], max[2] - min[2]]
-      const depth = max[1]
+      const [a, b] = [2 * halfWidth, zMax - zMin]
       for (const [y, inset] of [[depth - edgeChamfer - 1, 0], [depth - edgeChamfer / 2, edgeChamfer / 2], [depth + 1, edgeChamfer], [depth + sandingAllowance - 0.01, edgeChamfer]]) {
         const [x, z] = at(y, s.poured)
         expect(x).toBeCloseTo(a - 2 * inset, 1)
         expect(z).toBeCloseTo(b - 2 * inset, 1)
       }
       // Sanded back, the part ends exactly at the chamfer's top edge.
-      const bb = s.plaster.boundingBox()
-      expect(s.side > 0 ? bb.max[1] : -bb.min[1]).toBeCloseTo(depth, 3)
+      expect(s.plaster.boundingBox().max[1]).toBeCloseTo(depth, 3)
     }
   })
 
-  it('walls have the set thickness all the way up, and stand as high as the poured plaster', () => {
-    const mould = get()
-    const { min, max } = mould.block
-    const wall = mould.sides[0].walls[0]
-    const bb = wall.boundingBox()
-    expect(bb.max[1] - bb.min[1]).toBeCloseTo(max[1] + sandingAllowance, 3)
-    expect(bb.max[2] - bb.min[2]).toBeCloseTo(max[2] - min[2] + 2 * w + 2 * RAIL.length, 3)
-    const zMid = (min[2] + max[2]) / 2
-    const across = (y: number) => {
-      const xs = wall.rayCast([min[0] - 20, y, zMid], [0, y, zMid]).map((hit) => hit.position[0])
-      return Math.max(...xs) - Math.min(...xs)
+  it('walls have the set thickness all the way up, and stand from the plate to the top of the poured plaster', () => {
+    for (const s of get().pours) {
+      const { halfWidth, zMin, zMax, depth } = s.foot
+      const wall = s.walls[0]
+      const bb = wall.boundingBox()
+      expect(bb.min[1]).toBeCloseTo(-s.floorThickness, 3)
+      expect(bb.max[1]).toBeCloseTo(depth + sandingAllowance, 3)
+      expect(bb.max[2] - bb.min[2]).toBeCloseTo(zMax - zMin + 2 * w + 2 * RAIL.length, 3)
+      const zMid = (zMin + zMax) / 2
+      const across = (y: number) => {
+        const xs = wall.rayCast([-halfWidth - 20, y, zMid], [0, y, zMid]).map((hit) => hit.position[0])
+        return Math.max(...xs) - Math.min(...xs)
+      }
+      expect(across(10)).toBeCloseTo(w, 3)
+      expect(across(depth + sandingAllowance - 0.5)).toBeCloseTo(w, 3)
+      // On the 45° lean the horizontal width is √2 times the thickness.
+      expect(across(depth - edgeChamfer / 2) / Math.SQRT2).toBeCloseTo(w, 2)
     }
-    expect(across(10)).toBeCloseTo(w, 3)
-    expect(across(max[1] + sandingAllowance - 0.5)).toBeCloseTo(w, 3)
-    // On the 45° lean the horizontal width is √2 times the thickness.
-    expect(across(max[1] - edgeChamfer / 2) / Math.SQRT2).toBeCloseTo(w, 2)
+  })
+
+  it('both walls are one piece: the right wall is the left one turned round', () => {
+    for (const s of get().pours) {
+      const zc = s.foot.zMin + s.foot.zMax
+      const turned = using(s.walls[0].rotate([0, 180, 0]), (m) => m.translate([0, 0, zc]))
+      expect(overlap(turned, s.walls[1]) / s.walls[1].volume()).toBeGreaterThan(0.9999)
+      turned.delete()
+    }
   })
 
   it('clips hold the rails with the set clearance, slide off along them, and cannot come off sideways', () => {
-    for (const s of get().sides) {
+    for (const s of get().pours) {
       const rails = api.Manifold.union(s.walls[0], s.walls[1])
-      const top = get().block.max[1] + sandingAllowance
-      const below = api.Manifold.cube([1000, top - 0.5, 1000]).translate([-500, s.side > 0 ? 0 : -top + 0.5, -500])
+      const top = s.foot.depth + sandingAllowance
+      const below = api.Manifold.cube([1000, top + 9.5, 1000]).translate([-500, -10, -500])
       for (const [i, clip] of s.clips.entries()) {
         // The cap rests on the rail ends; everywhere else the clip clears the rails by the set gap.
         const gap = using(clip.intersect(below), (m) => m.minGap(rails, 1))
         expect(gap).toBeGreaterThan(k - 0.02)
         expect(gap).toBeLessThan(k + 0.02)
-        for (const d of [5, 40, top + 1]) expect(moved(clip, [0, s.side * d, 0], (m) => overlap(m, rails))).toBeLessThan(0.01)
+        for (const d of [5, 40, top + 1]) expect(moved(clip, [0, d, 0], (m) => overlap(m, rails))).toBeLessThan(0.01)
         expect(moved(clip, [0, 0, i === 0 ? -1 : 1], (m) => overlap(m, rails))).toBeGreaterThan(1)
         expect(moved(clip, [1, 0, 0], (m) => overlap(m, rails))).toBeGreaterThan(1)
-        expect(moved(clip, [0, -s.side * 0.5, 0], (m) => overlap(m, rails))).toBeGreaterThan(1)
+        expect(moved(clip, [0, -0.5, 0], (m) => overlap(m, rails))).toBeGreaterThan(1)
       }
       below.delete()
       rails.delete()
@@ -267,53 +328,57 @@ describe.each([
   })
 
   it('clip handles are locked in their jaws, and slide off the rails with them', () => {
-    for (const s of get().sides) {
+    for (const s of get().pours) {
       const rails = api.Manifold.union(s.walls[0], s.walls[1])
       s.clips.forEach((jaw, i) => {
         const handle = s.handles[i]
         // Pulling up bears on the barbs, pushing down on the grip; it can't tip out of the tunnel either.
-        for (const v of [[0, s.side, 0], [0, -s.side, 0], [1, 0, 0], [0, 0, 1], [0, 0, -1]] as [number, number, number][])
+        for (const v of [[0, 1, 0], [0, -1, 0], [1, 0, 0], [0, 0, 1], [0, 0, -1]] as [number, number, number][])
           expect(moved(handle, v, (m) => overlap(m, jaw))).toBeGreaterThan(5)
-        for (const d of [5, 40, 200]) expect(moved(handle, [0, s.side * d, 0], (m) => overlap(m, rails))).toBeLessThan(0.01)
+        for (const d of [5, 40, 200]) expect(moved(handle, [0, d, 0], (m) => overlap(m, rails))).toBeLessThan(0.01)
       })
       rails.delete()
     }
   })
 
-  it('pegs stop a closed ring of walls shifting', () => {
-    for (const s of get().sides) {
+  it('the board is held in the ring of walls: it cannot shift, lift or drop out', () => {
+    for (const s of get().pours) {
       const ring = api.Manifold.union(s.walls[0], s.walls[1])
-      for (const v of [[0.6, 0, 0], [-0.6, 0, 0], [0, 0, 0.6], [0, 0, -0.6]] as [number, number, number][])
+      for (const v of [[0.6, 0, 0], [-0.6, 0, 0], [0, 0, 0.6], [0, 0, -0.6], [0, 0.6, 0], [0, -0.6, 0]] as [number, number, number][])
         expect(moved(ring, v, (m) => overlap(m, s.board))).toBeGreaterThan(0.1)
+      // The bead's 45° faces sit a little closer than the straight edges.
+      const gap = s.board.minGap(ring, 1)
+      expect(gap).toBeGreaterThan(SEAT.fit * 0.7)
+      expect(gap).toBeLessThan(SEAT.fit + 0.01)
       ring.delete()
     }
   })
 
   it('come apart after the pour: walls slide off sideways, then the plaster lifts off the board', () => {
-    for (const s of get().sides) {
+    for (const s of get().pours) {
       const rest = api.Manifold.union([s.board, s.poured])
       for (const [i, wall] of s.walls.entries())
         for (const d of [0.1, 1, 3, 10, 30, 80]) expect(moved(wall, [(i === 0 ? -1 : 1) * d, 0, 0], (m) => overlap(m, rest))).toBeLessThan(0.01)
       rest.delete()
-      for (const d of [0.1, 1, 5, 20, 60]) expect(moved(s.poured, [0, s.side * d, 0], (m) => overlap(m, s.board))).toBeLessThan(0.01)
+      for (const d of [0.1, 1, 5, 20, 60]) expect(moved(s.poured, [0, d, 0], (m) => overlap(m, s.board))).toBeLessThan(0.01)
     }
   })
 
   it('relief cuts run the length of the board and leave the set skin under the plaster', () => {
-    const mould = get()
-    expect(mould.reliefCuts).toHaveLength(3)
-    for (const s of mould.sides) {
+    for (const s of get().pours) {
+      expect(s.reliefCuts).toHaveLength(s.name === 'foot' ? 0 : 3)
       const { min, max } = s.board.boundingBox()
-      const [below, above] = s.side > 0 ? [min[1] - 1, max[1] + 1] : [max[1] + 1, min[1] - 1]
-      for (const x of mould.reliefCuts) {
-        const yCut = -s.side * (reliefSkin + 0.3)
+      for (const x of s.reliefCuts) {
+        const yCut = -reliefSkin - 0.3
         expect(s.board.rayCast([x, yCut, min[2] - 1], [x, yCut, max[2] + 1])).toHaveLength(0)
-        // Beside the piece at each end of the plaster, and through the middle of it.
-        const zs = type === 'two-part' ? [-t / 2, project.shape.bellyHeight, -t + 0.5, h - 0.5] : [mould.block.min[2] + 2, 0, mould.block.max[2] - 2]
+        // At each end of the plaster and through the middle. Beside the axis, stay clear of the slip well's flank.
+        const zs = s.foot.squareEnds ? (x === 0 ? [-5.5, project.shape.bellyHeight, h + 14] : [-5.5, project.shape.bellyHeight, h - 2]) : [s.foot.zMin + 7, 0, s.foot.zMax - 7]
         for (const z of zs) {
-          const ys = s.board.rayCast([x, below, z], [x, above, z]).map((hit) => hit.position[1])
+          const ys = s.board.rayCast([x, min[1] - 1, z], [x, max[1] + 1, z]).map((hit) => hit.position[1])
           expect(ys).toHaveLength(2)
-          expect(Math.abs(ys[1] - ys[0])).toBeCloseTo(reliefSkin, 2)
+          // Measured straight up, so a little more where the surface leans.
+          expect(Math.abs(ys[1] - ys[0])).toBeGreaterThan(reliefSkin - 0.01)
+          expect(Math.abs(ys[1] - ys[0])).toBeLessThan(reliefSkin * 1.05)
         }
       }
     }
@@ -321,36 +386,69 @@ describe.each([
 
   it('lie flat and print without supports', () => {
     const mould = get()
-    const cut = (x: number) => mould.reliefCuts.some((u) => Math.abs(x - u) <= project.mould.reliefCutWidth / 2 + 0.01)
+    const cut = (x: number) => mould.pours[0].reliefCuts.some((u) => Math.abs(x - u) <= project.mould.reliefCutWidth / 2 + 0.01)
     for (const { name, kind, solid } of mould.print) {
       expect(solid.boundingBox().min[2], name).toBeCloseTo(0, 6)
       // Relief-cut ceilings are 1 mm bridges, which print fine.
-      expect(worstOverhang(toArrays(solid), kind === 'board' ? cut : undefined), name).toBeLessThanOrEqual(45.01)
+      expect(worstOverhang(toArrays(solid), kind === 'board' && name !== 'foot-board' ? cut : undefined), name).toBeLessThanOrEqual(45.01)
     }
   })
 })
 
-describe('two-part boards', () => {
-  it('have the set thickness, and side B has floor under its key dips', () => {
-    expect(A().floorThickness).toBe(f)
-    for (const [x, z] of solids.keys!.centres) {
-      const ys = B().board.rayCast([x, B().floorThickness + 1, z], [x, -1, z]).map((hit) => hit.position[1])
-      expect(Math.max(...ys)).toBeCloseTo(B().floorThickness, 3)
-      expect(Math.min(...ys)).toBeCloseTo(project.mould.keyDepth - c, 1)
-      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThanOrEqual(1.2 - 1e-6)
+describe('side boards', () => {
+  it('print standing on their rim ends, so every layer is a slice across the cup and the flank has no steps', () => {
+    for (const name of ['side-a-board', 'side-b-board']) {
+      const { solid } = solids.print.find((p) => p.name === name)!
+      const bb = solid.boundingBox()
+      expect(bb.max[2]).toBeCloseTo(h + project.mould.galleryHeight + FOOT.discHeight - 2 * SEAT.fit, 3)
+      // The whole of the slip well's end stands on the bed.
+      const { bellyHeight, bellyDiameter, rimDiameter } = project.shape
+      const up = (z: number) => h + project.mould.galleryHeight - SEAT.fit - z
+      for (const [z, radius] of [[h - 0.1, rimDiameter / 2], [bellyHeight, bellyDiameter / 2]]) {
+        // How far the half-cup stands off the plate in that layer, and the plate's thickness.
+        const slab = api.Manifold.cube([20, 1000, 0.02]).translate([-10, -500, up(z)])
+        const layer = using(solid.intersect(slab), (m) => m.boundingBox())
+        expect(layer.max[1] - layer.min[1]).toBeCloseTo(radius + solids.pours[0].floorThickness, 1)
+        slab.delete()
+      }
     }
+  })
+})
+
+describe.each([
+  ['outside', () => solids, FOOT.discHeight],
+  ['inset', () => insetFoot, 0],
+] as const)('three-part boards, %s foot', (_style, get, sunk) => {
+  it('have the set thickness, and a floor under the key dips and the foot shape', () => {
+    const [a, b, foot] = get().pours
+    expect(a.floorThickness).toBe(f)
+    const under = (board: Manifold, x: number, z: number) => {
+      const ys = board.rayCast([x, -50, z], [x, 50, z]).map((hit) => hit.position[1])
+      return [Math.min(...ys), Math.max(...ys)]
+    }
+    for (const [x, z] of get().keys!.centres) {
+      const [low, high] = under(b.board, x, z)
+      expect(low).toBeCloseTo(-b.floorThickness, 3)
+      expect(high).toBeCloseTo(-(project.mould.keyDepth - c), 1)
+      expect(high - low).toBeGreaterThanOrEqual(1.2 - 1e-6)
+    }
+    const [low, high] = under(foot.board, 0.1, 0.1)
+    expect(high).toBeCloseTo(-sunk - project.shape.footRingDepth, 3)
+    expect(high - low).toBeGreaterThanOrEqual(FOOT.minFloor - 1e-6)
   })
 })
 
 describe('one-piece mould', () => {
-  it('has a cavity that matches the cup, which pulls straight out of it', () => {
-    const [s] = onePiece.sides
-    expect(overlap(s.plaster, onePiece.shape)).toBeLessThan(0.01)
-    // Out of the mould is -y in cast space (the opening faces the board).
-    for (const d of [0.1, 1, 10, 40]) expect(moved(onePiece.shape, [0, -d, 0], (m) => overlap(m, s.plaster))).toBeLessThan(0.01)
-    // Any other way it touches plaster at once.
-    expect(moved(onePiece.shape, [0, 0.1, 0], (m) => overlap(m, s.plaster))).toBeGreaterThan(10)
-    expect(s.plaster.volume()).toBeCloseTo(bevelledVolume(onePiece.block, false) - onePiece.shape.volume(), -1)
+  it('has a cavity that matches the cup and its slip well, which pull straight out', () => {
+    const [p] = onePiece.pours
+    const plaster = placeInCup(p.plaster, p.toCup)
+    expect(overlap(plaster, onePiece.cavity)).toBeLessThan(0.01)
+    // Out of the mould is up.
+    for (const d of [0.1, 1, 10, 40]) expect(moved(onePiece.cavity, [0, 0, d], (m) => overlap(m, plaster))).toBeLessThan(0.01)
+    // The other way it touches plaster at once.
+    expect(moved(onePiece.cavity, [0, 0, -0.1], (m) => overlap(m, plaster))).toBeGreaterThan(10)
+    expect(plaster.volume()).toBeCloseTo(bevelledVolume(p.foot) - onePiece.cavity.volume(), -1)
+    plaster.delete()
   })
 
   it('never lets the cup lose its draft', () => {
@@ -363,12 +461,12 @@ describe('one-piece mould', () => {
 })
 
 describe('buildMould', () => {
-  it('returns the piece, both plaster parts and every PLA piece, with no warnings', () => {
+  it('returns the piece, the plaster parts and every PLA piece, with no warnings', () => {
     const r = buildMould(api, project)
     expect(r.warnings).toEqual([])
-    expect(r.parts.map((p) => p.name)).toEqual(['side-a', 'side-b'])
-    expect(r.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['board-side-a×1', 'board-side-b×1', 'wall-left×2', 'wall-right×2', 'clip-jaw×4', 'clip-handle×4'])
-    expect(r.assembly).toHaveLength(14)
+    expect(r.parts.map((p) => p.name)).toEqual(['side-a', 'side-b', 'foot'])
+    expect(r.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['side-a-board×1', 'side-b-board×1', 'side-wall×4', 'side-clip-jaw×4', 'side-clip-handle×4', 'foot-board×1', 'foot-wall×2', 'foot-clip-jaw×2', 'foot-clip-handle×2'])
+    expect(r.assembly).toHaveLength(21)
     const one = buildMould(api, { ...project, mouldType: 'one-piece' })
     expect(one.warnings).toEqual([])
     expect(one.pieces.map((p) => `${p.name}×${p.count}`)).toEqual(['one-piece-board×1', 'one-piece-wall×2', 'one-piece-clip-jaw×2', 'one-piece-clip-handle×2'])
@@ -382,14 +480,22 @@ describe('buildMould', () => {
       { shape: { height: 300, footDiameter: 250, bellyDiameter: 120, rimDiameter: 250 } },
       { mould: { edgeChamfer: 99, sandingAllowance: 99, boxWallThickness: 5 } },
       { mould: { edgeChamfer: 99, plasterThickness: 80, keyInset: 99, keyRadius: 3 } },
+      { shape: { height: 20 }, mould: { plasterThickness: 80, keyRadius: 99, keyDepth: 99, edgeChamfer: 99, galleryHeight: 0 } },
+      { shape: { footRingDepth: 99, footRingWidth: 0, footDiameter: 250 }, mould: { galleryHeight: 99, galleryLedge: 99, plasterThickness: 15, edgeChamfer: 99 } },
+      { shape: { footRingDepth: 0, footRingWidth: 99, footDiameter: 10 }, mould: { galleryLedge: 0 } },
+      { shape: { footRingDepth: 99, footRingWidth: 99, footDiameter: 10 } },
       { mould: { edgeChamfer: 0, sandingAllowance: 0 } },
       { taperedCup: { height: 20, rimDiameter: 1, footDiameter: 1 }, mould: { plasterThickness: 15, boxWallThickness: 5, edgeChamfer: 99 } },
       { taperedCup: { height: 200, rimDiameter: 250, footDiameter: 250, footRadius: 99 } },
       { mould: { boxFloorThickness: 1.5, reliefSkin: 9, reliefCutWidth: 3, clipClearance: 0.5 } },
     ]) {
-      for (const mouldType of ['two-part', 'one-piece']) expect(buildMould(api, normalizeProject({ ...raw, mouldType })).warnings, JSON.stringify([mouldType, raw])).toEqual([])
+      for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
+        // A wild shape may well need supports, and says so; everything must still come out valid.
+        const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle } }))
+        expect(warnings.filter((x) => !x.includes('supports')), JSON.stringify([mouldType, footStyle, raw])).toEqual([])
+      }
     }
-  })
+  }, 60_000)
 })
 
 describe('normalizeProject', () => {

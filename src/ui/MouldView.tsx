@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import type { MeshArrays, MouldResult, PieceKind } from '../core/types'
+import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import type { ViewMode } from '../state/store'
 import { Scene } from './Scene'
 
@@ -12,8 +12,8 @@ const COLORS: Record<PieceKind | 'plaster' | 'shape', string> = {
   handle: '#c97b2a',
   shape: '#c2410c',
 }
-/** How far each side is pulled away from the parting plane in the plaster and assembled views, mm. */
-const EXPLODE = 40
+/** How far each part is pulled away from the cup in the plaster and assembled views, mm. */
+const EXPLODE: Record<PartName, [number, number, number]> = { 'side-a': [0, 40, 0], 'side-b': [0, -40, 0], foot: [0, 0, -70], 'one-piece': [0, 0, 0] }
 const GAP = 15
 
 /** Flat-shaded geometry (manifold shares vertices across sharp edges, so smooth normals would smear them). */
@@ -53,18 +53,22 @@ function Solid({ mesh, color, opacity = 1, position }: { mesh: MeshArrays; color
 
 export function MouldView({ result, view }: { result: MouldResult; view: ViewMode }) {
   if (view === 'pieces') {
-    // As printed: one of each distinct piece, side by side on the bed.
-    let x = 0
-    const placed = result.pieces.map((p) => {
-      const at: [number, number, number] = [x + p.size[0] / 2, 0, 0]
-      x += p.size[0] + GAP
-      return { p, at }
+    // As printed: one of each distinct piece on the bed, with the foot's in a row of their own in front.
+    const rows = [result.pieces.filter((p) => !p.name.startsWith('foot-')), result.pieces.filter((p) => p.name.startsWith('foot-'))].filter((r) => r.length > 0)
+    const widths = rows.map((r) => r.reduce((sum, p) => sum + p.size[0] + GAP, -GAP))
+    const deepest = Math.max(...result.pieces.map((p) => p.size[1]))
+    const placed = rows.flatMap((row, i) => {
+      let x = -widths[i] / 2
+      return row.map((p) => {
+        const at: [number, number, number] = [x + p.size[0] / 2, ((rows.length - 1) / 2 - i) * (deepest + GAP), 0]
+        x += p.size[0] + GAP
+        return { p, at }
+      })
     })
-    const width = x - GAP
     return (
-      <Scene center={[0, 0, 30]} size={width * 0.75} fitKey={`pieces-${result.parts[0].name}`}>
+      <Scene center={[0, 0, 30]} size={Math.max(...widths) * 0.75} fitKey={`pieces-${result.parts[0].name}`}>
         {placed.map(({ p, at }) => (
-          <Solid key={p.name} mesh={p.print} color={COLORS[p.kind]} position={[at[0] - width / 2, at[1], at[2]]} />
+          <Solid key={p.name} mesh={p.print} color={COLORS[p.kind]} position={at} />
         ))}
       </Scene>
     )
@@ -89,12 +93,11 @@ export function MouldView({ result, view }: { result: MouldResult; view: ViewMod
   const [boardW, boardL] = result.pieces[0].size
   const cupTop = result.shape.positions.reduce((m, v, i) => (i % 3 === 2 ? Math.max(m, v) : m), 0)
   return (
-    <Scene center={[0, 0, cupTop / 2]} size={Math.max(boardW, boardL) * 2} fitKey="cup">
+    <Scene center={[0, 0, cupTop / 2 - 40]} size={Math.max(boardW, boardL) * 2.3} fitKey="cup">
       <Solid mesh={result.shape} color={COLORS.shape} opacity={0.85} />
       {result.parts.map((p) => {
-        const offset: [number, number, number] = [0, (p.name === 'side-a' ? 1 : -1) * EXPLODE, 0]
         return (
-          <group key={p.name} position={offset}>
+          <group key={p.name} position={EXPLODE[p.name]}>
             <Solid mesh={withPieces ? p.poured : p.plaster} color={COLORS.plaster} />
             {withPieces &&
               result.assembly

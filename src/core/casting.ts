@@ -1,6 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { CLIP, PEG, RAIL } from './defaults'
+import { CLIP, RAIL, SEAT } from './defaults'
+import { REVOLVE_SEGMENTS } from './shape'
 import type { MouldSettings } from './types'
 
 /** How far cutting tools reach past a face they must cut through, so no two faces are coplanar. */
@@ -23,32 +24,46 @@ export interface Footprint {
   zMax: number
   /** Finished depth of plaster, without the sanding allowance. */
   depth: number
-  /** Leave the edge between the board and the zMax end square: the piece runs out there, so a bevel would cut into it. */
-  squareRimEdge: boolean
+  /** Leave the board's edge square at both z ends: the piece runs out there, so a bevel would cut into its cavity. */
+  squareEnds: boolean
+  /**
+   * A round block, `halfWidth` in radius, with its edge square at the board (the pot's foot meets it there) and a V
+   * groove this deep round its middle, formed by a ridge inside the walls.
+   */
+  round?: { groove: number }
 }
 
 /**
  * The block's outline in (x, z), moved in by `inset` (out if negative) with its bevelled corners kept in step, so a
- * skin between two of these has the same thickness everywhere. With `squareHigh` the zMax side doesn't move.
+ * skin between two of these has the same thickness everywhere. With `squareEnds` the z ends don't move.
  */
-export function blockOutline(foot: Footprint, chamfer: number, inset: number, squareHigh = false): [number, number][] {
+export function blockOutline(foot: Footprint, chamfer: number, inset: number, squareEnds = false): [number, number][] {
+  if (foot.round) {
+    const [r, zc] = [foot.halfWidth - inset, (foot.zMin + foot.zMax) / 2]
+    return Array.from({ length: REVOLVE_SEGMENTS }, (_, i): [number, number] => {
+      const q = (2 * Math.PI * i) / REVOLVE_SEGMENTS
+      return [r * Math.cos(q), zc + r * Math.sin(q)]
+    })
+  }
   const x = foot.halfWidth - inset
-  const low = foot.zMin + inset
-  const high = foot.zMax - (squareHigh ? 0 : inset)
+  const low = foot.zMin + (squareEnds ? 0 : inset)
+  const high = foot.zMax - (squareEnds ? 0 : inset)
   if (chamfer === 0) return [[-x, low], [x, low], [x, high], [-x, high]]
   // How far each bevel runs along its sides.
-  const a = chamfer - inset * (2 - Math.SQRT2)
-  const b = squareHigh ? chamfer + inset * (Math.SQRT2 - 1) : a
-  return [[-x + a, low], [x - a, low], [x, low + a], [x, high - b], [x - b, high], [-x + b, high], [-x, high - b], [-x, low + a]]
+  const a = squareEnds ? chamfer + inset * (Math.SQRT2 - 1) : chamfer - inset * (2 - Math.SQRT2)
+  return [[-x + a, low], [x - a, low], [x, low + a], [x, high - a], [x - a, high], [-x + a, high], [-x, high - a], [-x, low + a]]
 }
+
+/** The edge chamfer, held to what a small block has room for. */
+export const chamferFor = (m: MouldSettings, foot: Footprint) => Math.max(0, Math.min(m.edgeChamfer, (foot.zMax - foot.zMin) / 3 - 1, foot.depth / 2.5 - 1))
 
 /**
  * The parts every pour shares, whatever the mould: the space the plaster fills, the board, two U-walls and two clips.
- * Everything returned belongs to `keep`; copy what must outlive it.
+ * The board is `floor` thick and sits inside the walls. Everything returned belongs to `keep`; copy what must outlive it.
  */
-export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, keep: ReturnType<typeof scope>['keep']) {
+export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, floor: number, keep: ReturnType<typeof scope>['keep']) {
   const { Manifold, CrossSection } = api
-  const { halfWidth, zMin, zMax, depth, squareRimEdge } = foot
+  const { halfWidth, zMin, zMax, depth, squareEnds } = foot
   const w = m.boxWallThickness
   const k = m.clipClearance
   const tmp = (x: Manifold): Manifold => keep(x)
@@ -58,9 +73,11 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const box = (min: Vec3, max: Vec3) => tmp(tmp(Manifold.cube([max[0] - min[0], max[1] - min[1], max[2] - min[2]])).translate(min))
 
   /** Height of the poured plaster: the finished depth, plus the sanding allowance. */
-  const chamfer = m.edgeChamfer
+  const chamfer = chamferFor(m, foot)
+  /** The bevel round the bottom edge. */
+  const bottom = foot.round ? 0 : chamfer
   const full = depth + m.sandingAllowance
-  const outlineAt = (inset: number, y: number, squareHigh = false) => blockOutline(foot, chamfer, inset, squareHigh).map(([x, z]): Vec3 => [x, y, z])
+  const outlineAt = (inset: number, y: number, square = false) => blockOutline(foot, chamfer, inset, square).map(([x, z]): Vec3 => [x, y, z])
   /** Convex solid through outlines at given heights. */
   const loft = (...rings: Vec3[][]) => tmp(Manifold.hull(rings.flat()))
   /**
@@ -75,70 +92,71 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     )
   /** Trims a stack to the bevel round the bottom edge, where the plaster meets the board. */
   const bottomBevel = (y0: number) => {
-    const foot = outlineAt(chamfer, 0, squareRimEdge)
-    const above = loft(foot, outlineAt(0, chamfer), outlineAt(0, full + 2))
-    return y0 < 0 ? tmp(above.add(loft(foot, outlineAt(chamfer, y0, squareRimEdge)))) : above
+    const edge = outlineAt(bottom, 0, squareEnds)
+    const above = loft(edge, outlineAt(0, bottom), outlineAt(0, full + 2))
+    return y0 < 0 ? tmp(above.add(loft(edge, outlineAt(bottom, y0, squareEnds)))) : above
+  }
+  /** Everything inside the walls from y0 to y1: the bevelled block, less the ridge round a round one. */
+  const inside = (y0: number, y1: number) => {
+    const space = tmp(stack(0, 0, y0, y1).intersect(bottomBevel(y0)))
+    if (!foot.round) return space
+    const [g, mid] = [foot.round.groove, depth / 2]
+    const band = loft(outlineAt(-1, mid - g), outlineAt(-1, mid + g))
+    const waist = tmp(loft(outlineAt(0, mid - g), outlineAt(g, mid)).add(loft(outlineAt(g, mid), outlineAt(0, mid + g))))
+    return tmp(space.subtract(tmp(band.subtract(waist))))
   }
   /** The space poured plaster fills, piece included. */
-  const pourSpace = tmp(stack(0, 0, 0, full).intersect(bottomBevel(0)))
+  const pourSpace = inside(0, full)
 
   // --- Board -----------------------------------------------------------------------------------------------------
-  const margin = w + 2
-  // Distances out from the walls' outer faces, along the rails: `out(d)` is z on the high side, `outLow(d)` on the low side.
-  const out = (d: number) => zMax + w + d
-  const outLow = (d: number) => zMin - w - d
-  /** A roof-shaped prism (45° sides) with its base on y = 0 and its ridge along z. */
-  const roof = (base: number, z0: number, z1: number) =>
-    tmp(tmp(Manifold.extrude(cs(new CrossSection([[[-base, 0], [base, 0], [0, base]]])), z1 - z0)).translate([0, 0, z0]))
-  const pegSpans: [number, number][] = [
-    [out(PEG.from), out(PEG.to)],
-    [outLow(PEG.to), outLow(PEG.from)],
-  ]
+  /** How far the bead stands out, held to what the walls have room for. */
+  const bead = Math.min(SEAT.bead, (bottom + w) / 3)
+  /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead. */
+  const boardEdge = (gap: number, y0: number, y1: number) => {
+    const at = (inset: number, y: number) => outlineAt(bottom + gap + inset, y, squareEnds)
+    const edge = tmp(loft(at(0, y0), at(0, y1)).add(loft(at(0, -floor / 2 - bead), at(-bead, -floor / 2), at(0, -floor / 2 + bead))))
+    return squareEnds && gap > 0 ? tmp(edge.intersect(box([-halfWidth, y0 - 1, zMin + gap], [halfWidth, y1 + 1, zMax - gap]))) : edge
+  }
 
   /**
-   * The board: a plate, tabs and pegs, plus whatever the poured plaster leaves empty below `coreTop` (the piece and
-   * the key features). Relief cuts are blind slots from the underside, the length of the board, that stop
-   * `reliefSkin` short of every face the plaster touches: the plate's top, or the piece's surface where `insetCore`
+   * The board: a plate that fits inside the walls, with the piece and key features on top (whatever `poured` leaves
+   * empty, up to `piece.top`). Relief cuts are blind slots from the underside, the length of the board, that stop
+   * `reliefSkin` short of every face the plaster touches: the plate's top, or the piece's surface where `piece.inset`
    * (the piece shrunk by the skin) carries them up inside it.
    */
-  const makeBoard = (poured: Manifold, insetCore: Manifold, coreTop: number, floor: number, reliefCuts: number[]) => {
-    const plate = box([-halfWidth - margin, -floor, zMin - margin], [halfWidth + margin, 0, zMax + margin])
-    // Tabs carry the pegs out under the rails.
-    const tabs = box([-PEG.tabHalfWidth, -floor, outLow(PEG.tabLength)], [PEG.tabHalfWidth, 0, out(PEG.tabLength)])
-    // Each peg is split down the joint, so it doesn't bridge the axis relief cut and stiffen the fold.
-    const pegs = pegSpans.map(([a, b]) => tmp(roof(PEG.halfWidth, a, b).subtract(box([-PEG.split / 2, 0, a - 1], [PEG.split / 2, PEG.halfWidth + 1, b + 1]))))
+  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = []) => {
+    const body = [boardEdge(SEAT.fit, -floor, 0)]
     // Kept inside the bevels, whose PLA belongs to the walls: the board stays flat there and free to flex.
-    const core = loft(outlineAt(chamfer + 0.5, 0, squareRimEdge), outlineAt(chamfer + 0.5, coreTop, squareRimEdge))
-    const [endLow, endHigh] = [outLow(PEG.tabLength) - 1, out(PEG.tabLength) + 1]
-    const under = box([-halfWidth - margin - 1, -floor - OVERCUT, endLow], [halfWidth + margin + 1, -m.reliefSkin, endHigh])
+    if (piece) {
+      const over = loft(outlineAt(chamfer + 0.5, 0, squareEnds), outlineAt(chamfer + 0.5, piece.top, squareEnds))
+      body.push(tmp(over.intersect(box([-halfWidth, -1, zMin + SEAT.fit], [halfWidth, piece.top + 1, zMax - SEAT.fit]))))
+    }
+    let reach = box([-halfWidth, -floor - OVERCUT, zMin - 1], [halfWidth, -m.reliefSkin, zMax + 1])
     // Inside the piece the cut starts just inside the plate cut, so they join.
-    const inside = tmp(insetCore.intersect(box([-halfWidth, -m.reliefSkin - 0.1, zMin], [halfWidth, coreTop, zMax])))
-    const reach = tmp(under.add(inside))
+    if (piece) reach = tmp(reach.add(tmp(piece.inset.intersect(box([-halfWidth, -m.reliefSkin - 0.1, zMin], [halfWidth, piece.top, zMax])))))
     const c = m.reliefCutWidth / 2
-    const cuts = reliefCuts.map((x) => tmp(reach.intersect(box([x - c, -floor - 2, endLow], [x + c, coreTop + 1, endHigh]))))
-    const body = tmp(tmp(Manifold.union([plate, tabs, core, ...pegs])).subtract(poured))
-    return tmp(Manifold.difference([body, ...cuts]))
+    const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
+    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts]))
   }
 
   // --- Walls -----------------------------------------------------------------------------------------------------
-  // The left wall in cup space, standing on the board (y = 0) up to the pour level (y = full).
+  // The left wall, standing round the board on the bench (y = -floor), up to the pour level (y = full).
   const F = RAIL.flange
   const P = RAIL.beadProud
   const L = RAIL.length
   /** Where the bead's slope starts, out from the wall. */
   const beadFrom = L - RAIL.beadLand - P
-  const skin = tmp(stack(w, w * (Math.SQRT2 - 1), 0, full + w).intersect(box([-halfWidth - w - 1, 0, zMin - w - 1], [0, full, zMax + w + 1])))
+  const skin = tmp(stack(w, w * (Math.SQRT2 - 1), -floor, full + w).intersect(box([-halfWidth - w - 1, -floor, zMin - w - 1], [0, full, zMax + w + 1])))
   /** One rail half for the left wall on the high-z side, in (x, d), reaching in to the collar so it backs the lean. */
   const inTo = -w - chamfer
   const railSection = cs(new CrossSection([[[0, inTo], [0, L], [-F - P, L], [-F - P, beadFrom + P], [-F, beadFrom], [-F, inTo]]]))
-  const railHigh = tmp(tmp(Manifold.extrude(cs(railSection.mirror([0, 1])), full)).rotate([-90, 0, 0]).translate([0, 0, zMax + w]))
+  const railHigh = tmp(tmp(Manifold.extrude(cs(railSection.mirror([0, 1])), full + floor)).rotate([-90, 0, 0]).translate([0, -floor, zMax + w]))
   const zc = (zMin + zMax) / 2
   const flip = (x: Manifold) => tmp(tmp(x.translate([0, 0, -zc])).mirror([0, 0, 1])).translate([0, 0, zc])
   const railLow = tmp(flip(railHigh))
-  const pockets = pegSpans.map(([a, b]) => roof(PEG.halfWidth + PEG.fit, a - PEG.fit, b + PEG.fit))
-  const pourCut = tmp(stack(0, 0, -1, full + 1).intersect(bottomBevel(-1)))
-  const wallLeftA = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow])), pourCut, ...pockets]))
-  // The right wall is its mirror image. (The two are the same piece when all the bottom edges are bevelled.)
+  const pourCut = inside(-floor - 1, full + 1)
+  const wallLeftA = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow])), pourCut, boardEdge(0, -floor - 1, 0)]))
+  // The right wall is its mirror image, which is the same piece turned round: the block is symmetrical end to end.
   const wallRightA = tmp(wallLeftA.mirror([1, 0, 0]))
 
   // --- Clips -----------------------------------------------------------------------------------------------------
@@ -149,7 +167,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const spineIn = L + k + CLIP.web + sg
   const spineOut = spineIn + CLIP.spineThickness
   const backOut = spineOut + sg + CLIP.skin
-  const jawFoot = CLIP.footGap
+  const jawFoot = CLIP.footGap - floor
   const jawTop = full + CLIP.cap
   const poly = (points: [number, number][]) => cs(new CrossSection([points]))
   /** Extrudes an (x, z) section up the rail from y0 to y1. */
@@ -228,5 +246,5 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
   const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - w])), tmp(x.translate([0, 0, zMax + w]))] as const
 
-  return { box, pourSpace, full, makeBoard, walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
+  return { box, pourSpace, full, makeBoard,  walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
 }

@@ -2,7 +2,7 @@ import type { MouldSettings, Project, TaperedCupParams, TestCupParams } from './
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
-  return { height: 80, footDiameter: 50, bellyDiameter: 66, bellyHeight: 32, rimDiameter: 60 }
+  return { height: 80, footDiameter: 50, bellyDiameter: 66, bellyHeight: 32, rimDiameter: 60, footRingDepth: 3, footRingWidth: 6 }
 }
 
 /** A tapered cup with about 7° of draft, for the one-piece mould. */
@@ -19,9 +19,9 @@ export function defaultMould(): MouldSettings {
     plasterThickness: 30,
     // 2 mm: about what reference moulds that come apart well use.
     boxWallThickness: 2,
-    boxFloorThickness: 3,
+    boxFloorThickness: 4,
     keyRadius: 6,
-    keyDepth: 3,
+    keyDepth: 2.4,
     keyClearance: 0.3,
     keyInset: 15,
     clipClearance: 0.15,
@@ -29,6 +29,9 @@ export function defaultMould(): MouldSettings {
     reliefSkin: 1.2,
     edgeChamfer: 5,
     sandingAllowance: 5,
+    galleryHeight: 15,
+    galleryLedge: 4,
+    footStyle: 'outside',
   }
 }
 
@@ -85,18 +88,46 @@ export const CLIP = {
 }
 
 /**
- * Roof-shaped pegs on the board, one under each rail. Half of each fits a pocket in each wall's flange, open at the
- * joint, so a closed ring of walls can't shift but either wall slides straight off sideways.
+ * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
+ * groove in them, so it can't drop out, lift or shift once the walls are clipped. Either wall still slides straight
+ * off sideways. `fit` is the gap all round and `bead` how far the bead stands out.
  */
-export const PEG = { halfWidth: 1.8, from: 1, to: 5, fit: 0.25, split: 0.8, tabLength: 6, tabHalfWidth: 12 }
+export const SEAT = { fit: 0.2, bead: 1 }
+
+const degrees = Math.PI / 180
+
+/** The slip well's sides lean out by this much, so the spare clay and the PLA former both pull free. */
+export const GALLERY_FLARE = 15 * degrees
+
+/**
+ * The foot part: a tapered disc on it plugs into the two sides and centres them round the foot. It starts at the
+ * foot's own edge, so a side board has no outward step there and prints standing on its rim end. The boss on top of
+ * the disc hollows out the foot ring. Both taper, so the part pulls straight down.
+ */
+export const FOOT = {
+  discHeight: 6,
+  /** Gap left round the disc. Small, because the joint meets the pot at the edge of its foot. */
+  discGap: 0.1,
+  discDraft: 15 * degrees,
+  recessDraft: 20 * degrees,
+  /** Inset foot: depth of the V groove round its middle, which a ridge in the sides locks into. */
+  lock: 2,
+  /** Least PLA under the deepest point of its board. */
+  minFloor: 2,
+}
+
+/** Least plaster beside the slip well and the foot disc, as a share of the plaster thickness. */
+export const MIN_SURROUND = 2 / 3
 
 export function defaultProject(): Project {
-  return { mouldType: 'two-part', shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
+  return { mouldType: 'three-part', shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
 }
 
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
 export const KEY_MARGIN = 2
 export const MIN_FLOOR_UNDER_KEY = 1.2
+/** Deepest key for its radius: any deeper and its rim is steeper than 45°, which side boards can't print standing up. */
+export const MAX_KEY_SLOPE = 0.414
 
 const num = (v: unknown, fallback: number, min: number, max: number): number => {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback
@@ -107,9 +138,15 @@ export function sanitizeShape(raw: Partial<TestCupParams> | undefined): TestCupP
   const d = defaultShape()
   const s = raw ?? {}
   const height = num(s.height, d.height, 20, 300)
+  const footDiameter = num(s.footDiameter, d.footDiameter, 10, 250)
+  const footRingWidth = num(s.footRingWidth, d.footRingWidth, 2, footDiameter / 2 - 3)
+  // The hollow tapers in, so it must run out of depth before it runs out of width.
+  const deepest = (footDiameter / 2 - footRingWidth - 1) / Math.tan(FOOT.recessDraft)
   return {
     height,
-    footDiameter: num(s.footDiameter, d.footDiameter, 10, 250),
+    footDiameter,
+    footRingWidth,
+    footRingDepth: num(s.footRingDepth, d.footRingDepth, 0, Math.min(15, height / 4, deepest)),
     bellyDiameter: num(s.bellyDiameter, d.bellyDiameter, 10, 250),
     bellyHeight: num(s.bellyHeight, d.bellyHeight, height * 0.1, height * 0.9),
     rimDiameter: num(s.rimDiameter, d.rimDiameter, 10, 250),
@@ -130,7 +167,7 @@ export function sanitizeTaperedCup(raw: Partial<TaperedCupParams> | undefined): 
 /** Largest bevel that leaves 1 mm of flat round each key (sides, then corners) and stays clear of the piece. */
 export function maxEdgeChamfer(m: Pick<MouldSettings, 'plasterThickness' | 'keyRadius' | 'keyInset'>): number {
   const corner = 1 + Math.SQRT2
-  return Math.min(m.plasterThickness / corner - 1, m.keyInset - m.keyRadius - 1, (2 * m.keyInset - Math.SQRT2 * (m.keyRadius + 1)) / corner)
+  return Math.min((m.plasterThickness * MIN_SURROUND - 1) / corner, m.keyInset - m.keyRadius - 1, (2 * m.keyInset - Math.SQRT2 * (m.keyRadius + 1)) / corner)
 }
 
 export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSettings {
@@ -140,8 +177,8 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
   // A key must fit in the plaster beside the piece, with a margin on both sides.
   const keyRadius = num(m.keyRadius, d.keyRadius, 2, (plasterThickness - 2 * KEY_MARGIN) / 2)
   const keyInset = num(m.keyInset, d.keyInset, keyRadius + KEY_MARGIN, plasterThickness - keyRadius - KEY_MARGIN)
-  const keyClearance = num(m.keyClearance, d.keyClearance, 0, 1.5)
-  const boxFloorThickness = num(m.boxFloorThickness, d.boxFloorThickness, 1.5, 10)
+  const keyClearance = num(m.keyClearance, d.keyClearance, 0, keyRadius * MAX_KEY_SLOPE - 0.2)
+  const boxFloorThickness = num(m.boxFloorThickness, d.boxFloorThickness, 2.5, 10)
   // A relief cut must leave its skin and at least 0.5 mm of cut in the board.
   const reliefSkin = num(m.reliefSkin, d.reliefSkin, 0.4, boxFloorThickness - 0.5)
   return {
@@ -154,8 +191,11 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset })),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),
+    galleryHeight: num(m.galleryHeight, d.galleryHeight, 5, 60),
+    galleryLedge: num(m.galleryLedge, d.galleryLedge, 0, 15),
+    footStyle: m.footStyle === 'inset' ? 'inset' : 'outside',
     keyRadius,
-    keyDepth: num(m.keyDepth, d.keyDepth, Math.max(1, keyClearance + 0.5), keyRadius),
+    keyDepth: num(m.keyDepth, d.keyDepth, keyClearance + 0.2, keyRadius * MAX_KEY_SLOPE),
     keyClearance,
     keyInset,
   }
@@ -165,7 +205,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
 export function normalizeProject(raw: unknown): Project {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Project>
   return {
-    mouldType: r.mouldType === 'one-piece' ? 'one-piece' : 'two-part',
+    mouldType: r.mouldType === 'one-piece' ? 'one-piece' : 'three-part',
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould),

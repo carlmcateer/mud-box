@@ -37,11 +37,13 @@ export const useStore = create<State>()(
     }),
     {
       name: 'mud-box-v1',
-      version: 1,
-      // Version 0 saved the old 1.2 mm wall default; move anyone still on it to the current default.
-      migrate: (saved) => {
-        const p = saved as { project?: { mould?: { boxWallThickness?: number } } } | undefined
-        if (p?.project?.mould?.boxWallThickness === 1.2) delete p.project.mould.boxWallThickness
+      version: 2,
+      // Anyone still on an old default moves to the current one: the wall since version 1, the board and keys since 2.
+      migrate: (saved, version) => {
+        const p = saved as { project?: { mould?: Record<string, number> } } | undefined
+        const mould = p?.project?.mould
+        const old = version < 1 ? { boxWallThickness: 1.2, boxFloorThickness: 3, keyDepth: 3 } : { boxFloorThickness: 3, keyDepth: 3 }
+        if (mould) for (const [key, was] of Object.entries(old)) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
       partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view }),

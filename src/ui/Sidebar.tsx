@@ -1,24 +1,27 @@
-import { Box, Cylinder, KeyRound, Paperclip, RotateCcw } from 'lucide-react'
-import { maxEdgeChamfer } from '../core/defaults'
-import type { MouldResult, MouldType, PartName } from '../core/types'
+import { Box, Cylinder, Droplets, KeyRound, Paperclip, RotateCcw } from 'lucide-react'
+import { MAX_KEY_SLOPE, maxEdgeChamfer } from '../core/defaults'
+import type { FootStyle, MouldResult, MouldType, PartName } from '../core/types'
 import { useStore } from '../state/store'
 import { Button, NumberField, Section, Segmented } from './controls'
 
 const fmt = (n: number) => n.toFixed(0)
 const round = (n: number) => Math.round(n * 10) / 10
 const PIECE_LABEL: Record<string, string> = {
-  'board-side-a': 'Board, side A',
-  'board-side-b': 'Board, side B',
-  'wall-left': 'Wall, left',
-  'wall-right': 'Wall, right',
-  'clip-jaw': 'Clip jaw (upright)',
-  'clip-handle': 'Clip handle (flat)',
+  'side-a-board': 'Side A board (upright)',
+  'side-b-board': 'Side B board (upright)',
+  'side-wall': 'Side wall',
+  'side-clip-jaw': 'Side clip jaw (upright)',
+  'side-clip-handle': 'Side clip handle (flat)',
+  'foot-board': 'Foot board',
+  'foot-wall': 'Foot wall',
+  'foot-clip-jaw': 'Foot clip jaw (upright)',
+  'foot-clip-handle': 'Foot clip handle (flat)',
   'one-piece-board': 'Board',
   'one-piece-wall': 'Wall',
   'one-piece-clip-jaw': 'Clip jaw (upright)',
   'one-piece-clip-handle': 'Clip handle (flat)',
 }
-const PART_LABEL: Record<PartName, string> = { 'side-a': 'side A ', 'side-b': 'side B ', 'one-piece': '' }
+const PART_LABEL: Record<PartName, string> = { 'side-a': 'side A ', 'side-b': 'side B ', foot: 'foot ', 'one-piece': '' }
 
 export function Sidebar({ result, busy, error }: { result: MouldResult | null; busy: boolean; error: string | null }) {
   const shape = useStore((s) => s.project.shape)
@@ -39,15 +42,18 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
           onChange={setMouldType}
           options={[
             { value: 'one-piece', label: 'One-piece', title: 'One block of plaster, for a tapered cup that pulls straight out' },
-            { value: 'two-part', label: 'Two-part', title: 'Two sides split down the middle, with keys' },
+            { value: 'three-part', label: 'Three-part', title: 'Two sides split down the middle, and a foot that forms the foot ring' },
           ]}
         />
       </div>
       <p className="mx-3 mb-3 rounded-lg border border-line bg-panel-2 p-2.5 text-[12px] leading-snug text-muted">
-        <strong className="text-fg">{onePiece ? 'To cast it:' : 'Each side:'}</strong> push a handle down through each clip jaw until it snaps. Stand two walls on the board over its pegs and slide a clip down each
+        <strong className="text-fg">{onePiece ? 'To cast it:' : 'Each part:'}</strong> push a handle down through each clip jaw until it snaps. Close two walls round the board, so the bead on its edge sits in their groove, and slide a clip down each
         rail. Pour to the top of the walls. Once set, pull the clips up by their handles, pull the walls off sideways (they
         hook over the chamfer, so they won't lift), then lift the plaster off the board. If it grips, flex the board along
         its relief cuts. Sand the raised top back to the chamfer.
+        {!onePiece && (mould.footStyle === 'inset'
+          ? ' To cast a cup, close the sides round the foot part, so their ridge sits in its groove, and strap them. To open the mould, pull the sides apart, then take the foot off the cup.'
+          : ' To cast a cup, stand the sides on the foot part and strap them. To open the mould, take the foot off first, then pull the sides apart.')}
       </p>
 
       {onePiece ? (
@@ -59,27 +65,50 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
           {result?.draftAngle != null && <p className="text-xs text-muted">Draft: {result.draftAngle.toFixed(1)}° all round.</p>}
         </Section>
       ) : (
-      <Section title="Two-part cup" icon={<Cylinder size={15} />} note="A built-in plain cup for the first print and pour. Uploading your own shape comes next.">
+      <Section title="Three-part cup" icon={<Cylinder size={15} />} note="A built-in plain cup for the first print and pour. Uploading your own shape comes next.">
         <NumberField label="Height" unit="mm" value={shape.height} min={20} max={300} onChange={(v) => setShape({ height: v })} />
         <NumberField label="Foot diameter" unit="mm" value={shape.footDiameter} min={10} max={250} onChange={(v) => setShape({ footDiameter: v })} />
         <NumberField label="Belly diameter" unit="mm" value={shape.bellyDiameter} min={10} max={250} onChange={(v) => setShape({ bellyDiameter: v })} />
         <NumberField label="Belly height" unit="mm" value={shape.bellyHeight} min={2} max={shape.height} onChange={(v) => setShape({ bellyHeight: v })} />
         <NumberField label="Rim diameter" unit="mm" value={shape.rimDiameter} min={10} max={250} onChange={(v) => setShape({ rimDiameter: v })} />
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">Foot part</span>
+            <Segmented<FootStyle>
+              value={mould.footStyle}
+              onChange={(v) => setMould({ footStyle: v })}
+              options={[
+                { value: 'outside', label: 'Outside', title: 'A slab under the two sides, the same size as them' },
+                { value: 'inset', label: 'Inset', title: 'A round plug inside the two sides, which lock round it' },
+              ]}
+            />
+          </div>
+          <p className="text-[11px] leading-snug text-muted">
+            {mould.footStyle === 'inset' ? 'A round plug inside the sides. They lock round it, so it cannot drop out. Less plaster in the foot, more in the sides.' : 'A slab under the sides, the same size as them.'}
+          </p>
+        </div>
+        <NumberField label="Foot ring depth" unit="mm" value={round(shape.footRingDepth)} min={0} max={15} step={0.5} onChange={(v) => setShape({ footRingDepth: v })} hint="How far the underside is hollowed out inside the ring. 0 leaves it flat." />
+        <NumberField label="Foot ring width" unit="mm" value={round(shape.footRingWidth)} min={2} max={shape.footDiameter / 2 - 3} step={0.5} onChange={(v) => setShape({ footRingWidth: v })} />
       </Section>
       )}
 
       <Section title="Plaster, board and walls" icon={<Box size={15} />}>
-        <NumberField label="Plaster thickness" unit="mm" value={mould.plasterThickness} min={15} max={80} onChange={(v) => setMould({ plasterThickness: v })} hint="Beside the piece and under its foot. The top is flush with the rim, which is the pour opening for now." />
-        <NumberField label="Edge chamfer" unit="mm" value={mould.edgeChamfer} min={0} max={Math.floor(maxEdgeChamfer(mould) * 2) / 2} step={0.5} onChange={(v) => setMould({ edgeChamfer: v })} hint={onePiece ? '45° bevel on every outside edge of the plaster.' : '45° bevel on every outside edge of the plaster, except across the rim end of the seam, where it would cut into the cup.'} />
+        <NumberField label="Plaster thickness" unit="mm" value={mould.plasterThickness} min={15} max={80} onChange={(v) => setMould({ plasterThickness: v })} hint="Beside the piece and under its foot." />
+        <NumberField label="Edge chamfer" unit="mm" value={mould.edgeChamfer} min={0} max={Math.floor(maxEdgeChamfer(mould) * 2) / 2} step={0.5} onChange={(v) => setMould({ edgeChamfer: v })} hint={onePiece ? '45° bevel on every outside edge of the plaster.' : '45° bevel on every outside edge of the plaster, except across the ends of the seam, where it would cut into the slip well and the foot.'} />
         <NumberField label="Sanding allowance" unit="mm" value={mould.sandingAllowance} min={1} max={20} step={0.5} onChange={(v) => setMould({ sandingAllowance: v })} hint="Extra plaster above the chamfer. Sand it back until you reach the chamfer's edge." />
         <NumberField label="Box wall thickness" unit="mm" value={mould.boxWallThickness} min={0.8} max={5} step={0.1} onChange={(v) => setMould({ boxWallThickness: v })} />
-        <NumberField label="Board thickness" unit="mm" value={mould.boxFloorThickness} min={1.5} max={10} step={0.1} onChange={(v) => setMould({ boxFloorThickness: v })} hint={onePiece ? undefined : "Side B's board grows if it needs to, so the key dips keep at least 1.2 mm under them."} />
+        <NumberField label="Board thickness" unit="mm" value={mould.boxFloorThickness} min={2.5} max={10} step={0.1} onChange={(v) => setMould({ boxFloorThickness: v })} hint={onePiece ? undefined : 'The foot board is thicker, to hold the foot shape.'} />
+      </Section>
+
+      <Section title="Slip well" icon={<Droplets size={15} />} note="A gallery above the rim that holds spare slip while the cast thickens. Trim the clay in it off against the ledge.">
+        <NumberField label="Well height" unit="mm" value={mould.galleryHeight} min={5} max={60} onChange={(v) => setMould({ galleryHeight: v })} />
+        <NumberField label="Trimming ledge" unit="mm" value={mould.galleryLedge} min={0} max={15} step={0.5} onChange={(v) => setMould({ galleryLedge: v })} hint="Flat step out from the rim, to run a knife along." />
       </Section>
 
       {!onePiece && (
       <Section title="Keys" icon={<KeyRound size={15} />}>
         <NumberField label="Key radius" unit="mm" value={mould.keyRadius} min={2} max={38} step={0.5} onChange={(v) => setMould({ keyRadius: v })} />
-        <NumberField label="Key depth" unit="mm" value={mould.keyDepth} min={1} max={mould.keyRadius} step={0.5} onChange={(v) => setMould({ keyDepth: v })} />
+        <NumberField label="Key depth" unit="mm" value={mould.keyDepth} min={0.5} max={Math.floor(mould.keyRadius * MAX_KEY_SLOPE * 10) / 10} step={0.1} onChange={(v) => setMould({ keyDepth: v })} />
         <NumberField label="Key clearance" unit="mm" value={mould.keyClearance} min={0} max={1.5} step={0.05} onChange={(v) => setMould({ keyClearance: v })} />
         <NumberField label="Key inset" unit="mm" value={mould.keyInset} min={4} max={mould.plasterThickness} step={0.5} onChange={(v) => setMould({ keyInset: v })} hint="From the outer edge of the plaster to each key centre." />
       </Section>
@@ -87,7 +116,7 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
 
       <Section title="Clips and relief cuts" icon={<Paperclip size={15} />}>
         <NumberField label="Clip clearance" unit="mm" value={mould.clipClearance} min={0.05} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} hint="Gap between each clip and its rail, all round. Loosen it if the clips are hard to slide on." />
-        <p className="text-[11px] leading-snug text-muted">Print the jaws standing up and the handles flat, as they come in the files: that keeps the layers along the load.</p>
+        <p className="text-[11px] leading-snug text-muted">Print every piece the way up it comes in its file. Jaws stand up and handles lie flat so their layers run along the load. The cup always stands up, so its layers ring the pot and leave no steps in the plaster.</p>
         <NumberField label="Relief cut width" unit="mm" value={mould.reliefCutWidth} min={0.4} max={3} step={0.1} onChange={(v) => setMould({ reliefCutWidth: v })} />
         <NumberField label="Relief cut skin" unit="mm" value={mould.reliefSkin} min={0.4} max={mould.boxFloorThickness - 0.5} step={0.1} onChange={(v) => setMould({ reliefSkin: v })} hint="PLA left over each cut, under the plaster: the hinge the board flexes on. Thinner bends more easily but may leak." />
       </Section>
@@ -121,7 +150,7 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
             </table>
             <p className="text-xs text-muted">
               Plaster to pour: {result.parts.map((p) => `${PART_LABEL[p.name]}${fmt(p.pouredVolume / 1000)} cm³`).join(', ')}.
-              {onePiece ? ' Let it dry fully before casting.' : ' Each side takes one left wall, one right wall and two clips, and both sides can share them if you pour one at a time.'}
+              {onePiece ? ' Let it dry fully before casting.' : ' The two sides can share walls and clips if you pour one at a time (print half as many). The foot has its own.'}
             </p>
           </div>
         ) : (
