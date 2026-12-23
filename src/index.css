@@ -83,3 +83,36 @@ input[type='number']::-webkit-inner-spin-button {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+/* Help ⓘ buttons: shown on touch screens; on mouse devices only when reached with the keyboard. */
+.help-info {
+  padding: 4px;
+  margin: -4px;
+}
+@media (hover: hover) {
+  .help-info:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Welcome screen: the hover-card demo (pointer glides onto a control, rests, its card opens). */
+@keyframes hover-demo-pointer {
+  0% { transform: translate(210px, 70px); opacity: 0; }
+  8% { opacity: 1; }
+  30%, 92% { transform: translate(128px, 6px); opacity: 1; }
+  100% { transform: translate(128px, 6px); opacity: 0; }
+}
+@keyframes hover-demo-card {
+  0%, 44% { opacity: 0; transform: translateY(4px) scale(0.97); }
+  52%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+.hover-demo-pointer { animation: hover-demo-pointer 4.5s ease-in-out infinite; }
+.hover-demo-card { opacity: 0; animation: hover-demo-card 4.5s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .hover-demo-pointer { animation: none; transform: translate(128px, 6px); }
+  .hover-demo-card { animation: none; opacity: 1; }
+}

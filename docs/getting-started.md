@@ -1,0 +1,60 @@
+# Your first mould
+
+This walk-through makes a small one-piece mould in **Simple** mode, which shows only the settings a first mould needs.
+(The switch is in the top bar; see [Simple and Advanced](./advanced).)
+
+## 1. Open Mud Box {#open}
+
+Go to **[carlmcateer.github.io/mud-box](https://carlmcateer.github.io/mud-box/)**. Chrome and Edge can *install* it
+from the address bar, so it opens like an app. After the first visit it also works offline.
+
+A welcome screen opens first. The app behind it has three parts:
+
+- the **top bar**: three views (Plaster, Pieces, Assembled) and **Download**;
+- the **sidebar**: five tabs, Start → Pot → Mould → Parts → Review, in the order you use them;
+- the **3D view**: drag to turn it, scroll or pinch to zoom.
+
+Hover over any control for a moment to see what it does. On a touch screen, tap the ⓘ beside it.
+
+## 2. Choose the kind of mould {#choose}
+
+In **Start**, pick **One-piece**.
+
+<Clip id="start.mouldType" caption="One-piece: a single block. Three-part: two sides and a foot." />
+
+- **One-piece** is a single block of plaster. The cup has straight sides and is widest at the rim, so it pulls straight
+  out. There is less to print and nothing to line up, so it makes a good first test.
+- **Three-part** splits into two sides and a foot. The cup can be wider in the middle than at the rim, and can stand on
+  a foot ring.
+
+## 3. Set your printer size {#printer}
+
+Still in **Start**, pick the size of your printer's bed. Mud Box checks every piece against it and warns you if one
+won't fit. It treats the bed as square and the height as the same, and never changes the mould.
+
+## 4. Shape the cup {#shape}
+
+Open **Pot** and set the height, rim and foot. See [Pot](./pot). Clay shrinks as it dries and fires, and Mud Box doesn't
+allow for that yet, so make the cup bigger than you want it to finish.
+
+## 5. Check the mould and parts {#check}
+
+The settings in **Mould** and **Parts** are ready to use. If you plan to make several moulds, choose a fixed
+[box size](./mould#box-size) so you can use the walls and clips again.
+
+## 6. Download and print {#download}
+
+Open **Review**. If there is anything under *Checks*, follow its link. Then press **Download everything** and print the
+pieces. See [Review and print](./review-and-export).
+
+## 7. Pour {#pour}
+
+Follow [Pouring and casting](./pouring-and-casting). Don't skip the mould release.
+
+## Saving your work {#save}
+
+Mud Box remembers your design in this browser. **Save** makes a `.mudbox` file: use it to keep a copy, or to move a
+design to another computer. **Open** it from the Start tab, or drop it onto the window.
+
+**Undo** is ⌘Z or Ctrl+Z, and **redo** is ⇧⌘Z or Ctrl+Y. They also bring back a design you replaced by opening another or
+starting a new one. The undo history is lost when you close the page.

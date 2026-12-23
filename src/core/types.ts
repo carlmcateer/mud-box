@@ -81,6 +81,8 @@ export interface MouldSettings {
 }
 
 export interface Project {
+  /** What the design is called: shown in the top bar and used for its saved file. */
+  name: string
   mouldType: MouldType
   /** The cup for the three-part mould. */
   shape: TestCupParams

@@ -1,18 +1,22 @@
 {
   "name": "mud-box",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p . && vite build",
+    "build": "tsc -p . && vite build && vitepress build docs",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "clips": "echo \"With npm run dev running, open http://127.0.0.1:5173/clips.html to render the help clips into public/help/clips/\""
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.88.0",
     "manifold-3d": "^4.0.0",
     "react": "^19.3.1",
@@ -27,9 +31,19 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "mediabunny": "^1.66.7",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@docsearch/react": {
+      "react": "$react",
+      "react-dom": "$react-dom",
+      "@types/react": "$@types/react"
+    }
   }
 }

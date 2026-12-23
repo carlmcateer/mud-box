@@ -1,0 +1,24 @@
+# Simple and Advanced
+
+## The two modes {#modes}
+
+The switch is in the top bar. On a narrow screen it is a button with sliders on it, outlined when Advanced is on.
+
+- **Simple** shows what a first mould needs.
+- **Advanced** shows every setting.
+
+Switching never changes your design. If you change an Advanced setting and go back to Simple, that setting stays in view
+with an **Advanced** tag, so nothing shapes your mould out of sight.
+
+## What Advanced adds {#adds}
+
+| Tab | Settings |
+|---|---|
+| Pot | [Foot edge radius](./pot#draft), [foot ring width](./pot#foot-ring), [trimming ledge](./pot#slip-well) |
+| Mould | [Edge chamfer](./mould#chamfer), [sanding allowance](./mould#sanding), [keys](./mould#keys) |
+| Parts | [Board and walls](./parts#board-and-walls), [relief cuts](./parts#relief-cuts) |
+
+## Help cards {#help}
+
+Hover over a control to see its help card. **Hide tips** on any card turns them all off. To bring them back, open the
+About box (the ⓘ in the top bar) and tick *Show help cards on hover*.

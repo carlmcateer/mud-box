@@ -1,0 +1,58 @@
+# Mould: the plaster
+
+The **Mould** tab sets the size and shape of the plaster.
+
+## Block shape {#block-shape}
+
+<Clip id="mould.blockShape" caption="Box, octagon and round." />
+
+- **Box** has square corners. It is the easiest to strap and stack, and uses the most plaster.
+- **Octagon** uses less plaster and is more even in thickness, so it dries more evenly.
+- **Round** uses the least. In a three-part mould each side has a flat back, because that is where the plaster is poured.
+
+## Box size {#box-size}
+
+<Clip id="mould.boxSize" caption="The same cup in the three fixed sizes." />
+
+**Fit** makes the smallest box for this design. Its walls and clips may not fit another one.
+
+**S**, **M** and **L** are fixed sizes. Walls and clips printed for one design fit any other design in the same size, as
+long as the other settings in Mould and Parts, and the kind of mould, stay the same. You then print only new boards.
+
+| | Across | Three-part, tall | One-piece, deep |
+|---|---|---|---|
+| S | 125 mm | 125 mm | 100 mm |
+| M | 160 mm | 160 mm | 130 mm |
+| L | 200 mm | 200 mm | 170 mm |
+
+- In a fixed box, the plaster beside the cup can be up to a third thinner than you set.
+- Spare height makes the slip well taller. You only need to fill it as far as usual. In a one-piece mould, spare depth
+  goes into the plaster under the foot.
+- An inset foot has its own round walls, which follow the foot diameter.
+- A design that is too big moves up a size, with a [warning](./troubleshooting#too-big-for-box).
+
+## Plaster thickness {#thickness}
+
+The plaster beside the cup and under its foot. Thicker plaster can take in more water before it needs drying, but it is
+heavier and slower to dry out.
+
+<Clip id="mould.plasterThickness" caption="20, 30 and 45 mm." />
+
+## Edge chamfer {#chamfer}
+
+*Advanced.* A 45° bevel on the outside edges. Sharp plaster edges chip, and chips of plaster in your slip can spoil a
+pot. In a three-part mould, the edges across the ends of the seam stay square, because a bevel there would cut into the
+slip well and the foot.
+
+## Sanding allowance {#sanding}
+
+*Advanced.* The poured surface is never quite flat. This is extra plaster above the chamfer: sand it back until you
+reach the edge of the chamfer, and the back of the mould is flat.
+
+## Keys {#keys}
+
+*Advanced, three-part only.* Shallow bumps on one side that sit in hollows in the other, so the two always line up.
+
+- **Radius** and **depth** set their size. They stay shallow so the boards print without supports.
+- **Clearance** is the gap between a key and its hollow. Raise it if the sides won't close; lower it if they shift.
+- **Inset** is how far each key sits in from the edge of the plaster.

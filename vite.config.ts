@@ -1,15 +1,69 @@
-import { defineConfig } from 'vite'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
-// BASE_PATH is set by the GitHub Pages workflow (e.g. /mud-box/). Locally it is "/".
-// Shown in the About text: the date this build was made.
+/** Dev only: clips.html posts each rendered help clip here, and it is saved to public/help/clips/. */
+function saveHelpClips(): Plugin {
+  return {
+    name: 'save-help-clips',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__clips/', (req, res) => {
+        const name = decodeURIComponent((req.url ?? '').replace(/^\//, ''))
+        if (req.method !== 'POST' || !/^[\w.-]+\.(mp4|jpg)$/.test(name)) {
+          res.statusCode = 400
+          return res.end()
+        }
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', () => {
+          mkdirSync('public/help/clips', { recursive: true })
+          writeFileSync(`public/help/clips/${name}`, Buffer.concat(chunks))
+          res.end('ok')
+        })
+      })
+    },
+  }
+}
+
+// Shown in the About box: the date this build was made.
 const BUILD_DATE = new Date().toISOString().slice(0, 10)
 
 export default defineConfig({
+  // BASE_PATH is set by the GitHub Pages workflow (e.g. /mud-box/). Locally it is "/".
   base: process.env.BASE_PATH ?? '/',
   define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE) },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    saveHelpClips(),
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: 'Mud Box: slip-casting moulds',
+        short_name: 'Mud Box',
+        description: 'Turn a pot into a plaster mould, with a box you can 3D print.',
+        theme_color: '#023047',
+        background_color: '#0e0e10',
+        display: 'standalone',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,wasm}'],
+        // The docs site is on the same origin: keep the app's service worker off it, and off the help clips.
+        globIgnores: ['docs/**', 'help/**'],
+        navigateFallbackDenylist: [/\/docs(\/|$)/],
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+      },
+    }),
+  ],
   // manifold-3d ships its own wasm loader; keep Vite's dep optimiser off it so the .wasm is found.
   optimizeDeps: { exclude: ['manifold-3d'] },
   worker: { format: 'es' },

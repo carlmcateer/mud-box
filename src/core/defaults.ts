@@ -199,8 +199,10 @@ export const FOOT_RING_STEP = 5
 /** Where a fixed box is taller than the cup needs, the slip well carries on up to the top, leaning out this much. */
 export const WELL_EXTENSION_FLARE = 3 * degrees
 
+export const DEFAULT_NAME = 'Untitled mould'
+
 export function defaultProject(): Project {
-  return { mouldType: 'three-part', shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
+  return { name: DEFAULT_NAME, mouldType: 'three-part', shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
 }
 
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
@@ -292,6 +294,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
 export function normalizeProject(raw: unknown): Project {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Project>
   return {
+    name: typeof r.name === 'string' ? r.name.slice(0, 80) : DEFAULT_NAME,
     mouldType: r.mouldType === 'one-piece' ? 'one-piece' : 'three-part',
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),

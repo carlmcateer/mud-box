@@ -13,7 +13,8 @@ npm run dev                            # Vite on http://localhost:5173
 npm test                               # vitest run (all tests)
 npx vitest run src/core/mould.test.ts  # one file
 npm run typecheck                      # tsc -p .
-npm run build                          # tsc + vite build → dist/
+npm run build                          # tsc + vite build → dist/, then the docs site → dist/docs/
+npm run docs:dev                       # VitePress docs on their own
 ```
 
 There is no linter. Before committing, run typecheck, the tests and the build.
@@ -25,7 +26,7 @@ The data flows in one direction:
 **Project → Shape → Plaster parts → PLA pieces → (views | checks | STL export)**
 
 - **`Project`** (`src/core/types.ts`): `mouldType`, `shape` (the three-part cup), `taperedCup` (the one-piece cup) and `mould` (`MouldSettings`: plaster thickness, box wall and floor, keys). Every parameter name is spelled out in full.
-- **`src/core/defaults.ts`**: defaults and `normalizeProject` / `sanitizeShape` / `sanitizeMould`, which clamp every field. Anything loaded (localStorage, later files) goes through them. **When you add a field to `Project`, add its default and its clamping there.**
+- **`src/core/defaults.ts`**: defaults and `normalizeProject` / `sanitizeShape` / `sanitizeMould`, which clamp every field. Anything loaded (localStorage, `.mudbox` files through `src/io/session.ts`) goes through them. **When you add a field to `Project`, add its default and its clamping there.**
 - **`src/geom/manifold.ts`**: `loadManifold(wasmUrl?)` loads the wasm once (the worker passes a Vite `?url`; under vitest the package finds the file itself). `toArrays` turns a manifold into indexed arrays.
 - **`src/core/shape.ts`**: profiles as (radius, z) points, revolved about Z: the three-part cup (Catmull-Rom through foot, belly and rim), the one-piece cup (`taperedProfile`), the slip well (`withGallery`), the foot ring's hollow (`footRecess`) and the foot part's disc (`footDisc`). Also `minDraft` and `steepest`.
 - **`src/core/casting.ts`**: `castingKit` makes what every pour shares, in cast space (board top at y = 0, plaster poured from +y), from a `Footprint`:
@@ -47,7 +48,18 @@ The data flows in one direction:
 
 ### State
 
-`src/state/store.ts` is a zustand store persisted to localStorage under **`mud-box-v1`** (project, theme, view). The setters run the sanitizers.
+`src/state/store.ts` is a zustand store persisted to localStorage under **`mud-box-v1`** (project, theme, view, sidebar tab, Simple/Advanced, help cards, printer size, welcome snooze). The setters run the sanitizers. `history.ts` records changes to `project` only, for undo and redo (logic in `src/core/undo.ts`): a drag, or changes under 600 ms apart, is one step. The printer size (`src/core/printBed.ts`) only warns; it never changes the mould.
+
+### Help, modes and docs
+
+- **Sidebar tabs** follow the order of work: Start, Pot, Mould, Parts, Review.
+- **Help cards.** `src/help/topics.ts` is one table (title, body, clip, docs link). Give a control its card with the `help` prop. Every new control needs a topic, and every topic a docs heading with an explicit `{#anchor}`.
+- **Simple and Advanced.** Wrap an expert control in `<Adv inUse={…}>`, or give a `Section` `advanced={{ inUse }}`. `inUse` must be true whenever the value differs from its default, so nothing shapes the mould out of sight. Switching never changes the design.
+- **Warnings.** Each needs an entry in `src/help/warnings.ts` and a section in `docs/troubleshooting.md` that quotes it.
+- **Docs** (`docs/*.md`, VitePress) build into `dist/docs`. `docs/plan.md` is the design doc and is left out of the site.
+- **Clips** (`public/help/clips`) are rendered from the real geometry: with the dev server running, open `/clips.html` (`?only=<id>` for one) and press the button. Specs are in `src/help/clipSpecs.ts`. Re-render them when the geometry they show changes.
+- **New version:** bump `package.json`, `src/version.ts`, `src/help/whatsNew.ts` and `docs/changelog.md` together. `src/help/help.test.ts` checks all of the above.
+- **Offline:** the PWA service worker caches the app but not the docs or clips.
 
 ### Coordinates
 

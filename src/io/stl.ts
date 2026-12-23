@@ -34,12 +34,16 @@ export function writeBinaryStl(pos: ArrayLike<number>, index: ArrayLike<number>,
   return bytes
 }
 
+/** YYYYMMDD_HHMMSS, local time. */
+export function fileStamp(date = new Date()): string {
+  const p = (n: number) => n.toString().padStart(2, '0')
+  return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}_${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`
+}
+
 /**
  * `mudbox_<piece>[_x<count>]_YYYYMMDD_HHMMSS.stl`: no spaces or brackets, so every slicer and printer accepts it.
  * The count says how many to print.
  */
 export function pieceFileName(piece: string, count: number, date = new Date()): string {
-  const p = (n: number) => n.toString().padStart(2, '0')
-  const stamp = `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}_${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`
-  return `mudbox_${piece}${count > 1 ? `_x${count}` : ''}_${stamp}.stl`
+  return `mudbox_${piece}${count > 1 ? `_x${count}` : ''}_${fileStamp(date)}.stl`
 }

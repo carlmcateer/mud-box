@@ -1,5 +1,8 @@
-import type { MouldResult } from '../core/types'
-import { pieceFileName, writeBinaryStl } from '../io/stl'
+import { strToU8, zipSync } from 'fflate'
+import type { MouldResult, PieceResult, Project } from '../core/types'
+import { serializeSession, sessionFileName, safeName } from '../io/session'
+import { fileStamp, pieceFileName, writeBinaryStl } from '../io/stl'
+import { pieceLabel, PART_LABEL, SHARING_NOTE } from './labels'
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -12,14 +15,43 @@ function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-/**
- * One STL per distinct piece, laid out for printing; the file name says how many to print. Files are spaced out
- * a little so browsers keep them all.
- */
-export function downloadPieceStls(result: MouldResult) {
+export function downloadSession(project: Project) {
+  downloadBlob(new Blob([serializeSession(project)], { type: 'application/json' }), sessionFileName(project))
+}
+
+export function downloadPiece(p: PieceResult) {
+  downloadBlob(new Blob([writeBinaryStl(p.print.positions, p.print.indices) as BlobPart], { type: 'model/stl' }), pieceFileName(p.name, p.count))
+}
+
+/** The print list that goes in the zip. */
+export function printList(project: Project, result: MouldResult): string {
+  return [
+    `${project.name || 'Untitled mould'}: what to print`,
+    '',
+    ...result.pieces.map((p) => `${p.count} x ${pieceLabel(p.name)}: ${p.size.map((n) => n.toFixed(0)).join(' x ')} mm`),
+    '',
+    'Print every piece the way up it comes in its file, without supports.',
+    SHARING_NOTE[project.mouldType],
+    '',
+    'Plaster to pour (mix a little more):',
+    ...result.parts.map((p) => `${PART_LABEL[p.name]}: ${(p.pouredVolume / 1000).toFixed(0)} cm3`),
+    '',
+    'Before pouring, coat every face the plaster touches with mould release.',
+    ...(result.warnings.length ? ['', 'Warnings:', ...result.warnings] : []),
+    '',
+  ].join('\r\n')
+}
+
+/** Everything for a mould in one zip: an STL per distinct piece (its name says how many), the print list and the design. */
+export function mouldZip(project: Project, result: MouldResult, now = new Date()): Uint8Array {
+  const files: Record<string, Uint8Array> = {}
+  for (const p of result.pieces) files[pieceFileName(p.name, p.count, now)] = writeBinaryStl(p.print.positions, p.print.indices)
+  files['print-list.txt'] = strToU8(printList(project, result))
+  files[sessionFileName(project, now)] = strToU8(serializeSession(project))
+  return zipSync(files, { level: 6 })
+}
+
+export function downloadEverything(project: Project, result: MouldResult) {
   const now = new Date()
-  result.pieces.forEach((p, i) => {
-    const bytes = writeBinaryStl(p.print.positions, p.print.indices)
-    setTimeout(() => downloadBlob(new Blob([bytes as BlobPart], { type: 'model/stl' }), pieceFileName(p.name, p.count, now)), i * 400)
-  })
+  downloadBlob(new Blob([mouldZip(project, result, now) as BlobPart], { type: 'application/zip' }), `mudbox_${safeName(project.name)}_${fileStamp(now)}.zip`)
 }
