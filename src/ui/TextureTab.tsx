@@ -1,7 +1,7 @@
 // Adapted from Mud Wire (the Texture tab and AttractorsPanel.tsx there).
 import { Crosshair, ImagePlus, Link, Minus, Plus, Spline, Trash2, Unlink, Waves } from 'lucide-react'
 import { useMemo, useRef } from 'react'
-import { defaultTexture, MAX_ATTRACTORS } from '../core/defaults'
+import { defaultFades, defaultTexture, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
 import { buildProfile } from '../core/profile'
 import { TEXTURES } from '../core/textures'
 import type { Attractor, TextureSettings } from '../core/types'
@@ -20,7 +20,10 @@ const Note = ({ children }: { children: React.ReactNode }) => <p className="text
 export function TextureTab() {
   const drawn = useStore((s) => s.project.potSource === 'profile')
   const t = useStore((s) => s.project.pot.texture)
-  const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
+  const mouldType = useStore((s) => s.project.mouldType)
+  const sides = sideCount(mouldType)
+  const onePiece = sides === 0
+  const leastFoot = onePiece ? 0 : MIN_ROUND_FADE
   const { setTexture, editAsProfile } = useStore.getState()
   const d = defaultTexture()
   const on = t.type !== 'none'
@@ -64,7 +67,7 @@ export function TextureTab() {
                 min={1}
                 max={80}
                 onChange={(v) => setTexture({ count: v })}
-                hint={!onePiece && t.count % 2 === 1 ? 'With an odd number the two sides differ, so each needs its own board. An even number lets one board make both.' : undefined}
+                hint={!onePiece && t.count % sides !== 0 ? `The ${sides} sides differ, so each needs its own board. A number that divides by ${sides} lets one board make them all.` : undefined}
               />
             )}
             {bands && (
@@ -90,10 +93,11 @@ export function TextureTab() {
             min={0}
             max={90}
             onChange={(v) => setTexture({ seamFadeAngle: v })}
-            hint={onePiece ? 'Does nothing in a one-piece mould, which has no seam. It needs a three-part mould.' : 'Smooths the texture away towards the two seams, where it would lock into the plaster.'}
+            hint={onePiece ? 'Does nothing in a one-piece mould, which has no seam.' : sides === 2 ? 'Smooths the texture away towards the two seams, where it would lock into the plaster.' : `Smooths the texture away towards the ${sides} seams. With this many sides, most textures let go without it.`}
           />
-          <Adv inUse={t.edgeFadeHeight !== d.edgeFadeHeight}>
-            <NumberField label="Edge fade" help="texture.edgeFade" unit="mm" value={t.edgeFadeHeight} min={1} max={50} step={0.5} onChange={(v) => setTexture({ edgeFadeHeight: v })} />
+          <NumberField label="Rim fade" help="texture.edgeFade" unit="mm" value={t.rimFadeHeight} min={0} max={50} step={0.5} onChange={(v) => setTexture({ rimFadeHeight: v })} hint={t.rimFadeHeight === 0 ? 'The texture runs right to the rim, which is cut off flat.' : onePiece ? 'Fading out here can lock the pot into a one-piece mould. 0 runs the texture right to the rim.' : 'Smooths the texture away over this height below the rim.'} />
+          <Adv inUse={t.footFadeHeight !== defaultFades(mouldType).footFadeHeight}>
+            <NumberField label="Foot fade" help="texture.edgeFade" unit="mm" value={Math.max(t.footFadeHeight, leastFoot)} min={leastFoot} max={50} step={0.5} onChange={(v) => setTexture({ footFadeHeight: v })} hint={onePiece ? (t.footFadeHeight > 0 ? 'Fading out here can lock the pot into a one-piece mould. 0 runs the texture right to the foot.' : undefined) : 'At least 1 mm, because the foot part is round.'} />
           </Adv>
         </Section>
       )}
@@ -107,6 +111,9 @@ export function TextureTab() {
     </>
   )
 }
+
+/** Where the seams are, by the number of sides, counted as attractor angles are. */
+const SEAMS: Record<number, string> = { 2: ' The seams are at 90° and −90°.', 3: ' The seams are at 60°, −60° and 180°.', 4: ' The seams are at 45°, −45°, 135° and −135°.' }
 
 /** Cells have steep sides, so fewer of them fit before they lock near the seam. */
 const ALTERNATIVE_COUNT = 8
@@ -207,6 +214,7 @@ function Attractors() {
   const points = useStore((s) => s.project.pot.points)
   const t = useStore((s) => s.project.pot.texture)
   const selected = useStore((s) => s.selectedAttractor)
+  const sides = useStore((s) => sideCount(s.project.mouldType))
   const { addAttractor, setAttractor, removeAttractor, selectAttractor, setTexture, setView } = useStore.getState()
   const { height, maxRadius } = useMemo(() => buildProfile(points), [points])
   const off = t.type === 'none'
@@ -264,7 +272,7 @@ function Attractors() {
                     <NumberField label="Reach" help="attractor.reach" unit="mm" value={a.reach} min={2} max={400} onChange={(reach) => set({ reach })} />
                     <NumberField label="Strength" help="attractor.reach" unit="%" value={a.strength} min={0} max={100} onChange={(strength) => set({ strength })} />
                     <Adv inUse={a.angle !== 0}>
-                      <NumberField label="Around the pot" help="attractor.position" unit="°" value={a.angle} min={-180} max={180} step={5} onChange={(angle) => set({ angle })} hint="0° is the middle of side A, and 180° the middle of side B. The seams are at 90° and −90°." />
+                      <NumberField label="Around the pot" help="attractor.position" unit="°" value={a.angle} min={-180} max={180} step={5} onChange={(angle) => set({ angle })} hint={`0° faces you in the Profile view.${SEAMS[sides] ?? ''}`} />
                     </Adv>
                     {a.kind === 'point' ? (
                       <Adv>

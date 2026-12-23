@@ -60,6 +60,19 @@ export const FACETS: Record<BlockShape, { whole?: number[]; sides?: number[]; ba
   },
 }
 
+/** Outline of an outside foot, to match the sides above it. It needs a flat at ±z, for the clips, so under three sides it is 12-sided. */
+export function footOutline(shape: BlockShape, sides: number): number[] | undefined {
+  if (sides === 3) return shape === 'round' ? ROUND : turns(12)
+  // Four sides each have only their flat back and one bevel left of a round outline.
+  return sides === 4 && shape === 'round' ? turns(8) : FACETS[shape].sides
+}
+
+/** How far a side's parting face runs from the pot's axis to the outside of the plaster, at `angle` up from its flank. */
+export function seamLength(shape: BlockShape, half: number, chamfer: number, angle: number): number {
+  const flats = [0, ...(FACETS[shape].back ?? []), Math.PI / 2].map((q) => half / Math.max(Math.cos(q - angle), 1e-6))
+  return Math.min(...flats, (2 * half - chamfer) / (Math.cos(angle) + Math.sin(angle)))
+}
+
 /** Where two flats meet, each given by its direction and its distance from the middle. */
 const meet = (a: number, ra: number, b: number, rb: number): [number, number] => {
   const d = Math.sin(b - a)
@@ -181,8 +194,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
    * `reliefSkin` short of every face the plaster touches: the plate's top, or the piece's surface where `piece.inset`
    * (the piece shrunk by the skin) carries them up inside it.
    */
-  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = [], air?: { bore: Manifold; column: Manifold }) => {
-    const body = [boardEdge(SEAT.fit, -floor, 0)]
+  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = [], air?: { bore: Manifold; column: Manifold }, slopes?: Manifold) => {
+    const body = [boardEdge(SEAT.fit, -floor, 0), ...(slopes ? [slopes] : [])]
     // Kept inside the bevels, whose PLA belongs to the walls: the board stays flat there and free to flex.
     if (piece) {
       let over = loft(outlineAt(chamfer + 0.5, 0, squareEnds), outlineAt(chamfer + 0.5, piece.top, squareEnds))
@@ -196,6 +209,19 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const c = m.reliefCutWidth / 2
     const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
     return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(air ? [air.bore] : [])]))
+  }
+
+  /**
+   * For a side that is less than half the mould: the two slopes its parting faces are poured on, rising at `angle` from
+   * a valley along the pot's axis. `space` is everything under them, and `board` the part that fits inside the walls.
+   */
+  const valley = (angle: number) => {
+    const reach = halfWidth + 5
+    const half = [[0, -1], [reach, -1], [reach, reach * Math.tan(angle)], [0, 0]] as [number, number][]
+    const under = [half, half.map(([x, y]): [number, number] => [-x, y]).reverse()].map((q) => tmp(tmp(Manifold.extrude(cs(new CrossSection([q])), zMax - zMin + 2)).translate([0, 0, zMin - 1])))
+    const f = SEAT.fit
+    const within = tmp(stack(-f, -f * (Math.SQRT2 - 1), 0, depth).intersect(loft(outlineAt(bottom + f, 0, true), outlineAt(f, bottom + f, true), outlineAt(f, full, true))))
+    return { space: tmp(Manifold.union(under)), board: tmp(within.intersect(tmp(Manifold.union(under)))) }
   }
 
   /**
@@ -365,5 +391,5 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
   const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - w])), tmp(x.translate([0, 0, zMax + w]))] as const
 
-  return { box, pourSpace, full, makeBoard, airValve,  walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
+  return { box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
 }

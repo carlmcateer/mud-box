@@ -12,6 +12,7 @@ export const WARNING_HELP: { says: string; anchor: string }[] = [
   { says: 'The texture stops this pot lifting out', anchor: 'texture-one-piece' },
   { says: 'may stick in a one-piece mould', anchor: 'little-taper' },
   { says: 'The foot ring is too big for this foot', anchor: 'foot-ring-cut' },
+  { says: "The foot ring's curve widens on the way up", anchor: 'foot-ring-widens' },
   { says: 'The outline folds back down on itself', anchor: 'folded' },
   { says: 'is not a valid solid', anchor: 'bad-solid' },
   { says: 'came out in more than one piece', anchor: 'loose-bits' },

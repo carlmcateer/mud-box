@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import { minDraft, revolve, REVOLVE_SEGMENTS, steepest as steepestOf, type Profile } from './shape'
-import { rowSpacing, stepsAround, textureOffset, textureReach, type TexturedPot } from './textures'
+import { fromSeam, rowSpacing, sideAngle, sideAt, stepsAround, textureOffset, textureReach, type TexturedPot } from './textures'
 import type { MeshArrays, TextureSettings, TwistSettings } from './types'
 
 /**
@@ -13,16 +13,17 @@ export interface Wall {
   plain: Profile
   /** False for a plain pot, which is made by revolving `plain` instead. */
   textured: boolean
-  /** Points round each row (a multiple of 4, so some lie exactly on the parting plane), and the rows, foot to rim. */
+  /** Points round each row (a multiple of 24, so some lie on every seam however many sides there are), and the rows, foot to rim. */
   around: number
   rows: number
   /** x, y, z of every point, row by row. */
   points: Float64Array
   /** The smallest radius in each row: what the wall never comes inside. */
   inner: Profile
-  /** The largest radius anywhere. */
+  /** The largest radius anywhere, and at the rim. */
   outer: number
-  /** The pot looks the same turned half round, so both sides of a mould are one piece. */
+  rim: number
+  /** The pot looks the same turned from any side of the mould to the next, so all the sides are one piece. */
   sidesMatch: boolean
 }
 
@@ -56,7 +57,8 @@ export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
     const turnPerMm = (2 * Math.abs(twist.degrees)) / pot.height
     const spacing = Math.min(rowSpacing(texture), turnPerMm > 0 ? (4 * 360) / steps / turnPerMm : Infinity)
     // The fades at the ends are short, so they get rows of their own.
-    const spacingAt = (z: number) => (z < texture.edgeFadeHeight || z > pot.height - texture.edgeFadeHeight ? Math.min(spacing, texture.edgeFadeHeight / 8) : spacing) * scale
+    const { footFadeHeight: low, rimFadeHeight: high } = texture
+    const spacingAt = (z: number) => Math.min(spacing, z < low ? low / 8 : spacing, z > pot.height - high ? high / 8 : spacing) * scale
     const lay = (stretch: number) => {
       const rows: Profile = [plain[0]]
       for (let i = 1; i < plain.length; i++) {
@@ -78,13 +80,15 @@ export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
       around = Math.max(around / over, REVOLVE_SEGMENTS)
       outline = lay(over / detail)
     }
-    around = 4 * Math.ceil(around / 4)
+    around = 24 * Math.ceil(around / 24)
   }
   const rows = outline.length
   const points = new Float64Array(rows * around * 3)
   const inner: Profile = []
   let outer = 0
+  let rim = 0
   let sidesMatch = true
+  const turn = textured && t.pot.sides > 1 ? around / t.pot.sides : around
   // Exactly 0 on the parting plane, where rounding would leave slivers.
   const directions = Array.from({ length: around }, (_, i) => {
     const angle = (2 * Math.PI * i) / around
@@ -109,9 +113,10 @@ export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
       points.set([radius * cos, radius * sin, z], (row * around + i) * 3)
     }
     inner.push([least, z])
-    for (let i = 0; i < around / 2 && sidesMatch; i++) if (Math.abs(radii[i] - radii[i + around / 2]) > 0.002) sidesMatch = false
+    if (row === outline.length - 1) rim = radii.reduce((a, b) => Math.max(a, b), 0)
+    for (let i = 0; i < around && sidesMatch; i++) if (Math.abs(radii[i] - radii[(i + turn) % around]) > 0.002) sidesMatch = false
   })
-  return { plain, textured, around, rows, points, inner, outer, sidesMatch }
+  return { plain, textured, around, rows, points, inner, outer, rim, sidesMatch }
 }
 
 /** The solid with the wall as its side: `below` and `above` are round, and carry the outline on past the foot and the rim. */
@@ -150,14 +155,11 @@ export function wallSolid(api: ManifoldApi, wall: Wall, below: Profile = [], abo
 const wallCos = (i: number, n: number) => (i % (n / 2) === n / 4 ? 0 : Math.cos((2 * Math.PI * i) / n))
 const wallSin = (i: number, n: number) => (i % (n / 2) === 0 ? 0 : Math.sin((2 * Math.PI * i) / n))
 
-/** How the pot leaves the plaster: two sides that pull apart, or up out of one block. */
-export type Release = 'sides' | 'up'
-
 /** What the plaster holds on to, and how steep the wall is. */
 export interface ReleaseCheck {
   /** The parts of the wall that lock into the plaster (cast mm, cup space), or null when it all lets go. */
   locking: MeshArrays | null
-  /** How far round from the seam the locking reaches, degrees. */
+  /** How far round from a seam the locking reaches, degrees. */
   lockedTo: number
   /** Least outward slope on the way up, and the steepest ledge when it prints standing on its rim, degrees from upright. */
   leastDraft: number
@@ -168,11 +170,12 @@ export interface ReleaseCheck {
 const HOLD = Math.sin((0.5 * Math.PI) / 180)
 
 /**
- * Checks every face of the wall against the way the plaster comes off. A side pulls straight away from the parting plane,
- * so its half of the pot must nowhere face back towards that plane. A one-piece mould lets the pot out upwards, so
- * nowhere may the wall face up.
+ * Checks every face of the wall against the way the plaster comes off. Each of a mould's `sides` pulls straight away
+ * from the axis, so its share of the pot must nowhere face back that way. A one-piece mould (0 sides) lets the pot out
+ * upwards, so nowhere may the wall face up.
  */
-export function checkRelease(wall: Wall, release: Release): ReleaseCheck {
+export function checkRelease(wall: Wall, sides: number): ReleaseCheck {
+  const pulls = Array.from({ length: sides }, (_, i) => [Math.cos(sideAngle(i, sides)), Math.sin(sideAngle(i, sides))])
   const { points: p, around: n, rows } = wall
   const locked: number[] = []
   let [leastDraft, steepest, lockedTo] = [90, 0, 0]
@@ -186,11 +189,15 @@ export function checkRelease(wall: Wall, release: Release): ReleaseCheck {
     const up = Math.asin(nz / length) * (180 / Math.PI)
     leastDraft = Math.min(leastDraft, -up)
     steepest = Math.max(steepest, up)
-    const middle = ay + (uy + vy) / 3
-    const against = release === 'up' ? nz / length : (-Math.sign(middle) * ny) / length
-    if (against <= HOLD) return
+    if (sides === 0) {
+      if (nz / length > HOLD) locked.push(a, b, c)
+      return
+    }
+    const angle = Math.atan2(ay + (uy + vy) / 3, ax + (ux + vx) / 3)
+    const [px, py] = pulls[sideAt(angle, sides)]
+    if (-(nx * px + ny * py) / length <= HOLD) return
     locked.push(a, b, c)
-    lockedTo = Math.max(lockedTo, (Math.atan2(Math.abs(middle), Math.abs(ax + (ux + vx) / 3)) * 180) / Math.PI)
+    lockedTo = Math.max(lockedTo, fromSeam(angle, sides))
   }
   for (let row = 0; row < rows - 1; row++)
     for (let i = 0; i < n; i++) {

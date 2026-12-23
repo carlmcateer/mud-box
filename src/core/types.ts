@@ -87,10 +87,11 @@ export interface TextureSettings {
   attractors: Attractor[]
   /** Texture left away from every grow attractor, %. */
   attractorOutside: number
-  /** Three-part only: degrees from each seam over which the texture fades in. */
+  /** Moulds with sides only: degrees from each seam over which the texture fades in. */
   seamFadeAngle: number
-  /** The same at the foot and the rim, mm. */
-  edgeFadeHeight: number
+  /** The same up from the foot and down from the rim, mm. 0 carries the texture right to the end. */
+  footFadeHeight: number
+  rimFadeHeight: number
 }
 
 export interface TwistSettings {
@@ -99,12 +100,25 @@ export interface TwistSettings {
   easing: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
 }
 
+/** A point that shapes the hollow under the foot. Fired mm. */
+export interface FootRingPoint {
+  height: number
+  /** In from the edge of the foot, so the ring keeps its width when the pot changes. */
+  inset: number
+}
+
+/** The hollow inside the foot ring, drawn as its own curve. */
+export interface FootRing {
+  enabled: boolean
+  /** From the ring's inner edge, on the table, up to the edge of the flat middle. */
+  points: FootRingPoint[]
+}
+
 /** A pot drawn in the app, as its fired size. */
 export interface PotDesign {
   /** Foot to rim. The curve starts on the first and ends on the last. */
   points: ControlPoint[]
-  footRingDepth: number
-  footRingWidth: number
+  footRing: FootRing
   texture: TextureSettings
   twist: TwistSettings
 }
@@ -112,8 +126,8 @@ export interface PotDesign {
 /** A pot drawn as a profile, or one of the two built-in cups that older designs use. */
 export type PotSource = 'test-cup' | 'profile'
 
-/** One block for a cup that pulls straight out, or two sides split on the axis plus a foot. */
-export type MouldType = 'one-piece' | 'three-part'
+/** One block for a cup that pulls straight out, or two, three or four matching sides plus a foot. */
+export type MouldType = 'one-piece' | 'three-part' | 'four-part' | 'five-part'
 
 /**
  * Where a three-part mould's foot goes: a slab under the two sides, the same size as them, or a round plug inside them
@@ -152,7 +166,7 @@ export interface MouldSettings {
   reliefCutWidth: number
   /** PLA left between the top of a relief cut and the plaster: the hinge the board bends on. */
   reliefSkin: number
-  /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a three-part mould). */
+  /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
   edgeChamfer: number
   /** Extra plaster above the chamfer, in a straight collar, to sand back flat. */
   sandingAllowance: number
@@ -174,7 +188,7 @@ export interface Project {
   shrinkagePercent: number
   potSource: PotSource
   pot: PotDesign
-  /** The built-in cup for the three-part mould. */
+  /** The built-in cup for a mould with sides. */
   shape: TestCupParams
   /** The built-in cup for the one-piece mould. */
   taperedCup: TaperedCupParams
@@ -187,7 +201,7 @@ export interface MeshArrays {
   indices: Uint32Array
 }
 
-export type PartName = 'side-a' | 'side-b' | 'foot' | 'one-piece'
+export type PartName = 'side-a' | 'side-b' | 'side-c' | 'side-d' | 'foot' | 'one-piece'
 
 export interface MouldPartResult {
   name: PartName
@@ -229,7 +243,7 @@ export interface MouldResult {
   assembly: PlacedPiece[]
   /** The parts of the cup's wall that lock into the plaster, in cup space, to show in red. */
   locking: MeshArrays | null
-  /** Both sides of a three-part mould are the same piece, made on one board. */
+  /** All the sides are the same piece, made on one board. */
   sidesMatch: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */
   draftAngle: number | null

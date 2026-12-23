@@ -17,9 +17,9 @@ The starting sizes haven't been tested with a real cast yet. Fine detail softens
 
 **Amplitude** is how far the pattern stands out. Waves and cells also go in by the same amount.
 
-**Waves around** and **cells around** set how many fit round the pot. With an even number, both sides of a three-part mould
-are the same and one board makes them both. With an odd number, or an attractor on one side only, each side gets its own
-board.
+**Waves around** and **cells around** set how many fit round the pot. If the number divides by how many sides your mould has
+(two, three or four), the sides are all the same and one board makes them all. If it doesn't, or an attractor is on one side
+only, each side gets its own board.
 
 **Band height** sets how tall each band is. **Bubble width** is rounded so that whole bubbles fit round the pot.
 
@@ -42,16 +42,22 @@ Plaster view (press **Pot only** to see all of it), and there is a warning under
 
 <Clip id="texture.release" caption="Without a seam fade, the red parts lock into the plaster." />
 
-**In a three-part mould** the trouble is near the seams, where the wall runs almost along the way the sides pull. **Seam
-fade** smooths the texture away there. 45° suits waves up to about 1.5 mm, with 12 round a pot 66 mm wide. For bolder
-patterns, lower the amplitude, use fewer waves, or widen the fade.
+**Between the sides**, the trouble is near the seams. In a three-part mould the wall there runs almost along the way the
+sides pull. **Seam fade** smooths the texture away there. 45° suits waves up to about 1.5 mm, with 12 round a pot 66 mm wide.
+For bolder patterns, lower the amplitude, use fewer waves, or widen the fade.
 
-**In a one-piece mould** the pot has to slide straight up, so nothing on it may stick out below something narrower. Most
-textures do, and Mud Box suggests a three-part mould. What can work is a low amplitude, a tall edge fade and a pot that
-widens a lot, such as the Bowl. The seam fade does nothing here, because there is no seam.
+A **four-part** or **five-part** mould has more sides, so each one pulls away more squarely. Most textures let go with no seam
+fade at all, and run right round the pot. Mud Box sets the seam fade to 0 when you choose one, unless you have changed it.
 
-**Edge fade** (Advanced) smooths the texture away at the foot and the rim, where the pot meets the round foot part and
-slip well.
+**In a one-piece mould** the pot has to slide straight up, so nothing on it may stick out below something narrower. Upright
+**waves** work if the pot itself widens all the way up, like the Tumbler, and both fades below are 0. Other textures nearly
+always lock, and need a mould with sides. The seam fade does nothing here, because there is no seam.
+
+**Rim fade** and **foot fade** smooth the texture away over the height you set.
+
+- **Rim fade** starts at 0: the texture runs right to the top and is cut off flat there.
+- **Foot fade** (Advanced) starts at 0 in a one-piece mould. With a foot part it starts at 4 mm and can't go below 1 mm,
+  because the foot part is round.
 
 ## Z gradient {#gradient}
 

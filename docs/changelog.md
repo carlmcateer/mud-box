@@ -4,15 +4,20 @@ What changed in each version of Mud Box, newest first. Your version number is in
 
 ## 0.3.0 · 23 December 2026 {#v0-3-0}
 
+- **Four-part and five-part moulds**, with three or four matching sides and a foot. They let bolder textures go, and use the
+  same walls and clips as a three-part mould.
 - **Draw your own pot.** Drag the outline in the new **Profile view**, or start from five presets in the **Form** tab, which
   replaces Pot. A design with a built-in cup keeps it; **Edit as a profile** turns the cup into an outline you can drag.
+- **A foot ring you can draw**, with its own curve in the Profile view. It is on for new designs, and now works in a one-piece
+  mould too.
 - **Textures**: waves, vertical waves, cells, bubbles or your own picture, with twist, a height gradient and attractors.
 - **Release check.** The parts of a pot that would lock into the plaster are red in the 3D views, with a warning and a fix.
 - **Shrinkage.** Sizes are now the fired size, and the mould is made bigger to suit your clay. Saved designs open at 0 %, so
   their moulds stay the same size.
 - **One side board makes both sides.** The keys are now on the right of each side, so both sides are the same piece. **Don't
   mix side boards from before this version with new ones**: their keys are in different places. Walls and clips still fit.
-- One-piece moulds can use every shape and texture, with a warning when a three-part mould is needed.
+- One-piece moulds can use every shape and texture, with a warning when a mould with sides is needed. Upright waves run
+  right to a flat rim, so they slide out of one.
 - Number fields no longer jump while you are typing.
 
 ## 0.2.0 · 23 December 2026 {#v0-2-0}

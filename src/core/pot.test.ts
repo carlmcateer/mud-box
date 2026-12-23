@@ -3,7 +3,7 @@ import { loadManifold, type ManifoldApi } from '../geom/manifold'
 import { useStore } from '../state/store'
 import { defaultProject, normalizeProject, PRESETS } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, placeInCup, type MouldSolids } from './mould'
-import { castPot, cupAsPot, firedOutline, FOLDED, resizePoints } from './pot'
+import { castPot, cupAsPot, firedOutline, FOLDED, recessDepth, resizePoints } from './pot'
 import { buildProfile, insertAt, longestGap, radiusAt, thin } from './profile'
 import type { ControlPoint, MouldType, Project } from './types'
 
@@ -148,8 +148,8 @@ describe('a drawn pot', () => {
 
   it('gets a smaller foot ring, and says so, when the one set will not fit', () => {
     const base = drawn(at([0, 8], [30, 30], [80, 30]))
-    const project = { ...base, pot: { ...base.pot, footRingDepth: 15 } }
-    expect(castPot(project).foot.footRingDepth).toBeLessThan(15)
+    const project = { ...base, pot: { ...base.pot, footRing: { enabled: true, points: [{ height: 0, inset: 6 }, { height: 40, inset: 8 }] } } }
+    expect(recessDepth(castPot(project).recess)).toBeLessThan(40)
     const { warnings } = buildMould(api, project)
     expect(warnings.some((w) => w.includes('foot ring is too big'))).toBe(true)
     expect(warnings.some((w) => w.includes('valid solid') || w.includes('more than one piece'))).toBe(false)

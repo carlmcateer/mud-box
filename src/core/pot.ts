@@ -1,9 +1,10 @@
-import { BOX_SIZES, defaultTexture, FOOT, POINTS } from './defaults'
+import { BOX_SIZES, defaultTexture, FOOT, MIN_ROUND_FADE, POINTS, ringFrom, sideCount } from './defaults'
+import { sampleNurbs } from './nurbs'
 import { buildProfile, fitPoints, radiusAt, thin, type ProfileTable } from './profile'
-import { cupProfile, maxRadius, taperedProfile } from './shape'
+import { cupProfile, footRecess, maxRadius, taperedProfile, type Profile } from './shape'
 import { edgeWeight, goesInward, textureReach } from './textures'
 import { makeWall, type Wall } from './wall'
-import type { ControlPoint, PotDesign, Project, TaperedCupParams, TestCupParams } from './types'
+import type { ControlPoint, FootRingPoint, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings } from './types'
 
 /** How much bigger the mould's cavity is than the fired pot. */
 export const castScale = (shrinkagePercent: number) => 1 / (1 - shrinkagePercent / 100)
@@ -15,29 +16,65 @@ const OUTLINE_TOLERANCE = 0.02
 export interface CastPot {
   /** The outer wall, foot to rim. */
   wall: Wall
-  foot: FootSize
+  footDiameter: number
+  /** The hollow inside the foot ring, from its flat middle down to the ring. Empty for a flat underside. */
+  recess: Profile
   /** The foot ring asked for doesn't fit this foot, so it has been made smaller. */
   footRingCut: boolean
+  /** Its curve widened on the way up, which would lock, so it has been straightened. */
+  footRingStraightened: boolean
 }
-export type FootSize = Pick<TestCupParams, 'footDiameter' | 'footRingDepth' | 'footRingWidth'>
 
 export const FOLDED = 'The outline folds back down on itself. Move the points so that it keeps rising.'
 
-/** The largest foot ring, up to the one asked for, that leaves pot round it and above it. In the pot's own mm. */
-export function fitFootRing(pot: Pick<PotDesign, 'footRingDepth' | 'footRingWidth' | 'texture'>, table: ProfileTable): { depth: number; width: number } {
-  const foot = table.curve[0][0]
-  const width = Math.min(pot.footRingWidth, foot - 3)
-  const inner = foot - width
-  let depth = Math.min(pot.footRingDepth, table.height / 4, (inner - 1) / Math.tan(FOOT.recessDraft))
-  const cutIn = goesInward(pot.texture.type) ? textureReach(pot.texture) : 0
-  // Above a narrow foot the wall may come in over the hollow.
-  for (let z = 0; z <= depth; z += 0.25)
-    if (radiusAt(table, z) - cutIn * edgeWeight(pot.texture.edgeFadeHeight, z, table.height) - (inner - z * Math.tan(FOOT.recessDraft)) < 2) {
-      depth = Math.max(0, z - 0.25)
-      break
-    }
-  return { depth, width }
+/** The texture as the mould makes it. With a round foot part, the texture has to be gone by the foot. */
+export const builtTexture = (t: TextureSettings, mouldType: MouldType): TextureSettings =>
+  sideCount(mouldType) > 0 && t.footFadeHeight < MIN_ROUND_FADE ? { ...t, footFadeHeight: MIN_ROUND_FADE } : t
+
+export interface FittedRing {
+  /** From the ring's inner edge up to the flat middle, (radius, height). Empty for none. */
+  curve: Profile
+  cut: boolean
+  straightened: boolean
 }
+
+/**
+ * The foot ring's curve, in the pot's own mm, as near to the one drawn as the foot has room for. It never widens on the
+ * way up, or it would lock into the plaster, and it leaves pot round it and above it.
+ */
+export function fitFootRing(pot: Pick<PotDesign, 'footRing' | 'texture'>, table: ProfileTable): FittedRing {
+  if (!pot.footRing.enabled) return { curve: [], cut: false, straightened: false }
+  const foot = table.curve[0][0]
+  const reach = goesInward(pot.texture.type) ? textureReach(pot.texture) : 0
+  const cutIn = (z: number) => reach * edgeWeight(pot.texture, z, table.height)
+  // Thinner than the ring's least width, it would crumble.
+  const shift = Math.max(0, FOOT.minRing + cutIn(0) - pot.footRing.points[0].inset)
+  let [narrowest, straightened, squeezed] = [Infinity, false, shift > 0.05]
+  const drawn = sampleNurbs(pot.footRing.points.map((p) => ({ x: p.inset, y: p.height, w: 1 })), 80).map(([inset, z]): [number, number] => {
+    const r = foot - inset - shift
+    if (r > narrowest + 0.05) straightened = true
+    if (r < 1 && foot - inset >= 1) squeezed = true
+    narrowest = Math.max(1, Math.min(narrowest, r))
+    return [narrowest, z]
+  })
+  const deepest = drawn.reduce((m, [, z]) => Math.max(m, z), 0)
+  const most = Math.min(1, table.height / 4 / Math.max(deepest, 1e-6))
+  // Above a narrow foot the wall may come in over the hollow.
+  const clear = (k: number) => drawn.every(([r, z]) => radiusAt(table, z * k) - cutIn(z * k) - r >= 2)
+  let k = most
+  while (k > 0.02 && !clear(k)) k -= 0.02
+  const cut = squeezed || k < 0.99
+  if (k <= 0.02 || deepest * k < 0.1) return { curve: [], cut: cut && deepest >= 0.1, straightened }
+  return { curve: drawn.map(([r, z]) => [r, z * k]), cut, straightened }
+}
+
+/** How deep a hollow goes, and the height of its flat middle. */
+export const recessDepth = (recess: Profile) => recess.reduce((m, [, z]) => Math.max(m, z), 0)
+
+/** How deep a drawn foot ring's curve goes, fired mm: less than its highest point, which only pulls on it. */
+export const ringDepth = (points: FootRingPoint[]) => recessDepth(sampleNurbs(points.map((p) => ({ x: p.inset, y: p.height, w: 1 })), 80))
+
+const distinct = (curve: Profile) => curve.filter(([r, z], i, all) => i === 0 || Math.hypot(r - all[i - 1][0], z - all[i - 1][1]) > 1e-6)
 
 /**
  * The pot at its size in the mould. This is the only place shrinkage is applied: the project holds fired sizes, and
@@ -48,19 +85,23 @@ export function castPot(project: Pick<Project, 'mouldType' | 'potSource' | 'pot'
   if (project.potSource === 'test-cup') {
     const scaled = <T extends TestCupParams | TaperedCupParams>(cup: T) => Object.fromEntries(Object.entries(cup).map(([key, mm]) => [key, mm * k])) as unknown as T
     const shape = scaled(project.shape)
-    return { wall: makeWall(project.mouldType === 'one-piece' ? taperedProfile(scaled(project.taperedCup)) : cupProfile(shape)), foot: shape, footRingCut: false }
+    const onePiece = project.mouldType === 'one-piece'
+    // The built-in tapered cup has a flat foot.
+    return { wall: makeWall(onePiece ? taperedProfile(scaled(project.taperedCup)) : cupProfile(shape)), footDiameter: shape.footDiameter, recess: onePiece ? [] : footRecess(shape), footRingCut: false, footRingStraightened: false }
   }
   const table = buildProfile(project.pot.points)
   if (!table.rises) throw new Error(FOLDED)
-  const ring = fitFootRing(project.pot, table)
+  const texture = builtTexture(project.pot.texture, project.mouldType)
+  const ring = fitFootRing({ ...project.pot, texture }, table)
   // Points on top of each other have no direction, so they'd upset the slope checks.
-  const distinct = table.curve.filter(([r, z], i, all) => i === 0 || Math.hypot(r - all[i - 1][0], z - all[i - 1][1]) > 1e-6)
-  const { texture, twist } = project.pot
-  const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, seams: project.mouldType === 'three-part' }
+  const cast = (curve: Profile) => thin(distinct(curve).map(([r, z]) => [r * k, z * k]), OUTLINE_TOLERANCE)
+  const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, sides: sideCount(project.mouldType) }
   return {
-    wall: makeWall(thin(distinct.map(([r, z]) => [r * k, z * k]), OUTLINE_TOLERANCE), { texture, twist, pot, scale: k }, detail),
-    foot: { footDiameter: 2 * table.curve[0][0] * k, footRingDepth: ring.depth * k, footRingWidth: ring.width * k },
-    footRingCut: ring.depth < project.pot.footRingDepth - 0.05 || ring.width < project.pot.footRingWidth - 0.05,
+    wall: makeWall(cast(table.curve), { texture, twist: project.pot.twist, pot, scale: k }, detail),
+    footDiameter: 2 * table.curve[0][0] * k,
+    recess: ring.curve.length > 0 ? cast(ring.curve).reverse() : [],
+    footRingCut: ring.cut,
+    footRingStraightened: ring.straightened,
   }
 }
 
@@ -110,5 +151,11 @@ function taperedPoints(cup: TaperedCupParams): ControlPoint[] {
 export function cupAsPot(project: Pick<Project, 'mouldType' | 'shape' | 'taperedCup'>): PotDesign {
   const round = (v: number) => Math.round(v * 10) / 10
   const points = (project.mouldType === 'one-piece' ? taperedPoints(project.taperedCup) : fitPoints(cupProfile(project.shape), 7)).map((p) => ({ height: Math.max(0, round(p.height)), radius: round(p.radius), weight: 1 }))
-  return { points, footRingDepth: project.shape.footRingDepth, footRingWidth: project.shape.footRingWidth, texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+  return { points, footRing: ringFrom(project.shape.footRingDepth, project.shape.footRingWidth), texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+}
+
+/** Where a new foot ring point goes: before the first one further in, but never before the ring's edge. */
+export function insertRingAt(points: FootRingPoint[], inset: number): number {
+  const i = points.findIndex((p, at) => at > 0 && p.inset > inset)
+  return i < 0 ? points.length : i
 }

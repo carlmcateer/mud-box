@@ -46,10 +46,10 @@ anyone else. Use a regulator: start at **5 psi** with short bursts, go up slowly
 Press the rubber tip of the blow gun into the socket under the board and give short bursts. The plug lifts and the air
 spreads under the plaster. If it doesn't move at 15 psi, stop and flex or tap it off.
 
-## Close a three-part mould {#close}
+## Close a mould with sides {#close}
 
-- **Outside foot**: stand the two sides on the foot part.
-- **Inset foot**: close the two sides round the foot, so their ridge sits in its groove.
+- **Outside foot**: stand the sides on the foot part.
+- **Inset foot**: close the sides round the foot, so their ridge sits in its groove.
 
 Then strap the mould tightly.
 
@@ -60,5 +60,5 @@ Then strap the mould tightly.
    near the rim.
 3. Pour the slip out and leave the mould to drain.
 4. When the clay has firmed up, trim the spare off along the ledge.
-5. Take the cup out once it has shrunk away from the plaster. For a three-part mould, open it as
+5. Take the cup out once it has shrunk away from the plaster. For a mould with sides, open it as
    described under [Foot part](./pot#foot-part).

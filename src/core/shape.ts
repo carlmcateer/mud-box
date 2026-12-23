@@ -87,9 +87,9 @@ export function maxRadius(profile: [number, number][]): number {
   return profile.reduce((m, [r]) => Math.max(m, r), 0)
 }
 
-/** The profile carried on above the rim as the slip well: a flat ledge, then sides that lean out. */
-export function withGallery(profile: Profile, m: Pick<MouldSettings, 'galleryHeight' | 'galleryLedge'>): Profile {
-  const [r, z] = profile[profile.length - 1]
+/** The profile carried on above the rim as the slip well: a flat ledge, then sides that lean out. `r` is the rim's widest radius, texture included. */
+export function withGallery(profile: Profile, m: Pick<MouldSettings, 'galleryHeight' | 'galleryLedge'>, r = profile[profile.length - 1][0]): Profile {
+  const z = profile[profile.length - 1][1]
   const ledge = r + m.galleryLedge
   const well: Profile = [[ledge + m.galleryHeight * Math.tan(GALLERY_FLARE), z + m.galleryHeight]]
   return [...profile, ...(m.galleryLedge > 0 ? ([[ledge, z]] as Profile) : []), ...well]

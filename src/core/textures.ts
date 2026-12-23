@@ -12,7 +12,7 @@ export const TEXTURES: { id: TextureType; label: string; description: string }[]
 
 /** Where on the pot a texture is measured. Fired mm. */
 export interface TexturePoint {
-  /** Real angle round the pot, radians. 0 and π are the seams of a three-part mould. */
+  /** Real angle round the pot, radians. The middle of side A is at π/2 (see `sideAngle`). */
   angle: number
   /** How far the pattern is turned at this height, radians. Fades and attractors don't turn. */
   twist: number
@@ -25,8 +25,8 @@ export interface TexturedPot {
   height: number
   /** Round the widest part: bubbles and tiles are sized on it. */
   circumference: number
-  /** Whether the mould has seams to fade out at. */
-  seams: boolean
+  /** How many sides the mould has, and so how many seams to fade out at. 0 for a one-piece mould. */
+  sides: number
 }
 
 const TAU = Math.PI * 2
@@ -154,18 +154,25 @@ export function attractorWeight(t: TextureSettings, angle: number, height: numbe
   return (grow < 0 ? 1 : outside + (1 - outside) * grow) * left
 }
 
-/** Fades to nothing at the two seams, so the plaster can pull away sideways. */
-export function seamWeight(fadeAngle: number, angle: number): number {
-  if (fadeAngle <= 0) return 1
-  return smooth((Math.asin(Math.min(Math.abs(Math.sin(angle)), 1)) * 180) / Math.PI / fadeAngle)
+/** The middle of a mould side, radians, and so the way it pulls off. Side A faces the Profile view. */
+export const sideAngle = (side: number, sides: number) => VIEW_ANGLE + (TAU * side) / sides
+/** Which side a place on the pot belongs to. */
+export const sideAt = (angle: number, sides: number) => ((Math.round(((angle - VIEW_ANGLE) * sides) / TAU) % sides) + sides) % sides
+/** Degrees from a place on the pot to the nearest seam. */
+export const fromSeam = (angle: number, sides: number) => (Math.PI / sides - Math.abs(Math.atan2(Math.sin(angle - sideAngle(sideAt(angle, sides), sides)), Math.cos(angle - sideAngle(sideAt(angle, sides), sides))))) * (180 / Math.PI)
+
+/** Fades to nothing at the seams, so the plaster can pull away sideways. */
+export function seamWeight(fadeAngle: number, angle: number, sides: number): number {
+  return fadeAngle <= 0 || sides === 0 ? 1 : smooth(fromSeam(angle, sides) / fadeAngle)
 }
 
-/** Fades to nothing at the foot and the rim, where the pot meets the round foot part and slip well. */
-export const edgeWeight = (fadeHeight: number, height: number, potHeight: number) => smooth(Math.min(height, potHeight - height) / fadeHeight)
+/** Fades to nothing at the foot and the rim. A fade of 0 leaves that end alone. */
+export const edgeWeight = (t: Pick<TextureSettings, 'footFadeHeight' | 'rimFadeHeight'>, height: number, potHeight: number) =>
+  (t.footFadeHeight > 0 ? smooth(height / t.footFadeHeight) : 1) * (t.rimFadeHeight > 0 ? smooth((potHeight - height) / t.rimFadeHeight) : 1)
 
 /** Everything but the pattern: how much of it shows at a place, 0 to 1. */
 export function textureWeight(t: TextureSettings, p: Omit<TexturePoint, 'twist'>, pot: TexturedPot): number {
-  const w = edgeWeight(t.edgeFadeHeight, p.height, pot.height) * gradientWeight(t, p.height, pot.height) * (pot.seams ? seamWeight(t.seamFadeAngle, p.angle) : 1)
+  const w = edgeWeight(t, p.height, pot.height) * gradientWeight(t, p.height, pot.height) * seamWeight(t.seamFadeAngle, p.angle, pot.sides)
   return w === 0 ? 0 : w * attractorWeight(t, p.angle, p.height, p.radius)
 }
 

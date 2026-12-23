@@ -16,7 +16,7 @@ stays in the mould.
 ## Presets {#presets}
 
 Presets replace the shape with a ready-made one. **Tumbler** and **Bowl** widen all the way up, so they suit either kind
-of mould. **Cup**, **Vase** and **Bottle** need a three-part mould.
+of mould. **Cup**, **Vase** and **Bottle** need a mould with sides.
 
 <Clip id="form.presets" caption="The five presets." />
 
@@ -28,6 +28,7 @@ on the first point, at the foot, and ends on the last, at the rim. The points be
 - **Drag** a point to move it, or select it and type its height and radius in the Form tab.
 - **Double-click** an empty spot to add a point. **+** in the Form tab adds one in the longest gap.
 - **Delete** or the bin removes the selected point.
+- The teal points underneath shape the [foot ring](#foot-ring).
 - **Weight** (Advanced) sets how hard a point pulls. Above 1 brings the curve closer to it.
 
 Everything is drawn at its fired size. The dashed grey outline is the pot's size in the mould. If you chose a fixed box
@@ -65,7 +66,7 @@ only for these cups.
 
 ## Belly {#belly}
 
-*Built-in cup.* In a three-part mould, the **belly** is the widest point. **Belly height** is how far up it sits. The curve runs
+*Built-in cup.* In a mould with sides, the **belly** is the widest point. **Belly height** is how far up it sits. The curve runs
 smoothly through the foot, the belly and the rim.
 
 <Clip id="pot.belly" caption="A wider belly." />
@@ -79,22 +80,36 @@ slope is shown under the sizes, and Mud Box warns you if it is too small. The bu
 
 ## Foot part {#foot-part}
 
-The third part of a three-part mould forms the underside of the pot. A one-piece mould always makes a flat foot, so the
-foot settings do nothing there.
+In a mould with sides, a separate part forms the underside of the pot. A one-piece mould has no foot part, so this setting
+does nothing there.
 
 <Clip id="pot.footStyle" caption="Outside and inset foot parts." />
 
-- **Outside** is a slab under the two sides, the same size as them. To open the mould, take the foot off first, then
+- **Outside** is a slab under the sides, about the same size as them. To open the mould, take the foot off first, then
   pull the sides apart.
-- **Inset** is a round plug inside the two sides. A ridge in the sides locks into its groove, so it can't drop out. To
+- **Inset** is a round plug inside the sides. A ridge in the sides locks into its groove, so it can't drop out. To
   open the mould, pull the sides apart first, then take the foot off the cup.
 
 ## Foot ring {#foot-ring}
 
-The ring the cup stands on. **Depth** is how far the underside is hollowed out inside it. 0 leaves the underside flat.
-**Width** (Advanced) is how wide the ring is.
+The ring the pot stands on, with a hollow inside it. It is on for new designs, in every kind of mould. Turn **Foot ring**
+off for a flat underside.
 
 <Clip id="pot.footRing" caption="The underside of the cup, with a deeper foot ring." />
+
+The hollow has its own curve, in teal in the [Profile view](#profile). **Foot close-up** zooms in on it.
+
+- The first point is the inner edge of the ring, on the table. The last is where the flat middle starts.
+- **Drag** the points, or select one and type its height and how far in from the edge of the foot it is.
+- **Double-click** near the curve to add a point. **Delete** removes the selected one.
+- **Depth** and **width** change the whole curve at once.
+
+The points move with the edge of the foot, so the ring stays the same width when you change the pot. It is kept at least
+3 mm wide. The hollow can't widen on the way up, because it would lock into the plaster.
+
+The air valve needs a flat middle about 17 mm across or more in the mould. If you round the whole underside, the valve is left out.
+
+The built-in cups have a straight-sided ring instead of a curve, and a flat foot in a one-piece mould.
 
 ## Slip well {#slip-well}
 

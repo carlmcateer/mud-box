@@ -1,4 +1,5 @@
 import { fitsBed } from '../core/printBed'
+import { sideAngle } from '../core/textures'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import type { ViewMode } from '../state/store'
 
@@ -15,8 +16,13 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'loc
   locking: '#dc2626',
   tooBig: '#dc2626',
 }
-/** How far each part is pulled away from the cup in the plaster and assembled views, mm. */
-const EXPLODE: Record<PartName, [number, number, number]> = { 'side-a': [0, 40, 0], 'side-b': [0, -40, 0], foot: [0, 0, -70], 'one-piece': [0, 0, 0] }
+/** How far each part is pulled away from the cup in the plaster and assembled views, mm: sides the way they come off. */
+function explode(result: MouldResult, name: PartName, by = 40): [number, number, number] {
+  if (name === 'foot') return [0, 0, -70]
+  const sides = result.parts.filter((p) => p.name.startsWith('side-'))
+  const angle = sideAngle(sides.findIndex((p) => p.name === name), sides.length)
+  return [by * Math.cos(angle), by * Math.sin(angle), 0]
+}
 const GAP = 15
 
 export interface Item {
@@ -99,11 +105,14 @@ export function layoutView(result: MouldResult, view: ViewMode, bed = Infinity, 
   const [boardW, boardL] = result.pieces[0].size
   const cupTop = heightOf(result.shape)
   const items: Item[] = potItems(result, 0.85, [0, 0, 0])
+  // Three or four boxes stand further out, or their walls would run into each other.
+  const manySides = withPieces && result.parts.length > 3
+  const by = manySides ? boardW / 2 + 40 : 40
   for (const p of result.parts) {
-    const position = EXPLODE[p.name].map((v) => v * open) as [number, number, number]
+    const position = explode(result, p.name, by).map((v) => v * open) as [number, number, number]
     items.push({ key: p.name, mesh: withPieces ? p.poured : p.plaster, color: COLORS.plaster, opacity: 1, position, what: 'plaster' })
     if (withPieces)
       result.assembly.filter((x) => x.side === p.name).forEach((x, i) => items.push({ key: `${p.name}-${i}`, mesh: x.mesh, color: COLORS[x.kind], opacity: x.kind === 'wall' ? 0.35 : 1, position, what: x.kind }))
   }
-  return { items, center: [0, 0, cupTop / 2 - 40], size: Math.max(boardW, boardL) * 2.3, fitKey: 'cup' }
+  return { items, center: [0, 0, cupTop / 2 - 40], size: Math.max(boardW, boardL) * (manySides ? 3.1 : 2.3), fitKey: `cup-${manySides}` }
 }

@@ -7,6 +7,7 @@ export const WHATS_NEW = {
   bullets: [
     'Draw your own pot: drag its outline in the new Profile view, or start from a preset.',
     'Add waves, bubbles, cells or a picture, with a check that the mould lets go.',
+    'Four-part and five-part moulds, for bolder textures.',
     'Type fired sizes. Mud Box makes the mould bigger for your clay’s shrinkage.',
   ],
 }

@@ -1,9 +1,9 @@
 import { AlertTriangle, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
-import { BOX_SIZES, defaultMould, defaultPot, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS } from '../core/defaults'
+import { BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { fitsBed, PRINT_BEDS } from '../core/printBed'
 import { buildProfile } from '../core/profile'
-import { castScale, POT_SIZE } from '../core/pot'
+import { castScale, POT_SIZE, ringDepth } from '../core/pot'
 import type { BlockShape, BoxSize, FootStyle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
@@ -126,7 +126,9 @@ function StartTab() {
       <Section title="Kind of mould" icon={<Shapes size={15} />} help="start.mouldType">
         <div className="space-y-1.5" role="radiogroup" aria-label="Kind of mould">
           <Choice active={mouldType === 'one-piece'} title="One-piece" detail="One block of plaster. For shapes that widen all the way up. The easiest first test." onSelect={() => setMouldType('one-piece')} />
-          <Choice active={mouldType === 'three-part'} title="Three-part" detail="Two sides and a foot. For any shape that gets wider and narrower, and for a foot ring." onSelect={() => setMouldType('three-part')} />
+          <Choice active={mouldType === 'three-part'} title="Three-part" detail="Two sides and a foot. For any shape that gets wider and narrower." onSelect={() => setMouldType('three-part')} />
+          <Choice active={mouldType === 'four-part'} title="Four-part" detail="Three sides and a foot. Textures let go more easily, so they need no fade at the seams." onSelect={() => setMouldType('four-part')} />
+          <Choice active={mouldType === 'five-part'} title="Five-part" detail="Four sides and a foot. For the boldest textures. More to print, pour and strap together." onSelect={() => setMouldType('five-part')} />
         </div>
       </Section>
       <Section title="Printer size" icon={<Printer size={15} />} help="start.printer">
@@ -347,22 +349,73 @@ function CupSection({ draftAngle }: { draftAngle: number | null }) {
   )
 }
 
-/** The foot part and foot ring. They need a three-part mould, but stay in view for a one-piece one and say so. */
+/** The foot ring of a drawn pot: on or off, its size, and the points of its curve. */
+function DrawnFootRing() {
+  const { enabled, points } = useStore((s) => s.project.pot.footRing)
+  const footRadius = useStore((s) => s.project.pot.points[0].radius)
+  const selected = useStore((s) => s.selectedRingPoint)
+  const { setFootRing, moveRingPoint, addRingPoint, deleteRingPoint, selectRingPoint, setView } = useStore.getState()
+  const point = selected === null ? undefined : points[selected]
+  const deepest = useMemo(() => ringDepth(points), [points])
+  const most = Math.max(round(footRadius - 1), FOOT.minRing)
+  return (
+    <>
+      <Check label="Foot ring" help="pot.footRing" checked={enabled} onChange={(v) => setFootRing({ enabled: v })} />
+      {enabled && (
+        <>
+          <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(deepest)} min={0.5} max={15} step={0.5} onChange={(v) => setFootRing({ points: deepest > 0 ? points.map((p) => ({ ...p, height: round((p.height * v) / deepest) })) : points.map((p, i) => ({ ...p, height: i === 0 ? 0 : v })) })} />
+          <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(points[0].inset)} min={FOOT.minRing} max={most} step={0.5} onChange={(v) => setFootRing({ points: points.map((p) => ({ ...p, inset: round(p.inset + v - points[0].inset) })) })} />
+          <div className="rounded-lg border border-line bg-panel-2/60 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <HelpTip id="form.footRingCurve">
+                <span className="text-xs font-semibold">{point ? `Foot ring point ${selected! + 1} of ${points.length}` : `Foot ring curve: ${points.length} points`}</span>
+              </HelpTip>
+              <div className="flex">
+                <Button variant="ghost" title="Add a foot ring point" disabled={points.length >= RING_POINTS.max} onClick={() => addRingPoint()}>
+                  <Plus size={14} />
+                </Button>
+                <Button variant="ghost" title="Delete this foot ring point" disabled={!point || points.length <= RING_POINTS.min} onClick={() => deleteRingPoint(selected!)}>
+                  <Trash2 size={14} />
+                </Button>
+              </div>
+            </div>
+            {point ? (
+              <div key={selected} className="space-y-2.5">
+                <NumberField label="Height" slider={false} unit="mm" value={round(point.height)} min={0} max={40} step={0.5} disabled={selected === 0} onChange={(v) => moveRingPoint(selected!, { height: v })} hint={selected === 0 ? 'The first point is the ring’s inner edge, so it stays at 0.' : undefined} />
+                <NumberField label="In from the edge" slider={false} unit="mm" value={round(point.inset)} min={FOOT.minRing} max={most} step={0.5} onChange={(v) => moveRingPoint(selected!, { inset: v })} />
+                <Button className="w-full" onClick={() => selectRingPoint(null)}>
+                  Deselect
+                </Button>
+              </div>
+            ) : (
+              <Hint>
+                Drag the teal points under the pot in the{' '}
+                <button type="button" className="underline hover:text-fg" onClick={() => setView('profile')}>
+                  Profile view
+                </button>
+                .
+              </Hint>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+/** The foot part and foot ring. What a one-piece mould can't use stays in view, and says so. */
 function FootSection() {
   const drawn = useStore((s) => s.project.potSource === 'profile')
-  const pot = useStore((s) => s.project.pot)
   const shape = useStore((s) => s.project.shape)
   const footStyle = useStore((s) => s.project.mould.footStyle)
   const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
-  const { setShape, setPot, setMould, setMouldType } = useStore.getState()
-  const ring = drawn ? pot : shape
-  const setRing = drawn ? setPot : setShape
-  const footRadius = drawn ? pot.points[0].radius : shape.footDiameter / 2
+  const { setShape, setMould, setMouldType } = useStore.getState()
   return (
     <Section title="Foot" icon={<Layers size={15} />}>
+      {drawn && <DrawnFootRing />}
       {onePiece && (
         <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-snug">
-          <p>A one-piece mould makes a flat foot, so these settings do nothing here. They need a three-part mould.</p>
+          <p>{drawn ? 'A one-piece mould has no separate foot, so the foot part below does nothing here. It needs a mould with sides.' : 'A one-piece mould of this built-in cup has a flat foot, so these settings do nothing here. They need a mould with sides.'}</p>
           <Button onClick={() => setMouldType('three-part')}>Change to three-part</Button>
         </div>
       )}
@@ -377,10 +430,14 @@ function FootSection() {
           ]}
         />
       </Row>
-      <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(ring.footRingDepth)} min={0} max={15} step={0.5} onChange={(v) => setRing({ footRingDepth: v })} />
-      <Adv inUse={ring.footRingWidth !== (drawn ? defaultPot() : defaultShape()).footRingWidth}>
-        <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(ring.footRingWidth)} min={2} max={Math.max(round(footRadius - 3), 2)} step={0.5} onChange={(v) => setRing({ footRingWidth: v })} />
-      </Adv>
+      {!drawn && (
+        <>
+          <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(shape.footRingDepth)} min={0} max={15} step={0.5} onChange={(v) => setShape({ footRingDepth: v })} />
+          <Adv inUse={shape.footRingWidth !== defaultShape().footRingWidth}>
+            <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(shape.footRingWidth)} min={2} max={Math.max(round(shape.footDiameter / 2 - 3), 2)} step={0.5} onChange={(v) => setShape({ footRingWidth: v })} />
+          </Adv>
+        </>
+      )}
     </Section>
   )
 }

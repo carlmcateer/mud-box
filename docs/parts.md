@@ -32,7 +32,7 @@ of the plaster. Blow air in from under the board and it lifts, and the air sprea
 
 - **Socket width** is how wide the hole under the board is. It is a cone, for a blow gun with a tapered rubber tip. Make
   it a little wider than the middle of your tip.
-- In a three-part mould only the foot has it. On the sides it would leave a mark on the pot.
+- In a mould with sides, only the foot has it. On the sides it would leave a mark on the pot.
 - Print the board with at least 4 walls (perimeters), so the channel doesn't leak.
 
 Read [Using the air release](./pouring-and-casting#air) before you try it.
@@ -45,4 +45,4 @@ easily. **Board thickness**: some boards come out thicker than this, to hold the
 ## Relief cuts {#relief-cuts}
 
 *Advanced.* Slots in the back of the board, so you can flex it off the set plaster. The **skin** is the plastic left over
-each cut. Thinner bends more easily, but may leak. The foot board of a three-part mould has none.
+each cut. Thinner bends more easily, but may leak. A foot board has none.

@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { insertAt, longestGap } from '../core/profile'
-import { cupAsPot, resizePoints } from '../core/pot'
-import { defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import { cupAsPot, insertRingAt, resizePoints } from '../core/pot'
+import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { Attractor, ControlPoint, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
+import type { Attractor, ControlPoint, FootRing, FootRingPoint, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
@@ -72,9 +72,11 @@ interface State {
   /** Not saved: the attractor being edited. Never at the same time as a point. */
   selectedAttractor: string | null
   selectAttractor: (id: string | null) => void
-  /** Not saved: the control point being edited. */
+  /** Not saved: the control point being edited, on the outline or on the foot ring's curve. Only one is ever selected. */
   selectedPoint: number | null
   selectPoint: (i: number | null) => void
+  selectedRingPoint: number | null
+  selectRingPoint: (i: number | null) => void
   /** Not saved: the welcome screen is open; the message on show. */
   welcomeOpen: boolean
   notice: Notice | null
@@ -106,6 +108,10 @@ interface State {
   /** Adds a point there, or half way along the longest gap, and selects it. */
   addPoint: (at?: { height: number; radius: number }) => void
   deletePoint: (i: number) => void
+  setFootRing: (patch: Partial<FootRing>) => void
+  moveRingPoint: (i: number, patch: Partial<FootRingPoint>) => void
+  addRingPoint: (at?: FootRingPoint) => void
+  deleteRingPoint: (i: number) => void
   /** Turns the built-in cup in use into a drawn pot. */
   editAsProfile: () => void
   setTaperedCup: (patch: Partial<TaperedCupParams>) => void
@@ -121,6 +127,8 @@ interface State {
 const tenth = (v: number) => Math.round(v * 10) / 10
 const withPoints = (project: Project, points: ControlPoint[]) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, points }) } })
 
+const NOTHING_SELECTED = { selectedPoint: null, selectedRingPoint: null, selectedAttractor: null }
+const withRing = (project: Project, footRing: FootRing) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, footRing }) } })
 const withTexture = (project: Project, patch: Partial<TextureSettings>) => ({ project: { ...project, pot: { ...project.pot, texture: sanitizeTexture({ ...project.pot.texture, ...patch }) } } })
 
 export const useStore = create<State>()(
@@ -132,11 +140,13 @@ export const useStore = create<State>()(
       lockProportions: false,
       setLockProportions: (lockProportions) => set({ lockProportions }),
       selectedPoint: null,
-      selectPoint: (selectedPoint) => set({ selectedPoint, selectedAttractor: null }),
+      selectPoint: (selectedPoint) => set({ ...NOTHING_SELECTED, selectedPoint }),
+      selectedRingPoint: null,
+      selectRingPoint: (selectedRingPoint) => set({ ...NOTHING_SELECTED, selectedRingPoint }),
       potOnly: false,
       setPotOnly: (potOnly) => set({ potOnly }),
       selectedAttractor: null,
-      selectAttractor: (selectedAttractor) => set({ selectedAttractor, selectedPoint: null }),
+      selectAttractor: (selectedAttractor) => set({ ...NOTHING_SELECTED, selectedAttractor }),
       lockBubbles: true,
       setLockBubbles: (lockBubbles) => set({ lockBubbles }),
       sidebarTab: 'start',
@@ -148,8 +158,8 @@ export const useStore = create<State>()(
       welcomeOpen: !NO_WELCOME,
       notice: null,
       setName: (name) => set((s) => ({ project: { ...s.project, name: name.slice(0, 80) } })),
-      restoreProject: (project) => set((s) => ({ project, selectedPoint: s.selectedPoint !== null && s.selectedPoint < project.pot.points.length ? s.selectedPoint : null })),
-      loadProject: (p) => set({ project: normalizeProject(p), selectedPoint: null }),
+      restoreProject: (project) => set((s) => ({ project, selectedRingPoint: null, selectedPoint: s.selectedPoint !== null && s.selectedPoint < project.pot.points.length ? s.selectedPoint : null })),
+      loadProject: (p) => set({ project: normalizeProject(p), ...NOTHING_SELECTED }),
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setUiMode: (uiMode) => set({ uiMode }),
       setHelpTips: (helpTips) => set({ helpTips }),
@@ -157,8 +167,15 @@ export const useStore = create<State>()(
       setWelcomeOpen: (welcomeOpen) => set({ welcomeOpen }),
       notify: (notice) => set({ notice }),
       setShrinkage: (shrinkagePercent) => set((s) => ({ project: normalizeProject({ ...s.project, shrinkagePercent }) })),
-      setMouldType: (mouldType) => set((s) => ({ project: { ...s.project, mouldType } })),
-      setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint })),
+      // Each kind of mould needs different fades. Ones you have set yourself stay.
+      setMouldType: (mouldType) =>
+        set((s) => {
+          const { texture } = s.project.pot
+          const [was, now] = [defaultFades(s.project.mouldType), defaultFades(mouldType)]
+          const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
+          return withTexture({ ...s.project, mouldType }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+        }),
+      setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
       setTexture: (patch) => set((s) => withTexture(s.project, patch)),
       setTwist: (patch) => set((s) => ({ project: { ...s.project, pot: { ...s.project.pot, twist: sanitizeTwist({ ...s.project.pot.twist, ...patch }) } } })),
       addAttractor: (a) =>
@@ -166,7 +183,7 @@ export const useStore = create<State>()(
           const { attractors } = s.project.pot.texture
           if (attractors.length >= MAX_ATTRACTORS) return s
           const id = `attractor-${Date.now().toString(36)}-${attractors.length}`
-          return { ...withTexture(s.project, { attractors: [...attractors, { ...a, id }] }), selectedAttractor: id, selectedPoint: null }
+          return { ...withTexture(s.project, { attractors: [...attractors, { ...a, id }] }), ...NOTHING_SELECTED, selectedAttractor: id }
         }),
       setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
@@ -182,16 +199,38 @@ export const useStore = create<State>()(
           if (points.length >= POINTS.max) return s
           const { height, radius } = at ?? longestGap(points)
           const i = insertAt(points, height)
-          return { ...withPoints(s.project, [...points.slice(0, i), { height: tenth(height), radius: tenth(radius), weight: 1 }, ...points.slice(i)]), selectedPoint: i, selectedAttractor: null }
+          return { ...withPoints(s.project, [...points.slice(0, i), { height: tenth(height), radius: tenth(radius), weight: 1 }, ...points.slice(i)]), ...NOTHING_SELECTED, selectedPoint: i }
         }),
       deletePoint: (i) =>
         set((s) => (s.project.pot.points.length <= POINTS.min ? s : { ...withPoints(s.project, s.project.pot.points.filter((_, at) => at !== i)), selectedPoint: null })),
+      setFootRing: (patch) => set((s) => ({ ...withRing(s.project, { ...s.project.pot.footRing, ...patch }), ...(patch.enabled === false ? { selectedRingPoint: null } : {}) })),
+      moveRingPoint: (i, patch) =>
+        set((s) => {
+          const { footRing } = s.project.pot
+          const moved = Object.fromEntries(Object.entries(patch).map(([key, mm]) => [key, tenth(mm)]))
+          return withRing(s.project, { ...footRing, points: footRing.points.map((p, at) => (at === i ? { ...p, ...moved } : p)) })
+        }),
+      addRingPoint: (at) =>
+        set((s) => {
+          const { footRing } = s.project.pot
+          const { points } = footRing
+          if (points.length >= RING_POINTS.max) return s
+          const gap = longestGap(points.map((p) => ({ height: p.height, radius: p.inset, weight: 1 })))
+          const { height, inset } = at ?? { height: gap.height, inset: gap.radius }
+          const i = insertRingAt(points, inset)
+          return { ...withRing(s.project, { ...footRing, points: [...points.slice(0, i), { height: tenth(height), inset: tenth(inset) }, ...points.slice(i)] }), ...NOTHING_SELECTED, selectedRingPoint: i }
+        }),
+      deleteRingPoint: (i) =>
+        set((s) => {
+          const { footRing } = s.project.pot
+          return footRing.points.length <= RING_POINTS.min ? s : { ...withRing(s.project, { ...footRing, points: footRing.points.filter((_, at) => at !== i) }), selectedRingPoint: null }
+        }),
       editAsProfile: () => set((s) => ({ project: { ...s.project, potSource: 'profile', pot: sanitizePot(cupAsPot(s.project)) }, view: 'profile', selectedPoint: null })),
       setTaperedCup: (patch) =>
         set((s) => ({ project: { ...s.project, taperedCup: sanitizeTaperedCup({ ...s.project.taperedCup, ...patch }) } })),
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
       setMould: (patch) => set((s) => ({ project: { ...s.project, mould: sanitizeMould({ ...s.project.mould, ...patch }) } })),
-      newProject: () => set({ project: defaultProject(), view: 'profile', selectedPoint: null }),
+      newProject: () => set({ project: defaultProject(), view: 'profile', ...NOTHING_SELECTED }),
       resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould() } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),

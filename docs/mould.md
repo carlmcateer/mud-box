@@ -8,7 +8,7 @@ The **Mould** tab sets the size and shape of the plaster.
 
 - **Box** has square corners. It is the easiest to strap and stack, and uses the most plaster.
 - **Octagon** uses less plaster and is more even in thickness, so it dries more evenly.
-- **Round** uses the least. In a three-part mould each side has a flat back, because that is where the plaster is poured.
+- **Round** uses the least. In a mould with sides, each side has a flat back, because that is where the plaster is poured. With four sides it comes out eight-sided.
 
 ## Box size {#box-size}
 
@@ -19,7 +19,7 @@ The **Mould** tab sets the size and shape of the plaster.
 **S**, **M** and **L** are fixed sizes. Walls and clips printed for one design fit any other design in the same size, as
 long as the other settings in Mould and Parts, and the kind of mould, stay the same. You then print only new boards.
 
-| | Across | Three-part, tall | One-piece, deep |
+| | Across | With sides, tall | One-piece, deep |
 |---|---|---|---|
 | S | 125 mm | 125 mm | 100 mm |
 | M | 160 mm | 160 mm | 130 mm |
@@ -41,7 +41,7 @@ heavier and slower to dry out.
 ## Edge chamfer {#chamfer}
 
 *Advanced.* A 45° bevel on the outside edges. Sharp plaster edges chip, and chips of plaster in your slip can spoil a
-pot. In a three-part mould, the edges across the ends of the seam stay square, because a bevel there would cut into the
+pot. In a mould with sides, the edges across the ends of the seam stay square, because a bevel there would cut into the
 slip well and the foot.
 
 ## Sanding allowance {#sanding}
@@ -51,7 +51,7 @@ reach the edge of the chamfer, and the back of the mould is flat.
 
 ## Keys {#keys}
 
-*Advanced, three-part only.* Shallow bumps that sit in hollows, so the two sides always line up. Looking at the inside
+*Advanced, moulds with sides only.* Shallow bumps that sit in hollows, so the sides always line up. Looking at the inside
 face, each side has its bumps on the right and its hollows on the left. That makes both sides the same piece, so one
 board can make them both.
 

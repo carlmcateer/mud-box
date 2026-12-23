@@ -29,7 +29,7 @@ const volume = (m: Manifold) => {
 }
 
 describe('every texture', () => {
-  const pot = { height: 80, circumference: 207, seams: true }
+  const pot = { height: 80, circumference: 207, sides: 2 }
 
   it('closes: the wall at 0° is the wall at 360°', () => {
     for (const type of TYPES)
@@ -41,14 +41,13 @@ describe('every texture', () => {
         }
   })
 
-  it('is nothing at the foot, the rim and the seams, and never more than the amplitude', () => {
+  it('is nothing at the foot and the seams, and never more than the amplitude', () => {
     for (const type of TYPES) {
       const t = { ...defaultTexture(), image: picture, type, amplitude: 2 }
       const at = (angle: number, height: number) => textureOffset(t, { angle, twist: 0.4, height, radius: 33 }, pot)
       let most = 0
       for (let a = 0; a < 6.28; a += 0.05) {
         expect(at(a, 0)).toBeCloseTo(0, 9)
-        expect(at(a, 80)).toBeCloseTo(0, 9)
         for (let z = 0; z <= 80; z += 2) most = Math.max(most, Math.abs(at(a, z)))
       }
       for (const z of [10, 30, 50]) for (const seam of [0, Math.PI]) expect(at(seam, z)).toBeCloseTo(0, 9)
@@ -59,7 +58,7 @@ describe('every texture', () => {
 })
 
 describe('the release check', () => {
-  const locks = (p: Project) => checkRelease(castPot(p).wall, 'sides')
+  const locks = (p: Project) => checkRelease(castPot(p).wall, 2)
 
   it('passes every plain pot in a three-part mould', () => {
     for (const { points } of PRESETS) expect(locks(textured({ type: 'none' }, points)).locking).toBeNull()
@@ -99,7 +98,7 @@ describe('the release check', () => {
     expect(one.warnings.join()).toContain('Change to a three-part mould')
     expect(one.parts[0].name).toBe('one-piece')
     // A bowl that widens a lot can carry a slight texture that fades out slowly.
-    const bowl = buildMould(api, textured({ type: 'waves', amplitude: 0.5, edgeFadeHeight: 25 }, PRESETS[2].points, { mouldType: 'one-piece' }))
+    const bowl = buildMould(api, textured({ type: 'waves', amplitude: 0.5, footFadeHeight: 25, rimFadeHeight: 25 }, PRESETS[2].points, { mouldType: 'one-piece' }))
     expect(bowl.warnings).toEqual([])
   }, 30_000)
 })
@@ -211,8 +210,8 @@ describe('attractors', () => {
 
 describe('saved textures', () => {
   it('are clamped, and a broken picture is dropped', () => {
-    const t = sanitizeTexture({ type: 'lava', amplitude: 99, count: 3.6, edgeFadeHeight: 0, attractors: Array.from({ length: 30 }, () => ({ reach: -1 })), image: { ...picture, width: 33 } })
-    expect(t).toMatchObject({ type: 'none', amplitude: 10, count: 4, edgeFadeHeight: 1, image: null })
+    const t = sanitizeTexture({ type: 'lava', amplitude: 99, count: 3.6, footFadeHeight: -5, attractors: Array.from({ length: 30 }, () => ({ reach: -1 })), image: { ...picture, width: 33 } })
+    expect(t).toMatchObject({ type: 'none', amplitude: 10, count: 4, footFadeHeight: 0, image: null })
     expect(t.attractors).toHaveLength(12)
     expect(sanitizeTexture({ image: picture }).image).toEqual(picture)
     const p = textured({ type: 'image', attractors: [{ id: 'q', kind: 'plane', distanceFromAxis: 1, height: 2, secondDistanceFromAxis: 3, secondHeight: 4, angle: 5, reach: 6, effect: 'fade', strength: 7 }] }, undefined, {}, { degrees: 45, easing: 'easeOut' })

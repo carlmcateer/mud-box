@@ -1,4 +1,4 @@
-import type { BlockShape, BoxSize, ControlPoint, MouldSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
+import type { FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -149,6 +149,8 @@ export const FOOT = {
   recessDraft: 20 * degrees,
   /** Inset foot: depth of the V groove round its middle, which a ridge in the sides locks into. */
   lock: 2,
+  /** Narrowest foot ring a drawn pot may have. */
+  minRing: 3,
   /** Least PLA under the deepest point of its board. */
   minFloor: 2,
 }
@@ -216,8 +218,26 @@ export const PRESETS: { name: string; suits: 'any mould' | 'a three-part mould';
 ]
 
 export function defaultPot(): PotDesign {
-  return { points: PRESETS[0].points.map((p) => ({ ...p })), footRingDepth: 3, footRingWidth: 6, texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+  return { points: PRESETS[0].points.map((p) => ({ ...p })), footRing: defaultFootRing(), texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
 }
+
+/** 6 mm wide and 3 mm deep, curving over to a flat middle with room for the air valve. */
+export const defaultFootRing = (): FootRing => ({ enabled: true, points: [{ height: 0, inset: 6 }, { height: 3, inset: 7 }, { height: 3, inset: 11 }] })
+
+/** A straight-sided foot ring, as the built-in cup's is. */
+export const ringFrom = (depth: number, width: number): FootRing =>
+  depth < 0.1 ? { ...defaultFootRing(), enabled: false } : { enabled: true, points: [{ height: 0, inset: width }, { height: depth, inset: width + depth * Math.tan(FOOT.recessDraft) }] }
+
+/** How many sides a mould pulls apart into, besides its foot. */
+export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'three-part': 2, 'four-part': 3, 'five-part': 4 })[t]
+
+/** The foot part is round, so with one the texture fades out over at least this much, fired mm. */
+export const MIN_ROUND_FADE = 1
+/**
+ * The fades each kind of mould starts with. Two sides run almost along the pull at their seams, so a texture must fade
+ * there; three or four don't. A one-piece mould has no foot part, and there a fade is what locks upright waves in.
+ */
+export const defaultFades = (t: MouldType): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 ? 0 : 45, footFadeHeight: t === 'one-piece' ? 0 : 4 })
 
 /** The sizes are guesses, still to be tested with a real cast (docs/plan.md, section 3). */
 export function defaultTexture(): TextureSettings {
@@ -241,8 +261,8 @@ export function defaultTexture(): TextureSettings {
     gradientPeak: 50,
     attractors: [],
     attractorOutside: 0,
-    seamFadeAngle: 45,
-    edgeFadeHeight: 4,
+    ...defaultFades('three-part'),
+    rimFadeHeight: 0,
   }
 }
 
@@ -349,7 +369,9 @@ export function sanitizeTexture(raw: unknown): TextureSettings {
     attractors: (Array.isArray(t.attractors) ? t.attractors : []).slice(0, MAX_ATTRACTORS).map(sanitizeAttractor),
     attractorOutside: num(t.attractorOutside, d.attractorOutside, 0, 100),
     seamFadeAngle: num(t.seamFadeAngle, d.seamFadeAngle, 0, 90),
-    edgeFadeHeight: num(t.edgeFadeHeight, d.edgeFadeHeight, 1, 100),
+    // One fade did both ends at first.
+    footFadeHeight: num(t.footFadeHeight ?? (t as { edgeFadeHeight?: number }).edgeFadeHeight, d.footFadeHeight, 0, 100),
+    rimFadeHeight: num(t.rimFadeHeight, d.rimFadeHeight, 0, 100),
   }
 }
 
@@ -358,10 +380,25 @@ export function sanitizeTwist(raw: unknown): TwistSettings {
   return { degrees: num(t.degrees, 0, -720, 720), easing: oneOf(t.easing, ['linear', 'easeIn', 'easeOut', 'easeInOut'], 'linear') }
 }
 
+export const RING_POINTS = { min: 2, max: 20 }
+
+/** `old` is how the foot ring was saved before it had a curve. */
+function sanitizeFootRing(raw: unknown, old: { footRingDepth?: unknown; footRingWidth?: unknown }): FootRing {
+  const d = defaultFootRing()
+  if (!raw || typeof raw !== 'object') {
+    if (typeof old.footRingDepth !== 'number' || typeof old.footRingWidth !== 'number') return d
+    return old.footRingDepth === 3 && old.footRingWidth === 6 ? d : ringFrom(num(old.footRingDepth, 3, 0, 15), num(old.footRingWidth, 6, 2, 120))
+  }
+  const r = object<FootRing>(raw)
+  const list = (Array.isArray(r.points) ? r.points : []).filter((p) => p && typeof p === 'object').slice(0, RING_POINTS.max) as Partial<FootRingPoint>[]
+  const points = list.length < RING_POINTS.min ? d.points : list.map((p, i) => ({ height: i === 0 ? 0 : num(p.height, 0, 0, 40), inset: num(p.inset, 6, FOOT.minRing, 200) }))
+  return { enabled: bool(r.enabled, true), points }
+}
+
 export function sanitizePot(raw: Partial<PotDesign> | undefined): PotDesign {
-  const [d, p] = [defaultPot(), raw ?? {}]
+  const p = raw ?? {}
   // What fits depends on the shape, so `fitFootRing` limits these further when the pot is built.
-  return { points: sanitizePoints(p.points), footRingDepth: num(p.footRingDepth, d.footRingDepth, 0, 15), footRingWidth: num(p.footRingWidth, d.footRingWidth, 2, 120), texture: sanitizeTexture(p.texture), twist: sanitizeTwist(p.twist) }
+  return { points: sanitizePoints(p.points), footRing: sanitizeFootRing(p.footRing, p as object), texture: sanitizeTexture(p.texture), twist: sanitizeTwist(p.twist) }
 }
 
 /** The foot is held narrow enough to keep `MIN_DRAFT` up the wall. */
@@ -422,13 +459,17 @@ export function normalizeProject(raw: unknown): Project {
   // Nothing saved is a new design. A saved one is old if fields are missing, and must still build the same mould.
   if (!raw || typeof raw !== 'object') return defaultProject()
   const r = raw as Partial<Project>
+  const mouldType = oneOf<MouldType>(r.mouldType, ['one-piece', 'three-part', 'four-part', 'five-part'], 'three-part')
+  const pot = sanitizePot(r.pot)
+  // Saved when one fade did both ends, which locked every texture into a one-piece mould.
+  if (mouldType === 'one-piece' && (r.pot?.texture as { edgeFadeHeight?: number } | undefined)?.edgeFadeHeight === 4) pot.texture.footFadeHeight = 0
   return {
     name: typeof r.name === 'string' ? r.name.slice(0, 80) : DEFAULT_NAME,
-    mouldType: r.mouldType === 'one-piece' ? 'one-piece' : 'three-part',
+    mouldType,
     // Before shrinkage was added, sizes meant "as it comes out of the mould".
     shrinkagePercent: num(r.shrinkagePercent, 0, 0, 40),
     potSource: r.potSource === 'profile' ? 'profile' : 'test-cup',
-    pot: sanitizePot(r.pot),
+    pot,
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould),

@@ -17,6 +17,7 @@ export const HELP = {
   'view.profile': { title: 'Profile view', body: 'The pot from the side, at its fired size. Drag the points to shape it. The dashed outline is the bigger size it has in the mould.', docs: 'pot#profile' },
   'view.plaster': { title: 'Plaster view', body: 'The finished plaster mould, opened up so you can see inside. This is what you will cast your pots in.', clip: true, docs: 'review-and-export#views' },
   'view.potOnly': { title: 'Pot only', body: 'Takes the plaster away so you can see the whole pot and its texture. Any part that would lock into the plaster is red.', docs: 'texture#release' },
+  'view.closeUp': { title: 'Foot close-up', body: 'Zooms in on the foot, where the points of the foot ring are close together.', docs: 'pot#foot-ring' },
   'view.pieces': { title: 'Pieces view', body: 'One of each plastic piece, the way up it prints. A piece turns red if it is too big for your printer.', clip: true, docs: 'review-and-export#views' },
   'view.assembled': { title: 'Assembled view', body: 'The plastic pieces clipped together with the plaster poured in. Use it to see how the parts go together.', clip: true, docs: 'review-and-export#views' },
   'export.download': { title: 'Download', body: 'One zip with an STL for every piece, a list of how many of each to print, and your saved design.', docs: 'review-and-export#download' },
@@ -24,7 +25,7 @@ export const HELP = {
 
   // Start
   'start.design': { title: 'Your design', body: 'Mud Box remembers your design in this browser. Save it as a file to keep a copy, or to open it on another computer.', docs: 'getting-started#save' },
-  'start.mouldType': { title: 'Kind of mould', body: 'One-piece is a single block of plaster, for a shape that widens all the way up and pulls straight out. Three-part splits into two sides and a foot, so the cup can have a belly.', clip: true, docs: 'getting-started#choose' },
+  'start.mouldType': { title: 'Kind of mould', body: 'One-piece is a single block of plaster, for a shape that widens all the way up and pulls straight out. The others split into two, three or four sides and a foot, so the pot can have a belly. More sides let bolder textures go.', clip: true, docs: 'getting-started#choose' },
   'start.printer': { title: 'Printer size', body: 'How big a piece your printer can make. It never changes the mould: it only warns you about pieces that will not fit.', docs: 'getting-started#printer' },
 
   // Form
@@ -32,6 +33,7 @@ export const HELP = {
   'form.lock': { title: 'Lock proportions', body: 'With this on, changing the height or the diameter scales both together, so the shape stays the same.', docs: 'pot#size' },
   'form.presets': { title: 'Presets', body: 'Ready-made shapes to start from. Each replaces the points you have now. Tumbler and Bowl widen all the way up, so they also suit a one-piece mould.', clip: true, docs: 'pot#presets' },
   'form.points': { title: 'Control points', body: 'The points pull the curve into shape. It starts at the first one, on the foot, ends at the last one, on the rim, and is drawn towards the ones between.', docs: 'pot#profile' },
+  'form.footRingCurve': { title: 'Foot ring curve', body: 'The points shape the hollow under the foot, from the inner edge of the ring up to a flat middle. They move with the edge of the foot, so the ring keeps its width.', docs: 'pot#foot-ring' },
   'form.weight': { title: 'Weight', body: 'How hard a point pulls on the curve. Above 1 brings the curve closer to the point; below 1 lets it run straighter past.', docs: 'pot#profile' },
   'form.twist': { title: 'Twist', body: 'Turns the texture round the pot as it rises. A minus number turns it the other way. The fades at the seams stay where they are.', docs: 'pot#twist' },
   'form.twistBuildUp': { title: 'Build-up', body: 'Even turns at the same rate all the way up. In starts slowly, Out ends slowly, and In-out does both.', docs: 'pot#twist' },
@@ -42,23 +44,23 @@ export const HELP = {
   'pot.belly': { title: 'Belly', body: 'The widest point of the cup and how high up it sits. The curve runs smoothly from the foot, through the belly, to the rim.', clip: true, docs: 'pot#belly' },
   'pot.draft': { title: 'Taper', body: 'The cup has to be widest at the rim to pull out of one block of plaster. The foot of this built-in cup is kept narrow enough for at least 3° of slope.', docs: 'pot#draft' },
   'pot.footEdge': { title: 'Foot edge radius', body: 'Rounds the edge between the wall and the foot. A rounder edge fills better with slip and chips less.', docs: 'pot#draft' },
-  'pot.footStyle': { title: 'Foot part', body: 'Outside is a slab under the two sides. Inset is a round plug that the sides close around, so it cannot drop out.', clip: true, docs: 'pot#foot-part' },
-  'pot.footRing': { title: 'Foot ring', body: 'The ring the cup stands on. Depth is how far the underside is hollowed out inside it; 0 leaves it flat.', clip: true, docs: 'pot#foot-ring' },
+  'pot.footStyle': { title: 'Foot part', body: 'Outside is a slab under the sides. Inset is a round plug that the sides close around, so it cannot drop out.', clip: true, docs: 'pot#foot-part' },
+  'pot.footRing': { title: 'Foot ring', body: 'The ring the cup stands on. Depth is how far the underside is hollowed out inside it, and width is how thick the ring is.', clip: true, docs: 'pot#foot-ring' },
   'pot.slipWell': { title: 'Slip well', body: 'Space above the rim for spare slip. The level drops as the plaster drinks water, and the well stops it falling below the rim.', clip: true, docs: 'pot#slip-well' },
   'pot.ledge': { title: 'Trimming ledge', body: 'A flat step out from the rim. Run a knife along it to trim off the clay left in the slip well.', docs: 'pot#slip-well' },
 
   // Texture
   'texture.type': { title: 'Surface texture', body: 'A pattern on the outside of the pot. It is part of the mould, so every pot you cast has it.', clip: true, docs: 'texture' },
   'texture.amplitude': { title: 'Amplitude', body: 'How far the pattern stands out from the plain wall. Waves and cells also go in by the same amount. More is bolder, but locks into the plaster sooner.', docs: 'texture#patterns' },
-  'texture.count': { title: 'How many round', body: 'Waves or cells round the whole pot. An even number makes both sides of a three-part mould the same, so one board can make them both.', docs: 'texture#patterns' },
+  'texture.count': { title: 'How many round', body: 'Waves or cells round the whole pot. If it divides by the number of sides your mould has, all the sides are the same and one board makes them all.', docs: 'texture#patterns' },
   'texture.bands': { title: 'Bands', body: 'The pattern swaps in for out in each band. Band height is how tall each one is, and band offset moves them all up.', docs: 'texture#patterns' },
   'texture.bubbles': { title: 'Bubble size', body: 'The space each bubble takes up. The width is rounded so that whole bubbles fit round the widest part of the pot.', docs: 'texture#patterns' },
   'texture.image': { title: 'Picture', body: 'Black stands out by the full amplitude and white stays smooth. It is kept as a small grey copy inside your design. Soft edges release better than hard ones.', docs: 'texture#image' },
   'texture.imageFit': { title: 'Fit', body: 'Wrap stretches the picture round the pot and over its height. Tile repeats it at a set width, and keeps its proportions.', docs: 'texture#image' },
   'texture.imagePosition': { title: 'Position and repeats', body: 'Moves the picture round or up the pot. With a repeat off, the space beside or above the picture stays smooth.', docs: 'texture#image' },
   'texture.release': { title: 'Letting go of the mould', body: 'A texture can lock the pot into the plaster. Mud Box checks every part of it, and shows the parts that lock in red in the 3D views.', clip: true, docs: 'texture#release' },
-  'texture.seamFade': { title: 'Seam fade', body: 'Smooths the texture away towards the two seams of a three-part mould. The wall there runs almost along the pull, so even a small wave would lock.', docs: 'texture#release' },
-  'texture.edgeFade': { title: 'Edge fade', body: 'Smooths the texture away at the foot and the rim, where the pot meets the round foot part and slip well.', docs: 'texture#release' },
+  'texture.seamFade': { title: 'Seam fade', body: 'Smooths the texture away towards the seams between the sides. With two sides, the wall there runs almost along the pull, so even a small wave would lock.', docs: 'texture#release' },
+  'texture.edgeFade': { title: 'Rim and foot fades', body: 'How gradually the texture smooths away at the top and the bottom. At 0 it runs right to the end and is cut off flat, which upright waves need to slide out of a one-piece mould.', docs: 'texture#release' },
   'texture.gradient': { title: 'Z gradient', body: 'Makes the texture strongest at one height and weaker away from it. Peak is that height, and strength is how much it weakens.', docs: 'texture#gradient' },
   'attractor.about': { title: 'Attractors', body: 'Points and planes that change the texture near them. Use them to keep a pattern to one part of the pot, or to clear a space in it.', docs: 'texture#attractors' },
   'attractor.effect': { title: 'Grow or fade', body: 'Grow brings the texture out near the attractor and leaves the rest smooth. Fade smooths it away near the attractor.', docs: 'texture#attractors' },
@@ -72,7 +74,7 @@ export const HELP = {
   'mould.plasterThickness': { title: 'Plaster thickness', body: 'Plaster beside the cup and under its foot. Thicker plaster takes in more water before it needs drying, but is heavier.', clip: true, docs: 'mould#thickness' },
   'mould.chamfer': { title: 'Edge chamfer', body: 'A 45° bevel on the outside edges of the plaster. Sharp plaster edges chip, and the chips can end up in your slip.', docs: 'mould#chamfer' },
   'mould.sanding': { title: 'Sanding allowance', body: 'Extra plaster above the chamfer. Sand it back until you reach the edge of the chamfer, and the back of the mould is flat.', docs: 'mould#sanding' },
-  'mould.keys': { title: 'Keys', body: 'Shallow bumps that sit in hollows, so the two sides always line up. Each side has its bumps on the right and its hollows on the left, so both are the same piece.', docs: 'mould#keys' },
+  'mould.keys': { title: 'Keys', body: 'Shallow bumps that sit in hollows, so the sides always line up. Each side has its bumps on the right and its hollows on the left, so they are all the same piece.', docs: 'mould#keys' },
   'mould.keyClearance': { title: 'Key clearance', body: 'The gap between a key and its hollow. More makes the sides easier to close; less lines them up more exactly.', docs: 'mould#keys' },
   'mould.keyInset': { title: 'Key inset', body: 'How far each key sits in from the outer edge of the plaster.', docs: 'mould#keys' },
 

@@ -14,8 +14,8 @@ with an **Advanced** tag, so nothing shapes your mould out of sight.
 
 | Tab | Settings |
 |---|---|
-| Texture | [Band offset](./texture#patterns), [edge fade](./texture#release), [Z gradient](./texture#gradient), [attractor angle and exact position](./texture#attractors) |
-| Form | [Point weight](./pot#profile), [twist build-up](./pot#twist), [foot edge radius](./pot#draft), [foot ring width](./pot#foot-ring), [trimming ledge](./pot#slip-well) |
+| Texture | [Band offset](./texture#patterns), [foot fade](./texture#release), [Z gradient](./texture#gradient), [attractor angle and exact position](./texture#attractors) |
+| Form | [Point weight](./pot#profile), [twist build-up](./pot#twist), [foot edge radius](./pot#draft), [a built-in cup's foot ring width](./pot#foot-ring), [trimming ledge](./pot#slip-well) |
 | Mould | [Edge chamfer](./mould#chamfer), [sanding allowance](./mould#sanding), [keys](./mould#keys) |
 | Parts | [Board and walls](./parts#board-and-walls), [relief cuts](./parts#relief-cuts) |
 

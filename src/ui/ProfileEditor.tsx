@@ -1,9 +1,11 @@
 // Adapted from Mud Wire (src/ui/ProfileEditor.tsx there).
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react'
-import { castScale, firedOutline, fixedBoxOutline } from '../core/pot'
+import { builtTexture, castScale, firedOutline, fitFootRing, fixedBoxOutline } from '../core/pot'
+import { sideCount } from '../core/defaults'
 import { edgeWeight, goesInward, gradientWeight, textureReach, textureWeight, viewAngle } from '../core/textures'
 import type { Attractor } from '../core/types'
 import { useStore } from '../state/store'
+import { helpHover } from './HelpCard'
 import { ATTRACTOR_COLORS } from './TextureTab'
 
 /** Grid spacing of 1, 2 or 5 times a power of ten, for about `target` lines across. */
@@ -20,6 +22,9 @@ interface ViewBox {
   w: number
   h: number
 }
+
+/** The foot ring's curve and points, apart from the outline's. */
+const RING_COLOR = '#0d9488'
 
 const tenth = (v: number) => Math.round(v * 10) / 10
 
@@ -81,21 +86,30 @@ function AttractorShape({ a, name, box, px, selected, faint, onGrab }: { a: Attr
 export function ProfileEditor() {
   const project = useStore((s) => s.project)
   const selected = useStore((s) => s.selectedPoint)
+  const selectedRing = useStore((s) => s.selectedRingPoint)
   const selectedAttractor = useStore((s) => s.selectedAttractor)
-  const { movePoint, selectPoint, addPoint, deletePoint, selectAttractor, setAttractor, removeAttractor } = useStore.getState()
+  const { movePoint, selectPoint, addPoint, deletePoint, moveRingPoint, selectRingPoint, addRingPoint, deleteRingPoint, selectAttractor, setAttractor, removeAttractor } = useStore.getState()
   const { mouldType, potSource, pot, shape, taperedCup, shrinkagePercent, mould } = project
   const drawn = potSource === 'profile'
   const points = drawn ? pot.points : []
-  const { texture } = pot
+  const texture = useMemo(() => builtTexture(pot.texture, mouldType), [pot.texture, mouldType])
   const attractors = drawn ? texture.attractors : []
   const reach = drawn ? textureReach(texture) : 0
   const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
   const scale = castScale(shrinkagePercent)
+  const foot = outline.curve[0][0]
+  /** The hollow as it will be made, and the points that shape it. */
+  const ringPoints = drawn && pot.footRing.enabled ? pot.footRing.points : []
+  const ring = useMemo(() => (drawn && outline.rises ? fitFootRing({ ...pot, texture }, outline) : null), [drawn, pot, texture, outline])
+  const hollow = ring?.curve ?? []
   const fixedBox = fixedBoxOutline(mouldType, mould, outline.height * scale)
 
   const svgRef = useRef<SVGSVGElement>(null)
   const [size, setSize] = useState({ w: 800, h: 600 })
   const [drag, setDrag] = useState<number | null>(null)
+  const [ringDrag, setRingDrag] = useState<number | null>(null)
+  /** Close in on the foot, where the ring's points are only a few mm apart. */
+  const [closeUp, setCloseUp] = useState(false)
   /** The attractor being dragged: one end, or all of it, from where the drag began. */
   const [dragged, setDragged] = useState<{ part: Part; x: number; z: number; from: Attractor } | null>(null)
   /** The view box when a drag began: refitting during it would pull the point away from the pointer. */
@@ -116,23 +130,31 @@ export function ProfileEditor() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select, dialog, [role="dialog"]')) return
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (selected !== null || selectedAttractor !== null)) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (selected !== null || selectedRing !== null || selectedAttractor !== null)) {
         e.preventDefault()
         if (selectedAttractor !== null) removeAttractor(selectedAttractor)
+        else if (selectedRing !== null) deleteRingPoint(selectedRing)
         else deletePoint(selected!)
       }
       if (e.key === 'Escape') selectPoint(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selected, selectedAttractor, deletePoint, removeAttractor, selectPoint])
+  }, [selected, selectedRing, selectedAttractor, deletePoint, deleteRingPoint, removeAttractor, selectPoint])
 
   // Room for the pot, its size in the mould, every handle, and a fixed box.
   const ends = attractors.flatMap((a) => [[a.distanceFromAxis, a.height], ...(a.kind === 'plane' ? [[a.secondDistanceFromAxis, a.secondHeight]] : [])])
   const top = Math.max(outline.height * scale, fixedBox?.top ?? 0, ...points.map((p) => p.height), ...ends.map(([, z]) => z), 10)
   const below = Math.max(0, -(fixedBox?.bottom ?? 0), ...ends.map(([, z]) => -z))
   const side = Math.max((outline.maxRadius + reach) * scale, fixedBox?.halfWidth ?? 0, ...points.map((p) => p.radius), ...ends.map(([x]) => Math.abs(x)), 10)
+  const ringTop = Math.max(0, ...ringPoints.map((p) => p.height))
   const liveBox: ViewBox = useMemo(() => {
+    if (closeUp) {
+      // From the axis to just past the foot, with the table near the bottom.
+      const aspect = size.w / Math.max(size.h, 1)
+      const w = Math.max(foot * 1.25, (ringTop + 6) * 1.6 * aspect)
+      return { x: -foot * 0.08, y: -(w / aspect) * 0.75, w, h: w / aspect }
+    }
     const pad = Math.max(top + below, side * 2) * 0.1
     const w = (side + pad) * 2
     const h = top + below + pad * 2
@@ -140,8 +162,8 @@ export function ProfileEditor() {
     const aspect = size.w / Math.max(size.h, 1)
     const [bw, bh] = [Math.max(w, h * aspect), Math.max(h, w / aspect)]
     return { x: -bw / 2, y: -top - pad - (bh - h) / 2, w: bw, h: bh }
-  }, [top, below, side, size.w, size.h])
-  const box = ((drag !== null || dragged) && frozen.current) || liveBox
+  }, [top, below, side, size.w, size.h, closeUp, foot, ringTop])
+  const box = ((drag !== null || ringDrag !== null || dragged) && frozen.current) || liveBox
   /** mm per screen pixel. */
   const px = box.w / Math.max(size.w, 1)
 
@@ -164,10 +186,10 @@ export function ProfileEditor() {
     return `M${[...wall, ...wall.map(([r, y]): [number, number] => [-r, y]).reverse()].map((p) => p.join(',')).join('L')}Z`
   }
   /** The most the texture stands out at a height, anywhere round the pot. */
-  const most = (z: number) => (reach > 0 ? reach * edgeWeight(texture.edgeFadeHeight, z, outline.height) * gradientWeight(texture, z, outline.height) : 0)
+  const most = (z: number) => (reach > 0 ? reach * edgeWeight(texture, z, outline.height) * gradientWeight(texture, z, outline.height) : 0)
   const band = useMemo(() => {
     if (reach === 0) return ''
-    const size = { height: outline.height, circumference: 0, seams: mouldType === 'three-part' }
+    const size = { height: outline.height, circumference: 0, sides: sideCount(mouldType) }
     const here = outline.curve.map(([radius, height]) => reach * textureWeight(texture, { angle: viewAngle(0), height, radius }, size))
     const out = outline.curve.map(([r, z], i) => `${r + here[i]},${-z}`)
     const back = outline.curve.map(([r, z], i) => `${Math.max(goesInward(texture.type) ? r - here[i] : r, 0)},${-z}`).reverse()
@@ -179,8 +201,17 @@ export function ProfileEditor() {
     [outline, mouldType],
   )
 
+  /** Right along the curve and across its flat middle. */
+  const ringLine = (sign: number) => `M${hollow.map(([r, z]) => `${sign * r},${-z}`).join('L')}`
+  /** Whether a place is nearer the foot ring's curve than the outline. */
+  const nearRing = (r: number, z: number) => {
+    const to = (curve: [number, number][]) => curve.reduce((m, [cr, cz]) => Math.min(m, Math.hypot(cr - r, cz - z)), Infinity)
+    return hollow.length > 0 && r < foot && to(hollow) < to(outline.curve)
+  }
+
   const endDrag = () => {
     setDrag(null)
+    setRingDrag(null)
     setDragged(null)
     frozen.current = null
   }
@@ -195,7 +226,9 @@ export function ProfileEditor() {
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         onDoubleClick={(e) => {
           const at = toPot(e)
-          if (drawn && at.height > 0) addPoint({ radius: at.radius, height: at.height })
+          if (!drawn || at.height <= 0) return
+          if (nearRing(at.radius, at.height)) addRingPoint({ height: at.height, inset: foot - at.radius })
+          else addPoint({ radius: at.radius, height: at.height })
         }}
         onPointerDown={(e) => {
           if (e.target === svgRef.current) selectPoint(null)
@@ -208,6 +241,9 @@ export function ProfileEditor() {
             const first = { distanceFromAxis: tenth(from.distanceFromAxis + dx), height: tenth(from.height + dz) }
             const second = { secondDistanceFromAxis: tenth(from.secondDistanceFromAxis + dx), secondHeight: tenth(from.secondHeight + dz) }
             setAttractor(from.id, part === 'first' ? first : part === 'second' ? second : { ...first, ...second })
+          } else if (ringDrag !== null) {
+            const { radius, height } = toPot(e)
+            moveRingPoint(ringDrag, { inset: foot - radius, height: Math.max(0, height) })
           } else if (drag !== null) {
             const { radius, height } = toPot(e)
             movePoint(drag, { radius, height })
@@ -226,6 +262,15 @@ export function ProfileEditor() {
           )}
           <path d={around(1)} className="fill-accent-soft" />
           {band && <path d={band} className="fill-accent" opacity={0.2} />}
+          {hollow.length > 0 && (
+            <>
+              <path d={`M${[...hollow, ...hollow.map(([r, z]): [number, number] => [-r, z]).reverse()].map(([r, z]) => `${r},${-z}`).join('L')}Z`} className="fill-bg" />
+              <path d={`M${-hollow[hollow.length - 1][0]},${-hollow[hollow.length - 1][1]}H${hollow[hollow.length - 1][0]}`} fill="none" stroke={RING_COLOR} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+              <path d={ringLine(-1)} fill="none" className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.7} />
+              <path d={ringLine(1)} fill="none" stroke={RING_COLOR} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+            </>
+          )}
+          <polyline points={ringPoints.map((p) => `${foot - p.inset},${-p.height}`).join(' ')} fill="none" stroke={RING_COLOR} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" opacity={0.7} />
           <path d={line(-1)} fill="none" className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.7} />
           <path d={line(1)} fill="none" className={outline.rises ? 'stroke-accent' : 'stroke-danger'} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
           {leansIn && <path d={leansIn} fill="none" className="stroke-danger" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
@@ -262,6 +307,36 @@ export function ProfileEditor() {
             </g>
           )
         })}
+        {ringPoints.map((p, i) => {
+          const isSelected = selectedRing === i
+          const x = foot - p.inset
+          return (
+            <g key={`ring-${i}`}>
+              <circle
+                cx={x}
+                cy={-p.height}
+                r={11 * px}
+                fill="transparent"
+                className="cursor-grab active:cursor-grabbing"
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+                  frozen.current = liveBox
+                  setRingDrag(i)
+                  selectRingPoint(i)
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              />
+              <circle cx={x} cy={-p.height} r={(isSelected ? 6.5 : 5) * px} pointerEvents="none" fill={isSelected ? RING_COLOR : 'var(--panel)'} stroke={isSelected ? 'var(--panel)' : RING_COLOR} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              {isSelected && (
+                <text x={x} y={-p.height - 14 * px} fontSize={text} fill={RING_COLOR} textAnchor="middle" className="font-medium" pointerEvents="none">
+                  {p.inset.toFixed(1)} in · {p.height.toFixed(1)} up
+                </text>
+              )}
+            </g>
+          )
+        })}
         {attractors.map((a, i) => (
           <AttractorShape
             key={a.id}
@@ -283,13 +358,25 @@ export function ProfileEditor() {
           />
         ))}
       </svg>
-      {(scale > 1 || fixedBox || leansIn) && (
+      {(scale > 1 || fixedBox || leansIn || hollow.length > 0) && (
         <div className="pointer-events-none absolute left-4 top-4 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
           <Key mark="h-2 rounded-sm bg-accent">Fired size</Key>
           {scale > 1 && <Key mark="h-0 border-t border-dashed border-muted">Mould size (+{((scale - 1) * 100).toFixed(0)}%)</Key>}
+          {hollow.length > 0 && <Key mark="h-0.5 bg-[#0d9488]">Foot ring</Key>}
           {fixedBox && <Key mark="h-0 border-t border-dashed border-danger">Plaster block</Key>}
-          {leansIn && <Key mark="h-0.5 bg-danger">Leans in: needs a three-part mould</Key>}
+          {leansIn && <Key mark="h-0.5 bg-danger">Leans in: needs a mould with sides</Key>}
         </div>
+      )}
+      {ringPoints.length > 0 && (
+        <button
+          type="button"
+          aria-pressed={closeUp}
+          onClick={() => setCloseUp(!closeUp)}
+          {...helpHover('view.closeUp')}
+          className={`absolute bottom-10 right-3 rounded-full border px-3 py-1 text-xs shadow-sm transition md:bottom-3 ${closeUp ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-panel text-muted hover:text-fg'}`}
+        >
+          Foot close-up
+        </button>
       )}
       <div className="pointer-events-none absolute bottom-1 left-1/2 w-max max-w-[92%] -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-0.5 text-center text-[11px] text-muted shadow-sm backdrop-blur md:bottom-3 md:py-1">
         {drawn ? (

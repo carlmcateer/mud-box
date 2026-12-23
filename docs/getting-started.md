@@ -20,12 +20,14 @@ Hover over any control for a moment to see what it does. On a touch screen, tap 
 
 In **Start**, pick **One-piece**.
 
-<Clip id="start.mouldType" caption="One-piece: a single block. Three-part: two sides and a foot." />
+<Clip id="start.mouldType" caption="One-piece, three-part, four-part and five-part moulds." />
 
 - **One-piece** is a single block of plaster. The pot widens all the way up to the rim, so it pulls straight
   out. There is less to print and nothing to line up, so it makes a good first test.
-- **Three-part** splits into two sides and a foot. The cup can be wider in the middle than at the rim, and can stand on
-  a foot ring.
+- **Three-part** splits into two sides and a foot. The cup can be wider in the middle than at the rim.
+- **Four-part** and **five-part** have three or four sides and a foot. They let bolder [textures](./texture#release) go,
+  but there is more to print and pour. The sides are all the same piece, on a bigger board. Their walls and clips are the same as a
+  three-part mould's.
 
 ## 3. Set your printer size {#printer}
 

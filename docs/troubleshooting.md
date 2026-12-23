@@ -32,21 +32,28 @@ The pot has to slide out of the plaster without rubbing. Make the rim wider or t
 
 *"This texture leaves a taper of only 1.0° in places, so it may stick in a one-piece mould."*
 
-Here the texture is the cause: lower its amplitude or make the edge fade taller.
+Here the texture is the cause: lower its amplitude, or use upright waves with the rim and foot fades at 0.
 
 ### The texture locks near the seam {#texture-locks}
 
 *"The texture locks into the mould near the seam. Lower the amplitude, use fewer waves, or widen the seam fade."*
 
 The red parts of the pot in the 3D views would catch on the plaster as the sides pull apart. Any of the three fixes
-helps. See [Letting go of the mould](./texture#release).
+helps. So does a **four-part** or **five-part** mould under **Start**, whose sides pull away more squarely. See [Letting go of the mould](./texture#release).
 
 ### A texture in a one-piece mould {#texture-one-piece}
 
 *"The texture stops this pot lifting out of a one-piece mould."*
 
-The pot has to slide straight up, and the red parts would catch. Change to a **three-part** mould under **Start**. Or lower
-the amplitude and make the edge fade taller, on a pot that widens a lot.
+The pot has to slide straight up, and the red parts would catch. Change to a **three-part** mould under **Start**. Or
+use upright **waves**, on a pot that widens all the way up, with the **rim fade** and **foot fade** both at 0.
+
+### Foot ring straightened {#foot-ring-widens}
+
+*"The foot ring's curve widens on the way up, which would lock into the plaster, so it has been straightened there."*
+
+Each point of the [foot ring's curve](./pot#foot-ring) should be further in from the edge than the one before it. Move the
+one that sticks out, or leave it: the mould is safe to use as it is.
 
 ### Foot ring made smaller {#foot-ring-cut}
 
@@ -63,7 +70,7 @@ points so that each is higher than the one before, or undo your last change.
 
 ### No air release {#no-air-release}
 
-*"The foot is too small for the air release, so it has been left out."*
+*"The flat in the middle of the foot is too small for the air release, so it has been left out."*
 
 The valve needs a flat space in the middle of the foot. Make the foot wider or the foot ring narrower, or carry on
 without it: flex the board to free the plaster.
@@ -112,5 +119,5 @@ small gaps with a little petroleum jelly or soft clay.
 **The plaster won't come off.** Pull the walls sideways, not up. Flex the board along its relief cuts. Next time, use more
 mould release.
 
-**The two sides won't close.** Look for plaster crumbs in the key hollows. If they are clean, raise the
+**The sides won't close.** Look for plaster crumbs in the key hollows. If they are clean, raise the
 [key clearance](./mould#keys).
