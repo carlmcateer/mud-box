@@ -1,6 +1,6 @@
 import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { FOOT, GALLERY_FLARE } from './defaults'
+import { FOOT, GALLERY_FLARE, WELL_EXTENSION_FLARE } from './defaults'
 import type { MouldSettings, TaperedCupParams, TestCupParams } from './types'
 
 /** A revolved form's outline as (radius, z) points, bottom to top. */
@@ -93,6 +93,12 @@ export function withGallery(profile: Profile, m: Pick<MouldSettings, 'galleryHei
   const ledge = r + m.galleryLedge
   const well: Profile = [[ledge + m.galleryHeight * Math.tan(GALLERY_FLARE), z + m.galleryHeight]]
   return [...profile, ...(m.galleryLedge > 0 ? ([[ledge, z]] as Profile) : []), ...well]
+}
+
+/** The slip well carried on up to `top`, nearly straight, to fill a fixed box taller than the cup needs. */
+export function extendWell(profile: Profile, top: number): Profile {
+  const [r, z] = profile[profile.length - 1]
+  return top - z < 0.01 ? profile : [...profile, [r + (top - z) * Math.tan(WELL_EXTENSION_FLARE), top]]
 }
 
 /** The hollow inside the foot ring, from its middle down to the ring: put in front of a cup's profile. */

@@ -1,4 +1,4 @@
-import type { MouldSettings, Project, TaperedCupParams, TestCupParams } from './types'
+import type { BlockShape, BoxSize, MouldSettings, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -17,6 +17,8 @@ export const MIN_DRAFT = 3
 export function defaultMould(): MouldSettings {
   return {
     plasterThickness: 30,
+    blockShape: 'box',
+    boxSize: 'fit',
     // 2 mm: about what reference moulds that come apart well use.
     boxWallThickness: 2,
     boxFloorThickness: 4,
@@ -25,6 +27,7 @@ export function defaultMould(): MouldSettings {
     keyClearance: 0.3,
     keyInset: 15,
     clipClearance: 0.15,
+    clipBrimEars: true,
     reliefCutWidth: 1,
     reliefSkin: 1.2,
     edgeChamfer: 5,
@@ -81,13 +84,45 @@ export const CLIP = {
   barb: 1.5,
   recess: 8,
   /** Grip: size, thickness, corner radius, the gusset into the spine and the bevel round its edges. */
-  gripWidth: 60,
+  gripWidth: 70,
   gripHeight: 24,
   gripThickness: 8,
   gripRadius: 8,
   gusset: 2,
   bevel: 1,
+  /** Finger grooves on the grip's underside, one each side of the spine: centre, half width, depth and bevel. */
+  grooveAt: 20.5,
+  grooveHalf: 9,
+  grooveDepth: 2.5,
+  grooveBevel: 1.5,
 }
+
+/**
+ * Pry slots where the two walls' flanges meet, and the key on the end of each clip handle's grip that fits them. Turned
+ * like a screwdriver, it spreads the walls sideways, the way they come off, and never touches the plaster.
+ */
+export const PRY = {
+  /** How far out from the wall a slot starts: the flange inside that stays whole, so the seam doesn't leak. */
+  from: 3.5,
+  /** Half a slot's width (the share cut from each wall) at its inner end and at the flange's tip. */
+  inner: 1.2,
+  mouth: 2.1,
+  /** Slot height, where the lower one starts above the bench (room for the grip to turn), and the PLA left between. */
+  height: 14,
+  lowFrom: 8,
+  between: 6,
+  /** Key: width, length, and thickness at its tip and root. It lies on the bed, so only its upper face slopes. */
+  keyWidth: 12,
+  keyLength: 6,
+  keyTip: 2,
+  keyRoot: 3.7,
+}
+
+/**
+ * Brim ears on a standing clip jaw: a disc at each corner, two layers thick at 0.2 mm, its centre `out` beyond the
+ * corner both ways so it joins the jaw along a short edge that cuts easily. `overlap` fuses it to the jaw.
+ */
+export const EARS = { radius: 9, thickness: 0.4, out: 3, overlap: 0.5 }
 
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
@@ -150,6 +185,20 @@ export const airDepth = (socketDiameter: number) => AIR.land + AIR.seat + AIR.ch
 /** Least plaster beside the slip well and the foot disc, as a share of the plaster thickness. */
 export const MIN_SURROUND = 2 / 3
 
+/**
+ * Fixed plaster blocks, mm: `width` across, `height` along the pot in a three-part mould's sides, and `depth` of a
+ * one-piece block. Walls and clips depend only on these and the settings, so they suit any design that fits.
+ */
+export const BOX_SIZES: { name: Exclude<BoxSize, 'fit'>; width: number; height: number; depth: number }[] = [
+  { name: 'small', width: 125, height: 125, depth: 100 },
+  { name: 'medium', width: 160, height: 160, depth: 130 },
+  { name: 'large', width: 200, height: 200, depth: 170 },
+]
+/** A fixed foot kit allows for a foot ring this deep, going up in steps of the same, so its walls keep their height. */
+export const FOOT_RING_STEP = 5
+/** Where a fixed box is taller than the cup needs, the slip well carries on up to the top, leaning out this much. */
+export const WELL_EXTENSION_FLARE = 3 * degrees
+
 export function defaultProject(): Project {
   return { mouldType: 'three-part', shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
 }
@@ -164,6 +213,8 @@ const num = (v: unknown, fallback: number, min: number, max: number): number => 
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback
   return Math.min(Math.max(n, min), max)
 }
+
+const oneOf = <T,>(v: unknown, options: T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback)
 
 export function sanitizeShape(raw: Partial<TestCupParams> | undefined): TestCupParams {
   const d = defaultShape()
@@ -214,9 +265,12 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
   const reliefSkin = num(m.reliefSkin, d.reliefSkin, 0.4, boxFloorThickness - 0.5)
   return {
     plasterThickness,
+    blockShape: oneOf<BlockShape>(m.blockShape, ['box', 'octagon', 'round'], d.blockShape),
+    boxSize: oneOf<BoxSize>(m.boxSize, ['fit', 'small', 'medium', 'large'], d.boxSize),
     boxWallThickness: num(m.boxWallThickness, d.boxWallThickness, 0.8, 5),
     boxFloorThickness,
     clipClearance: num(m.clipClearance, d.clipClearance, 0.05, 0.5),
+    clipBrimEars: typeof m.clipBrimEars === 'boolean' ? m.clipBrimEars : d.clipBrimEars,
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),
     reliefSkin,
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.

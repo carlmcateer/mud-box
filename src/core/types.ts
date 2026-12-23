@@ -35,10 +35,18 @@ export type MouldType = 'one-piece' | 'three-part'
  */
 export type FootStyle = 'outside' | 'inset'
 
+/** Outline of the plaster seen down the pot's axis. */
+export type BlockShape = 'box' | 'octagon' | 'round'
+
+/** Sized to fit the design, or one of three fixed sizes whose walls and clips suit any design that fits. */
+export type BoxSize = 'fit' | 'small' | 'medium' | 'large'
+
 /** How the plaster mould and its PLA pieces are sized. All in mm. */
 export interface MouldSettings {
   /** Plaster around the piece: beside it and below the foot. */
   plasterThickness: number
+  blockShape: BlockShape
+  boxSize: BoxSize
   boxWallThickness: number
   /** Thickness of the board under the parting face. */
   boxFloorThickness: number
@@ -52,6 +60,8 @@ export interface MouldSettings {
   keyInset: number
   /** Gap between each clip and the rails it slides over, all round. */
   clipClearance: number
+  /** Thin discs at the corners of each clip jaw's print, to hold it to the bed. Cut off after printing. */
+  clipBrimEars: boolean
   /** Width of each relief cut in the board's underside. */
   reliefCutWidth: number
   /** PLA left between the top of a relief cut and the plaster: the hinge the board bends on. */

@@ -1,8 +1,8 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { AIR, CLIP, RAIL, SEAT } from './defaults'
+import { AIR, CLIP, PRY, RAIL, SEAT } from './defaults'
 import { revolve, REVOLVE_SEGMENTS, type Profile } from './shape'
-import type { MouldSettings } from './types'
+import type { BlockShape, MouldSettings } from './types'
 
 /** How far cutting tools reach past a face they must cut through, so no two faces are coplanar. */
 export const OVERCUT = 1
@@ -31,6 +31,39 @@ export interface Footprint {
    * groove this deep round its middle, formed by a ridge inside the walls.
    */
   round?: { groove: number }
+  /**
+   * An octagon or rounded outline in place of the box: the directions its flats face, in radians round from +x, each
+   * flat `halfWidth` from the middle.
+   */
+  outline?: number[]
+  /**
+   * For a mould side, whose outside is seen end on in (x, y): the directions of the flats between its flank (0) and
+   * its back, up to 45°, the most the walls can lean in and still print. Each is `halfWidth` from the pot's axis.
+   */
+  back?: number[]
+}
+
+/** Every flat of an outline that turns through a full circle, `step` apart. */
+const turns = (count: number) => Array.from({ length: count }, (_, i) => (2 * Math.PI * i) / count)
+const ROUND = turns(REVOLVE_SEGMENTS)
+const LEAN = Math.PI / 4 + 1e-6
+
+/** Outline and back for each block shape. `sides` is a mould side's outline with both halves together, seen down the pot's axis. */
+export const FACETS: Record<BlockShape, { whole?: number[]; sides?: number[]; back?: number[] }> = {
+  box: {},
+  octagon: { whole: turns(8), sides: turns(8), back: [Math.PI / 4] },
+  round: {
+    whole: ROUND,
+    // Round up to 45°, then flat across the back (±z here), where the sides are poured.
+    sides: ROUND.filter((q) => Math.abs(Math.sin(q)) <= Math.sin(LEAN) || Math.abs(Math.cos(q)) < 1e-6),
+    back: ROUND.filter((q) => q > 0 && q <= LEAN),
+  },
+}
+
+/** Where two flats meet, each given by its direction and its distance from the middle. */
+const meet = (a: number, ra: number, b: number, rb: number): [number, number] => {
+  const d = Math.sin(b - a)
+  return [(ra * Math.sin(b) - rb * Math.sin(a)) / d, (rb * Math.cos(a) - ra * Math.cos(b)) / d]
 }
 
 /**
@@ -44,6 +77,10 @@ export function blockOutline(foot: Footprint, chamfer: number, inset: number, sq
       const q = (2 * Math.PI * i) / REVOLVE_SEGMENTS
       return [r * Math.cos(q), zc + r * Math.sin(q)]
     })
+  }
+  if (foot.outline) {
+    const r = foot.halfWidth - inset
+    return foot.outline.map((q, i, all) => meet(q, r, all[(i + 1) % all.length], r)).map(([x, z]) => [x, z + (foot.zMin + foot.zMax) / 2])
   }
   const x = foot.halfWidth - inset
   const low = foot.zMin + (squareEnds ? 0 : inset)
@@ -81,15 +118,35 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Convex solid through outlines at given heights. */
   const loft = (...rings: Vec3[][]) => tmp(Manifold.hull(rings.flat()))
   /**
+   * The space inside a side's leaning flats, grown by `o`, with the same bevel where they meet the two ends. It is
+   * open wherever the box already ends the block: 1 mm clear of the flanks and the ends, and past the back.
+   */
+  const withinBack = (back: number[], o: number) => {
+    const section = (grow: number, z: number): Vec3[] => {
+      const r = halfWidth + grow
+      const flats: [number, number][] = [[0, r + 1], ...back.map((q): [number, number] => [q, r])]
+      const right: [number, number][] = [[r + 1, -60], ...flats.slice(1).map(([q, d], i) => meet(flats[i][0], flats[i][1], q, d)), [2, Math.SQRT2 * r - 2]]
+      return right.flatMap(([x, y]): Vec3[] => [[x, y, z], [-x, y, z]])
+    }
+    if (chamfer === 0) return loft(section(o, zMin - o - 1), section(o, zMax + o + 1))
+    const lean = o * (Math.SQRT2 - 1)
+    return loft(section(lean - chamfer - 1, zMin - o - 1), section(o, zMin + chamfer - lean), section(o, zMax - chamfer + lean), section(lean - chamfer - 1, zMax + o + 1))
+  }
+  /**
    * The bevelled block grown by `o` all round, from y0 up: straight, then leaning in by the chamfer, then straight up
    * to y1. `rise` lifts the lean, so an outer skin keeps its thickness across the slope.
    */
-  const stack = (o: number, rise: number, y0: number, y1: number) =>
-    tmp(
-      loft(outlineAt(-o, y0), outlineAt(-o, depth - chamfer + rise), outlineAt(chamfer - o, depth + rise)).add(
-        loft(outlineAt(chamfer - o, y0), outlineAt(chamfer - o, y1)),
-      ),
-    )
+  const stack = (o: number, rise: number, y0: number, y1: number) => {
+    let body = loft(outlineAt(-o, y0), outlineAt(-o, depth - chamfer + rise), outlineAt(chamfer - o, depth + rise))
+    let collar = loft(outlineAt(chamfer - o, y0), outlineAt(chamfer - o, y1))
+    if (foot.back) {
+      body = tmp(body.intersect(withinBack(foot.back, o)))
+      // The collar rises from the flat across the back.
+      const across = Math.SQRT2 * halfWidth - depth + o
+      collar = tmp(collar.intersect(box([-across, y0 - 1, zMin - o - 1], [across, y1 + 1, zMax + o + 1])))
+    }
+    return tmp(body.add(collar))
+  }
   /** Trims a stack to the bevel round the bottom edge, where the plaster meets the board. */
   const bottomBevel = (y0: number) => {
     const edge = outlineAt(bottom, 0, squareEnds)
@@ -128,7 +185,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const body = [boardEdge(SEAT.fit, -floor, 0)]
     // Kept inside the bevels, whose PLA belongs to the walls: the board stays flat there and free to flex.
     if (piece) {
-      const over = loft(outlineAt(chamfer + 0.5, 0, squareEnds), outlineAt(chamfer + 0.5, piece.top, squareEnds))
+      let over = loft(outlineAt(chamfer + 0.5, 0, squareEnds), outlineAt(chamfer + 0.5, piece.top, squareEnds))
+      if (foot.back) over = tmp(over.intersect(withinBack(foot.back, -0.5)))
       body.push(tmp(over.intersect(box([-halfWidth, -1, zMin + SEAT.fit], [halfWidth, piece.top + 1, zMax - SEAT.fit]))))
     }
     let reach = box([-halfWidth, -floor - OVERCUT, zMin - 1], [halfWidth, -m.reliefSkin, zMax + 1])
@@ -176,7 +234,19 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** One rail half for the left wall on the high-z side, in (x, d), reaching in to the collar so it backs the lean. */
   const inTo = -w - chamfer
   const railSection = cs(new CrossSection([[[0, inTo], [0, L], [-F - P, L], [-F - P, beadFrom + P], [-F, beadFrom], [-F, inTo]]]))
-  const railHigh = tmp(tmp(Manifold.extrude(cs(railSection.mirror([0, 1])), full + floor)).rotate([-90, 0, 0]).translate([0, -floor, zMax + w]))
+  const wholeRail = tmp(tmp(Manifold.extrude(cs(railSection.mirror([0, 1])), full + floor)).rotate([-90, 0, 0]).translate([0, -floor, zMax + w]))
+  /** A pry slot's share of this rail, from y0 to y1, under a 45° roof so it prints without supports. */
+  const prySlot = (y0: number, y1: number) => {
+    const slope = (PRY.mouth - PRY.inner) / (L - PRY.from)
+    const ring = (share: number, y: number) =>
+      ([[1, PRY.from], [-PRY.inner * share, PRY.from], [-(PRY.mouth + slope) * share, L + 1], [1, L + 1]] as const).map(([x, d]): Vec3 => [x, y, zMax + w + d])
+    return loft(ring(1, y0), ring(1, y1), ring(0, y1 + PRY.mouth + slope + 0.05))
+  }
+  const slots = [prySlot(full - PRY.height, full + 1)]
+  // A second near the bench, if the walls are tall enough for both.
+  const lowTop = -floor + PRY.lowFrom + PRY.height
+  if (full - PRY.height - lowTop >= PRY.between + PRY.mouth) slots.push(prySlot(lowTop - PRY.height, lowTop))
+  const railHigh = tmp(Manifold.difference([wholeRail, ...slots]))
   const zc = (zMin + zMax) / 2
   const flip = (x: Manifold) => tmp(tmp(x.translate([0, 0, -zc])).mirror([0, 0, 1])).translate([0, 0, zc])
   const railLow = tmp(flip(railHigh))
@@ -264,10 +334,33 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const gripAt = (inset: number) =>
     cs(cs(cs(CrossSection.square([2 * (gw - gr), CLIP.gripHeight - 2 * gr])).translate([-gw + gr, jawTop + gr])).offset(gr - inset, 'Round', 2, 48))
   const gripOut = spineIn + CLIP.gripThickness
-  const grip = tmp(
+  const bar = tmp(
     Manifold.hull([flat(gripAt(CLIP.bevel), spineIn, gripOut), flat(gripAt(0), spineIn + CLIP.bevel, gripOut - CLIP.bevel)]),
   )
-  const handle = tmp(Manifold.difference([tmp(flat(poly(outline), spineIn, spineOut).add(grip)), prongSlot, slotEnd]))
+  // A shallow groove for a finger each side of the spine, where the pull bears, with its edges eased.
+  const fingerRadius = (CLIP.grooveHalf ** 2 + CLIP.grooveDepth ** 2) / (2 * CLIP.grooveDepth)
+  const round = (r: number, z0: number, z1: number, r1 = r) => tmp(tmp(Manifold.cylinder(z1 - z0, r, r1, 96)).translate([0, 0, z0]))
+  const gb = CLIP.grooveBevel
+  const finger = tmp(
+    Manifold.union([
+      round(fingerRadius, spineIn - 1, gripOut + 1),
+      round(fingerRadius + gb + 1, spineIn - 1, spineIn + gb, fingerRadius),
+      round(fingerRadius, gripOut - gb, gripOut + 1, fingerRadius + gb + 1),
+    ]),
+  )
+  const grip = tmp(Manifold.difference([bar, ...[-1, 1].map((s) => tmp(finger.translate([s * CLIP.grooveAt, jawTop + CLIP.grooveDepth - fingerRadius, 0])))]))
+  // The key for the pry slots, on one end of the grip: a wedge lying on the bed, flared where it joins.
+  const keyMid = jawTop + CLIP.gripHeight / 2
+  const kw = PRY.keyWidth / 2
+  const keyAt = (x: number, half: number, thick: number) => [-half, half].flatMap((y): Vec3[] => [[x, keyMid + y, spineIn], [x, keyMid + y, spineIn + thick]])
+  const keyThick = (out: number) => PRY.keyRoot + ((PRY.keyTip - PRY.keyRoot) * out) / PRY.keyLength
+  const key = tmp(
+    Manifold.union([
+      loft(keyAt(gw - 4, kw, PRY.keyRoot), keyAt(gw, kw, PRY.keyRoot), keyAt(gw + PRY.keyLength - 1, kw, keyThick(PRY.keyLength - 1)), keyAt(gw + PRY.keyLength, kw - 1, PRY.keyTip)),
+      loft(keyAt(gw - 4, kw + 1, PRY.keyRoot), keyAt(gw, kw + 1, PRY.keyRoot), keyAt(gw + 0.9, kw - 0.5, keyThick(1))),
+    ]),
+  )
+  const handle = tmp(Manifold.difference([tmp(Manifold.union([flat(poly(outline), spineIn, spineOut), grip, key])), prongSlot, slotEnd]))
 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
   const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - w])), tmp(x.translate([0, 0, zMax + w]))] as const

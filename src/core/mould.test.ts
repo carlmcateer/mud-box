@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
-import { AIR, defaultProject, FOOT, MIN_DRAFT, normalizeProject, RAIL, SEAT } from './defaults'
+import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAT } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
@@ -11,6 +11,9 @@ let api: ManifoldApi
 let solids: MouldSolids
 let onePiece: MouldSolids
 let insetFoot: MouldSolids
+/** The other block shapes, by mould type and shape. */
+const shaped = new Map<string, MouldSolids>()
+const SHAPED = (['octagon', 'round'] as const).flatMap((shape) => (['three-part', 'one-piece'] as const).map((type) => ({ shape, type, key: `${type}, ${shape}` })))
 /** A three-part mould's finished plaster, put together round the cup: side A, side B, foot. */
 const plaster = new Map<MouldSolids, Manifold[]>()
 const project = defaultProject()
@@ -22,12 +25,14 @@ beforeAll(async () => {
   solids = buildMouldSolids(api, project)
   onePiece = buildMouldSolids(api, { ...project, mouldType: 'one-piece' })
   insetFoot = buildMouldSolids(api, { ...project, mould: { ...project.mould, footStyle: 'inset' } })
+  for (const { shape, type, key } of SHAPED) shaped.set(key, buildMouldSolids(api, { ...project, mouldType: type, mould: { ...project.mould, blockShape: shape } }))
   for (const s of [solids, insetFoot]) plaster.set(s, s.pours.map((p) => placeInCup(p.plaster, p.toCup)))
 })
 afterAll(() => {
   deleteSolids(solids)
   deleteSolids(onePiece)
   deleteSolids(insetFoot)
+  for (const s of shaped.values()) deleteSolids(s)
   for (const parts of plaster.values()) for (const m of parts) m.delete()
 })
 
@@ -180,7 +185,10 @@ describe.each([
   ['three-part', () => solids],
   ['three-part, inset foot', () => insetFoot],
   ['one-piece', () => onePiece],
-] as const)('PLA pieces, %s mould', (_type, get) => {
+  ...SHAPED.map(({ key }) => [key, () => shaped.get(key)!] as const),
+] as const)('PLA pieces, %s mould', (type, get) => {
+  /** Checks that measure the box's own faces; 'block shapes' covers the others. */
+  const boxIt = it.skipIf(shaped.has(type) || SHAPED.some((s) => s.key === type))
   it('are each one valid solid', () => {
     const mould = get()
     // A clip jaw has a tunnel for its handle, and a board with an air valve has its bore. Nothing else has a hole.
@@ -202,7 +210,7 @@ describe.each([
     }
   })
 
-  it('close every side of the poured plaster except the open top', () => {
+  boxIt('close every side of the poured plaster except the open top', () => {
     for (const s of get().pours) {
       // Nudge the plaster each way: it must run into PLA across most of that face. Upwards it is free to rise only
       // once the walls are off, because they hook over the chamfer.
@@ -217,7 +225,7 @@ describe.each([
     }
   })
 
-  it('bevel every outside edge of the plaster, bar the ends of the seam', () => {
+  boxIt('bevel every outside edge of the plaster, bar the ends of the seam', () => {
     const mould = get()
     const e = edgeChamfer
     for (const s of mould.pours) {
@@ -255,7 +263,7 @@ describe.each([
     }
   })
 
-  it('chamfer the plaster at 45° and add a straight collar to sand off', () => {
+  boxIt('chamfer the plaster at 45° and add a straight collar to sand off', () => {
     const mould = get()
     for (const s of mould.pours) {
       const { halfWidth, zMin, zMax, depth } = s.foot
@@ -278,7 +286,7 @@ describe.each([
     }
   })
 
-  it('walls have the set thickness all the way up, and stand from the plate to the top of the poured plaster', () => {
+  boxIt('walls have the set thickness all the way up, and stand from the plate to the top of the poured plaster', () => {
     for (const s of get().pours) {
       const { halfWidth, zMin, zMax, depth } = s.foot
       const wall = s.walls[0]
@@ -341,6 +349,53 @@ describe.each([
     }
   })
 
+  it('handles have a finger groove each side of the stem, on the side you pull against', () => {
+    for (const { solid } of get().print.filter((p) => p.kind === 'handle')) {
+      const { max } = solid.boundingBox()
+      const under = (x: number) => Math.min(...solid.rayCast([x, max[1] - 40, 4], [x, max[1] + 1, 4]).map((hit) => hit.position[1]))
+      // The key adds its length to one end, so the stem is that much off the middle of the print.
+      const stem = max[0] - PRY.keyLength - CLIP.gripWidth / 2
+      const flat = max[1] - CLIP.gripHeight
+      for (const side of [-1, 1]) {
+        expect(under(stem + side * CLIP.grooveAt)).toBeCloseTo(flat + CLIP.grooveDepth, 1)
+        expect(under(stem + side * 11.3)).toBeCloseTo(flat, 1)
+      }
+    }
+  })
+
+  it('the key on a handle fits the pry slots at both seams, and turning it spreads the walls', () => {
+    const mould = get()
+    for (const s of mould.pours) {
+      const handle = mould.print.find((p) => p.kind === 'handle' && p.name.startsWith(s.name.startsWith('side') ? 'side' : s.name))!.solid
+      const { max } = handle.boundingBox()
+      const top = s.foot.depth + sandingAllowance
+      const centres = [top - PRY.height / 2, -s.floorThickness + PRY.lowFrom + PRY.height / 2].slice(0, top + s.floorThickness > 45 ? 2 : 1)
+      const lean = (Math.atan((PRY.keyRoot - PRY.keyTip) / PRY.keyLength) * 90) / Math.PI
+      for (const y of centres)
+        for (const end of [-1, 1]) {
+          // The key's tip at the origin and pointing in, then turned by `turn` and put in the slot.
+          const inSlot = (turn: number) => {
+            const steps: ((m: Manifold) => Manifold)[] = [
+              (m) => m.translate([-max[0], -(max[1] - 12), -PRY.keyTip / 2]),
+              (m) => m.rotate([0, 90 - lean, 0]),
+              (m) => m.rotate([0, end === 1 ? 0 : 180, 0]),
+              (m) => m.rotate([0, 0, turn]),
+              (m) => m.translate([0, y, end === 1 ? s.foot.zMax + w + PRY.from + 0.6 : s.foot.zMin - w - PRY.from - 0.6]),
+            ]
+            return steps.reduce((m, step, i) => { const next = step(m); if (i > 0) m.delete(); return next }, handle)
+          }
+          const apart = (key: Manifold, gap: number) => s.walls.reduce((sum, wall, i) => sum + moved(wall, [(i === 0 ? -1 : 1) * gap, 0, 0], (m) => overlap(m, key)), 0)
+          using(inSlot(0), (key) => expect(apart(key, 0)).toBeLessThan(0.01))
+          using(inSlot(35), (key) => {
+            expect(apart(key, 0)).toBeGreaterThan(5)
+            expect(apart(key, 1.5)).toBeGreaterThan(0.5)
+            // It only ever meets the walls, never the plaster.
+            expect(overlap(key, s.poured)).toBeLessThan(0.01)
+          })
+        }
+    }
+  })
+
   it('the board is held in the ring of walls: it cannot shift, lift or drop out', () => {
     for (const s of get().pours) {
       const ring = api.Manifold.union(s.walls[0], s.walls[1])
@@ -377,7 +432,7 @@ describe.each([
           expect(Math.max(...hits)).toBeCloseTo(AIR.radius + AIR.surround, 1)
         } else expect(hits).toHaveLength(0)
         // At each end of the plaster and through the middle. Beside the axis, stay clear of the slip well's flank.
-        const zs = s.foot.squareEnds ? (x === 0 ? [-5.5, project.shape.bellyHeight, h + 14] : [-5.5, project.shape.bellyHeight, h - 2]) : [s.foot.zMin + 7, 20, s.foot.zMax - 7]
+        const zs = s.foot.squareEnds ? (x === 0 ? [-5.5, project.shape.bellyHeight, h + 14] : [-5.5, project.shape.bellyHeight, h - 2]) : s.foot.outline && x !== 0 ? [-20, 20] : [s.foot.zMin + 7, 20, s.foot.zMax - 7]
         for (const z of zs) {
           const ys = s.board.rayCast([x, min[1] - 1, z], [x, max[1] + 1, z]).map((hit) => hit.position[1])
           expect(ys).toHaveLength(2)
@@ -398,6 +453,119 @@ describe.each([
       expect(worstOverhang(toArrays(solid), kind === 'board' && name !== 'foot-board' ? cut : undefined), name).toBeLessThanOrEqual(45.01)
     }
   })
+})
+
+describe.each(SHAPED)('block shapes: $type $shape', ({ type, shape, key }) => {
+  const box = () => (type === 'one-piece' ? onePiece : solids)
+  const get = () => shaped.get(key)!
+
+  it('saves plaster without changing the cavity', () => {
+    expect(get().cavity.volume()).toBeCloseTo(box().cavity.volume(), 3)
+    get().pours.forEach((p, i) => expect(p.poured.volume()).toBeLessThan(box().pours[i].poured.volume() * 0.87))
+    if (shape === 'round') get().pours.forEach((p, i) => expect(p.poured.volume()).toBeLessThan(shaped.get(`${type}, octagon`)!.pours[i].poured.volume()))
+  })
+
+  it('has flats the set distance from the middle, behind walls of the set thickness, bevelled at both ends', () => {
+    for (const { foot, plaster: part, walls } of get().pours) {
+      const { halfWidth: r, zMin, zMax, depth } = foot
+      const zc = (zMin + zMax) / 2
+      // Directions square to flats on the left wall, and the point each is measured through. The seam is at x = 0.
+      const lines = foot.back
+        ? // Above the bevel along the seam, which trims the first few flats of a curve.
+          foot.back.filter((q) => r * Math.sin(q) > edgeChamfer + 1).map((q) => ({ n: [-Math.cos(q), Math.sin(q), 0], o: [0, 0, zc], end: [0, 0, 1], ends: (zMax - zMin) / 2 }))
+        : foot.outline!.filter((q) => Math.cos(q) < -0.3).map((q) => ({ n: [Math.cos(q), 0, Math.sin(q)], o: [0, depth / 2, zc], end: [0, 1, 0], ends: depth / 2 }))
+      expect(lines.length).toBeGreaterThan(0)
+      for (const { n, o, end, ends } of lines) {
+        const at = (d: number, up = 0) => n.map((v, i) => o[i] + v * d + end[i] * up) as [number, number, number]
+        const reach = (m: Manifold, up = 0) => m.rayCast(at(r + 30, up), at(r - 10, up)).map((hit) => hit.position.reduce((sum, v, i) => sum + (v - o[i]) * n[i], 0))
+        expect(Math.max(...reach(part))).toBeCloseTo(r, 2)
+        const wall = reach(walls[0])
+        expect(Math.min(...wall)).toBeCloseTo(r, 2)
+        expect(Math.max(...wall)).toBeCloseTo(r + w, 2)
+        for (const s of [-1, 1]) expect(Math.max(...reach(part, s * (ends - edgeChamfer / 2)))).toBeCloseTo(r - edgeChamfer / 2, 2)
+      }
+    }
+  })
+
+  it('is closed on every side but the open top', () => {
+    for (const s of get().pours) {
+      const pla = api.Manifold.union([s.board, ...s.walls])
+      for (const v of [[0.1, 0, 0], [-0.1, 0, 0], [0, 0, 0.1], [0, 0, -0.1], [0, -0.1, 0], [0, 0.1, 0]] as [number, number, number][])
+        expect(moved(s.poured, v, (m) => overlap(m, pla))).toBeGreaterThan(20)
+      pla.delete()
+    }
+  })
+
+  it.runIf(type === 'three-part')('goes together round the cup without overlaps', () => {
+    const parts = get().pours.map((p) => placeInCup(p.plaster, p.toCup))
+    parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(1)))
+    for (const m of parts) expect(overlap(m, get().cavity)).toBeLessThan(1)
+    // The foot's outline is the sides' own, but for the bevel along their seam.
+    const above = (m: Manifold, z: number) => using(m.trimByPlane([0, 0, 1], z), (t) => t.boundingBox())
+    const [a, b, foot] = parts
+    const both = api.Manifold.union(a, b)
+    const [s, f0] = [above(both, 20), foot.boundingBox()]
+    for (const i of [0, 1]) expect(Math.abs(s.max[i] - s.min[i] - f0.max[i] + f0.min[i])).toBeLessThan(0.5)
+    both.delete()
+    parts.forEach((m) => m.delete())
+  })
+})
+
+describe('fixed box sizes', () => {
+  /** Volume and size of every wall, jaw and handle, which must match for the pieces to swap. */
+  const kit = (p: Parameters<typeof normalizeProject>[0]) => {
+    const { print, ...rest } = buildMouldSolids(api, normalizeProject(p))
+    const shared = print.filter((x) => ['wall', 'clip', 'handle'].includes(x.kind)).map((x) => {
+      const bb = x.solid.boundingBox()
+      return [x.name, x.solid.volume().toFixed(1), ...bb.max.map((v, i) => (v - bb.min[i]).toFixed(2))].join(' ')
+    })
+    const pours = rest.pours.map((q) => q.foot)
+    const note = rest.boxNote
+    deleteSolids({ print, ...rest })
+    return { shared, pours, note }
+  }
+
+  it('give two different designs the same walls and clips', () => {
+    for (const blockShape of ['box', 'octagon', 'round']) {
+      const mould = { blockShape, boxSize: 'medium' }
+      const one = kit({ mouldType: 'three-part', mould })
+      const two = kit({ mouldType: 'three-part', mould, shape: { height: 105, footDiameter: 40, bellyDiameter: 85, bellyHeight: 60, rimDiameter: 74, footRingDepth: 1.5 } })
+      expect(one.note).toBeNull()
+      expect(two.note).toBeNull()
+      expect(two.shared).toEqual(one.shared)
+      expect(kit({ mouldType: 'one-piece', mould, taperedCup: { height: 60, rimDiameter: 70, footDiameter: 45 } }).shared).toEqual(kit({ mouldType: 'one-piece', mould }).shared)
+    }
+  }, 60_000)
+
+  it('make the blocks the set size', () => {
+    for (const { name, width, height, depth } of BOX_SIZES) {
+      const small = { height: 40, footDiameter: 30, bellyDiameter: 45, bellyHeight: 15, rimDiameter: 40 }
+      const [side] = kit({ mouldType: 'three-part', mould: { boxSize: name }, shape: small }).pours
+      expect(2 * side.halfWidth).toBeCloseTo(width, 6)
+      expect(side.zMax - side.zMin).toBeCloseTo(height, 6)
+      const [one] = kit({ mouldType: 'one-piece', mould: { boxSize: name }, taperedCup: { height: 40, rimDiameter: 50, footDiameter: 35 } }).pours
+      expect(2 * one.halfWidth).toBeCloseTo(width, 6)
+      expect(one.depth).toBeCloseTo(depth, 6)
+    }
+  }, 60_000)
+
+  it('move up a size, or to one that fits, when the design is too big, and say so', () => {
+    const tall = { height: 120 }
+    const up = kit({ mould: { boxSize: 'small' }, shape: tall })
+    expect(up.note).toContain('medium')
+    expect(2 * up.pours[0].halfWidth).toBe(160)
+    expect(kit({ mould: { boxSize: 'small' }, shape: { height: 280 } }).note).toContain('sized to fit')
+    expect(kit({ mould: { boxSize: 'fit' }, shape: tall }).note).toBeNull()
+  }, 60_000)
+
+  it('stay valid in every shape and size', () => {
+    for (const blockShape of ['box', 'octagon', 'round'])
+      for (const boxSize of ['small', 'medium', 'large'])
+        for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
+          const r = buildMould(api, normalizeProject({ mouldType, mould: { blockShape, boxSize, footStyle } }))
+          expect(r.warnings.filter((x) => !x.includes('too big')), JSON.stringify([blockShape, boxSize, mouldType, footStyle])).toEqual([])
+        }
+  }, 90_000)
 })
 
 describe('side boards', () => {
@@ -504,6 +672,36 @@ describe.each([
   })
 })
 
+describe('brim ears', () => {
+  it('hold every clip jaw at its corners, thin, clear of its hole, and can be left off', () => {
+    for (const mouldType of ['one-piece', 'three-part'] as const) {
+      const on = buildMouldSolids(api, { ...project, mouldType })
+      const off = buildMouldSolids(api, { ...project, mouldType, mould: { ...project.mould, clipBrimEars: false } })
+      on.print.forEach((p, i) => {
+        const plain = off.print[i].solid
+        if (p.kind !== 'clip') return expect(p.solid.volume()).toBeCloseTo(plain.volume(), 3)
+        expect(pieceCount(p.solid)).toBe(1)
+        expect(p.solid.genus()).toBe(1)
+        const ears = p.solid.subtract(plain)
+        // Four separate ears, all on the bed and outside the jaw.
+        expect(pieceCount(ears)).toBe(4)
+        const e = ears.boundingBox()
+        const j = plain.boundingBox()
+        expect(e.min[2]).toBeCloseTo(0, 4)
+        expect(e.max[2]).toBeCloseTo(EARS.thickness, 4)
+        for (const axis of [0, 1]) {
+          expect(j.min[axis] - e.min[axis]).toBeCloseTo(EARS.out + EARS.radius, 1)
+          expect(e.max[axis] - j.max[axis]).toBeCloseTo(EARS.out + EARS.radius, 1)
+        }
+        expect(p.solid.rayCast([0, 0, -1], [0, 0, 1]).length).toBe(plain.rayCast([0, 0, -1], [0, 0, 1]).length)
+        ears.delete()
+      })
+      deleteSolids(on)
+      deleteSolids(off)
+    }
+  }, 30_000)
+})
+
 describe('air release', () => {
   it('can be left out, and is when the foot is too small', () => {
     for (const mouldType of ['one-piece', 'three-part'] as const) {
@@ -547,13 +745,13 @@ describe('buildMould', () => {
       { taperedCup: { height: 200, rimDiameter: 250, footDiameter: 250, footRadius: 99 } },
       { mould: { boxFloorThickness: 1.5, reliefSkin: 9, reliefCutWidth: 3, clipClearance: 0.5 } },
     ]) {
-      for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
+      for (const blockShape of ['box', 'octagon', 'round']) for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
         // A wild shape may well need supports, and says so; everything must still come out valid.
-        const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle } }))
-        expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release')), JSON.stringify([mouldType, footStyle, raw])).toEqual([])
+        const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle, blockShape } }))
+        expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release')), JSON.stringify([blockShape, mouldType, footStyle, raw])).toEqual([])
       }
     }
-  }, 60_000)
+  }, 180_000)
 })
 
 describe('normalizeProject', () => {

@@ -1,6 +1,6 @@
 import { Box, Cylinder, Droplets, KeyRound, Paperclip, RotateCcw, Wind } from 'lucide-react'
-import { MAX_KEY_SLOPE, maxEdgeChamfer } from '../core/defaults'
-import type { FootStyle, MouldResult, MouldType, PartName } from '../core/types'
+import { BOX_SIZES, MAX_KEY_SLOPE, maxEdgeChamfer } from '../core/defaults'
+import type { BlockShape, BoxSize, FootStyle, MouldResult, MouldType, PartName } from '../core/types'
 import { useStore } from '../state/store'
 import { Button, NumberField, Section, Segmented } from './controls'
 
@@ -22,6 +22,13 @@ const PIECE_LABEL: Record<string, string> = {
   'one-piece-wall': 'Wall',
   'one-piece-clip-jaw': 'Clip jaw (upright)',
   'one-piece-clip-handle': 'Clip handle (flat)',
+}
+/** What the chosen box means for this kind of mould. */
+function boxHint(size: BoxSize, onePiece: boolean): string {
+  const box = BOX_SIZES.find((b) => b.name === size)
+  if (!box) return 'Sized to fit this design, so its walls and clips may not fit another.'
+  const spare = onePiece ? 'Spare depth goes into the plaster under the foot' : 'Spare height makes the slip well taller, but you only need to fill it as far as usual'
+  return `Plaster ${box.width} mm across and ${onePiece ? `${box.depth} mm deep` : `${box.height} mm tall`}. Walls and clips fit any design in this size, if the shape and the settings below stay the same. ${spare}. The plaster can be up to a third thinner than set beside the cup.`
 }
 const PART_LABEL: Record<PartName, string> = { 'side-a': 'side A ', 'side-b': 'side B ', foot: 'foot ', 'one-piece': '' }
 
@@ -50,8 +57,8 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
       </div>
       <p className="mx-3 mb-3 rounded-lg border border-line bg-panel-2 p-2.5 text-[12px] leading-snug text-muted">
         <strong className="text-fg">{onePiece ? 'To cast it:' : 'Each part:'}</strong> push a handle down through each clip jaw until it snaps. Close two walls round the board, so the bead on its edge sits in their groove, and slide a clip down each
-        rail. Pour to the top of the walls. Once set, pull the clips up by their handles, pull the walls off sideways (they
-        hook over the chamfer, so they won't lift), then lift the plaster off the board. If it grips, flex the board along
+        rail. Pour to the top of the walls. Once set, pull the clips up by their handles. Push the key on the end of a handle into the slots in the seams and
+        turn it gently, using the clip as a lever, to spread the walls. Pull them off sideways (they hook over the chamfer, so they won't lift), then lift the plaster off the board. If it grips, flex the board along
         its relief cuts. Sand the raised top back to the chamfer.
         {!onePiece && (mould.footStyle === 'inset'
           ? ' To cast a cup, close the sides round the foot part, so their ridge sits in its groove, and strap them. To open the mould, pull the sides apart, then take the foot off the cup.'
@@ -95,6 +102,48 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
       )}
 
       <Section title="Plaster, board and walls" icon={<Box size={15} />}>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">Shape</span>
+            <Segmented<BlockShape>
+              value={mould.blockShape}
+              onChange={(v) => setMould({ blockShape: v })}
+              options={[
+                { value: 'box', label: 'Box', title: 'Square corners: the simplest walls, and the most plaster' },
+                { value: 'octagon', label: 'Octagon', title: 'Eight sides: less plaster, more even in thickness' },
+                { value: 'round', label: 'Round', title: 'Round: the least plaster' },
+              ]}
+            />
+          </div>
+          <p className="text-[11px] leading-snug text-muted">
+            {mould.blockShape === 'box'
+              ? 'Uses the most plaster, but strapping and stacking are easy.'
+              : mould.blockShape === 'octagon'
+                ? 'Less plaster, and a more even thickness round the cup, so it dries more evenly.'
+                : onePiece
+                  ? 'The least plaster, and an even thickness all round the cup.'
+                  : 'The least plaster. The sides have a flat back, because that is where they are poured.'}
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">Box size</span>
+            <Segmented<BoxSize>
+              value={mould.boxSize}
+              onChange={(v) => setMould({ boxSize: v })}
+              options={[
+                { value: 'fit', label: 'Fit', title: 'Sized to fit this design' },
+                { value: 'small', label: 'S', title: 'Small fixed box' },
+                { value: 'medium', label: 'M', title: 'Medium fixed box' },
+                { value: 'large', label: 'L', title: 'Large fixed box' },
+              ]}
+            />
+          </div>
+          <p className="text-[11px] leading-snug text-muted">
+            {boxHint(mould.boxSize, onePiece)}
+            {!onePiece && mould.boxSize !== 'fit' && mould.footStyle === 'inset' && ' An inset foot has its own walls, which follow the foot diameter.'}
+          </p>
+        </div>
         <NumberField label="Plaster thickness" unit="mm" value={mould.plasterThickness} min={15} max={80} onChange={(v) => setMould({ plasterThickness: v })} hint="Beside the piece and under its foot." />
         <NumberField label="Edge chamfer" unit="mm" value={mould.edgeChamfer} min={0} max={Math.floor(maxEdgeChamfer(mould) * 2) / 2} step={0.5} onChange={(v) => setMould({ edgeChamfer: v })} hint={onePiece ? '45° bevel on every outside edge of the plaster.' : '45° bevel on every outside edge of the plaster, except across the ends of the seam, where it would cut into the slip well and the foot.'} />
         <NumberField label="Sanding allowance" unit="mm" value={mould.sandingAllowance} min={1} max={20} step={0.5} onChange={(v) => setMould({ sandingAllowance: v })} hint="Extra plaster above the chamfer. Sand it back until you reach the chamfer's edge." />
@@ -144,6 +193,18 @@ export function Sidebar({ result, busy, error }: { result: MouldResult | null; b
 
       <Section title="Clips and relief cuts" icon={<Paperclip size={15} />}>
         <NumberField label="Clip clearance" unit="mm" value={mould.clipClearance} min={0.05} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} hint="Gap between each clip and its rail, all round. Loosen it if the clips are hard to slide on." />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted">Brim ears</span>
+          <Segmented<'on' | 'off'>
+            value={mould.clipBrimEars ? 'on' : 'off'}
+            onChange={(v) => setMould({ clipBrimEars: v === 'on' })}
+            options={[
+              { value: 'off', label: 'Off', title: 'Leave the ears off the clip jaws' },
+              { value: 'on', label: 'On', title: 'Add an ear at each corner of the clip jaws' },
+            ]}
+          />
+        </div>
+        <p className="text-[11px] leading-snug text-muted">Thin discs that hold the tall clip jaws to the bed, so they need no brim in your slicer. Cut them off flush after printing.</p>
         <p className="text-[11px] leading-snug text-muted">Print every piece the way up it comes in its file. Jaws stand up and handles lie flat so their layers run along the load. The cup always stands up, so its layers ring the pot and leave no steps in the plaster.</p>
         <NumberField label="Relief cut width" unit="mm" value={mould.reliefCutWidth} min={0.4} max={3} step={0.1} onChange={(v) => setMould({ reliefCutWidth: v })} />
         <NumberField label="Relief cut skin" unit="mm" value={mould.reliefSkin} min={0.4} max={mould.boxFloorThickness - 0.5} step={0.1} onChange={(v) => setMould({ reliefSkin: v })} hint="PLA left over each cut, under the plaster: the hinge the board flexes on. Thinner bends more easily but may leak." />
