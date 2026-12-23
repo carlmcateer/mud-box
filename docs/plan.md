@@ -1,0 +1,125 @@
+# Mud Box: plan
+
+Draft 1, 23 December 2026
+
+Mud Box turns a pottery shape into a set of 3D-printable PLA mould boxes. You print the boxes, pour plaster into them, and the plaster parts assemble into a multi-part mould for slip casting.
+
+**Shape → PLA mould boxes → plaster mould parts → slip-cast piece**
+
+Items marked **[proposed]** are suggestions still to be agreed. Items marked **[test]** are starting values that need a real print or pour to confirm.
+
+## 1. Scope
+
+### Version 1
+
+- Load a shape from STL, STEP or a Mud Wire session file (`.mudwire`).
+- Scale it up for clay shrinkage, so the fired piece comes out at the size you asked for.
+- Split it into a 2-part mould (two sides) or a 3-part mould (two sides and a base).
+- Check whether each plaster part can pull away cleanly, and highlight where it can't.
+- Generate one PLA box per plaster part, with:
+  - thin walls that flex, plus relief slits to help release
+  - registration keys, so the plaster parts line up
+  - a pour opening with a reservoir for slip
+  - a fill line at the top of each box
+  - chamfers on the box edges, to cut cleanup
+  - embossed text on the outside: part name, plaster weight and water weight
+  - the part name on the plaster itself
+- Export STL and 3MF for a normal slicer.
+- Show a clear notice that mould release must be applied to the PLA before pouring.
+
+### Not in version 1
+
+- Drawing shapes inside the app (see decision 1)
+- Handles, spouts and other shapes that need four or more parts
+- Curved or stepped parting surfaces
+- Several pieces in one mould
+- Slicing or G-code: the slicer handles that
+
+## 2. How the boxes work
+
+**Side parts.** The floor of the box is the parting plane. Half of the shape rises from it as a solid, with four walls around it and an open top. Plaster is poured in up to the fill line.
+
+**Base part (3-part moulds).** The floor is the horizontal plane at the foot of the piece. A recessed foot becomes a dip in the floor, so the plaster base rises to fill it.
+
+**Keys.** A bump in one box makes a hollow in its plaster part. A matching dip in the other box makes the bump that fits it, slightly smaller for clearance.
+
+**One check covers two problems.** If a side part has no undercuts in its pull direction, its half-shape also has no overhangs when printed on the box floor. So a box that releases should also print without supports. The keys, slits and text need their own overhang check.
+
+**Round shapes are the easy case.** Any plain revolved form splits down the middle without undercuts, however curvy its profile. Textures, twists and imported shapes are where undercuts appear.
+
+**Lettering.** Text on the outside of the box reads normally. Text that marks the plaster has to be mirrored in the box so it reads correctly on the plaster.
+
+## 3. Starting values
+
+| Setting | Start at | Note |
+|---|---|---|
+| Clay shrinkage | 12% | [test] Depends on the slip body and firing |
+| Plaster thickness around the piece | 30 mm | [test] |
+| Box wall thickness | 1.2 mm | [test] Must flex without leaking or bulging |
+| Box floor thickness | 3 mm | [test] Thicker where a foot recess dips into it |
+| Edge chamfer | 1 mm | [test] |
+| Key clearance | 0.3 mm | [test] |
+| Water to plaster, by weight | 70 : 100 | Common for pottery plaster. Check the bag |
+
+**Plaster calculation.** Plaster volume = space inside the box up to the fill line, minus the half-shape and keys. At 70 : 100, one litre of mixed plaster needs about 0.93 kg of plaster and 0.65 kg of water. The app adds an adjustable waste allowance, and the ratio is editable per plaster.
+
+## 4. Technical approach
+
+Use the same stack as Mud Wire: Vite, React, TypeScript, three.js, zustand and Tailwind, with VitePress docs and GitHub Pages hosting. Everything runs in the browser and nothing is uploaded to a server.
+
+**Main addition: a solid-geometry library.** Mud Wire describes a vase as a radius at each angle and height. Mould boxes need solid shapes cut from and joined to each other. **[proposed]** Use `manifold-3d`, which does this in the browser and keeps meshes watertight.
+
+**Data flow, one direction as in Mud Wire:**
+
+`Project → Shape → Mould parts → Boxes → views, checks and exports`
+
+| Reuse from Mud Wire | New for Mud Box |
+|---|---|
+| App shell, top bar, sidebar controls, theme | Watertight check and repair messages |
+| STEP and STL file reading | Parting plane and part splitting |
+| Reading `.mudwire` files, and the surface code that builds the shape | Undercut check |
+| Save, autosave and undo | Box, key, slit, fill line and text generation |
+| Help cards, docs setup and deploy workflow | Plaster calculation and 3MF export |
+
+A `.mudwire` file already carries its own shrinkage setting. Mud Box must read the fired size and apply shrinkage once, using the value for the casting slip rather than the printing clay.
+
+Mud Wire's mesh import reduces a model to a single outer wall. Mud Box needs the full solid, so it can reuse the file reading but not that later step.
+
+**[proposed]** Copy the shared code across at first. Only split it into a shared package if keeping two copies becomes a nuisance.
+
+## 5. Build order
+
+Each stage ends with something to check. Stages 1 and 4 need a real print and pour before moving on.
+
+1. **One plain box.** A built-in round test shape, split in two, with plain walls and keys. Export STL.
+   *Check:* print both boxes, pour plaster, and confirm that the parts release and fit together.
+2. **Real shapes.** Load STL, STEP and `.mudwire`. Add shrinkage, the watertight check and the undercut display.
+   *Check:* a known-good shape passes and a deliberately undercut one is flagged.
+3. **Complete mould.** Add the base part, foot recess, pour opening and reservoir.
+   *Check:* automated tests confirm that the plaster parts don't overlap and that the cavity matches the shape.
+4. **Workshop features.** Add flexing walls, relief slits, fill line, chamfers, embossed text and the plaster calculation.
+   *Check:* pour a full set, compare the plaster used with the embossed figure, then slip cast a piece.
+5. **Release.** Add 3MF export, saved projects, help cards, docs and the GitHub Pages site.
+   *Check:* someone else makes a mould using only the docs.
+
+## 6. Risks
+
+| Risk | Plan |
+|---|---|
+| Plaster grips the PLA | Mould release notice, flexing walls, relief slits, and the early test in stage 1 |
+| Setting plaster gets warm enough to soften PLA, especially in thick parts | Measure it in stage 1. Warn about thick sections if needed |
+| Relief slits leak | Test slit designs separately, such as thin score lines or taped slits |
+| Thin walls bulge under wet plaster | Add outside ribs, or limit wall height by thickness |
+| Print layer lines show on the cast piece | Docs advice on layer height and sanding |
+| Uploaded meshes have holes | Explain the problem clearly and refuse to build a bad box |
+| Box is larger than the printer | Printer size setting with a warning. Splitting boxes can come later |
+
+## 7. Decisions needed
+
+1. **Upload only, or design in the app?** **[proposed]** Upload only for version 1, plus `.mudwire` files. Mud Wire is then the design tool, and there is no second editor to build.
+2. **Which mould comes first?** **[proposed]** 2-part for the first test, then 3-part in stage 3.
+3. **What is the first real test piece?** **[proposed]** A small, plain, round cup or bottle about 80 mm tall, to keep each test quick and cheap.
+
+### Decided (23 December 2026)
+
+All three proposals above were accepted: upload only plus `.mudwire`, 2-part first, and an 80 mm plain round cup as the first test piece. Exports are one STL per box, with a combined 3MF added in stage 5. Shared code is copied from Mud Wire for now.
