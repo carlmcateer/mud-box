@@ -3,10 +3,10 @@ import { persist } from 'zustand/middleware'
 import type { CurveNode } from '../core/curve'
 import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
 import { cupAsPot, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
-import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { Attractor, ControlPoint, FootRing, Guide, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
+import type { Attractor, ControlPoint, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
@@ -164,6 +164,7 @@ interface State {
   editAsProfile: () => void
   setTaperedCup: (patch: Partial<TaperedCupParams>) => void
   setMould: (patch: Partial<MouldSettings>) => void
+  setPlaster: (patch: Partial<PlasterSettings>) => void
   /** A new design: everything back to its default. */
   newProject: () => void
   /** The mould and its pieces back to their defaults, keeping the pot, its name and the kind of mould. */
@@ -329,6 +330,7 @@ export const useStore = create<State>()(
         set((s) => ({ project: { ...s.project, taperedCup: sanitizeTaperedCup({ ...s.project.taperedCup, ...patch }) } })),
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
       setMould: (patch) => set((s) => ({ project: { ...s.project, mould: changeMould(s.project, patch) } })),
+      setPlaster: (patch) => set((s) => ({ project: { ...s.project, plaster: sanitizePlaster({ ...s.project.plaster, ...patch }) } })),
       newProject: () => set({ project: defaultProject(), view: 'profile', ...NOTHING_SELECTED }),
       resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType) } })),
       setTheme: (theme) => set({ theme }),

@@ -39,7 +39,9 @@ export interface Frame {
   width: number
   height: number
 }
+export type StepId = 'box' | 'pour' | 'set' | 'strip' | 'lift' | 'sand' | 'close' | 'band' | 'slip' | 'wait' | 'drain' | 'trim' | 'open' | 'done'
 export interface Step {
+  id: StepId
   label: string
   from: number
   to: number
@@ -289,7 +291,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const caught = (name: PartName) => result.lockedParts.includes(name)
 
   // --- The steps.
-  const plan: [string, string, number][] = [
+  const plan: [StepId, string, number][] = [
     ['box', 'Clip the plastic parts together', 6],
     ['pour', 'Pour the plaster', 5.5],
     ['set', 'Let it set', 1.5],
@@ -297,7 +299,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ['lift', !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air ? 6 : 4],
     ['sand', 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : 'Close the mould', onePiece ? 3 : 5],
-    ...(onePiece ? [] : [['band', 'Hold it with rubber bands', 3] as [string, string, number]]),
+    ...(onePiece ? [] : [['band', 'Hold it with rubber bands', 3] as [StepId, string, number]]),
     ['slip', 'Pour in the slip', 6],
     ['wait', 'Wait while the wall builds up', 3],
     ['drain', 'Pour out the rest', 9],
@@ -309,7 +311,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const times = new Map<string, Step>()
   let clock = 0
   for (const [id, label, seconds] of plan) {
-    times.set(id, { label, from: clock / total, to: (clock + seconds) / total })
+    times.set(id, { id, label, from: clock / total, to: (clock + seconds) / total })
     clock += seconds
   }
   const steps = [...times.values()]
@@ -435,6 +437,8 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
         if (x.kind === 'board') add(key, x.mesh, along(b.bench, [0, 0, up]), COLORS.board, gone, 'board', b.name)
         else if (x.kind === 'plug') add(key, x.mesh, along(b.bench, [0, 0, up + 70 * (1 - span(box, 0, 0.2)) + 4 * span(liftOff, 0.3, 0.42)]), COLORS.plug, Math.min(gone, span(box, 0, 0.08)), 'plug', b.name)
         else if (x.kind === 'wall') add(key, x.mesh, along(b.bench, [x.side * slide * (1 - span(box, 0.2, 0.5) + span(strip, 0.45, 0.85)), 0, 0]), COLORS.wall, 0.35 * Math.min(seen, 1), 'wall', b.name)
+        // A label drops into its holder once the wall is on, and leaves with it.
+        else if (x.kind === 'label') add(key, x.mesh, along(b.bench, [x.side * slide * span(strip, 0.45, 0.85), 0, 45 * (1 - span(box, 0.5, 0.65))]), COLORS.label, Math.min(seen, span(box, 0.5, 0.55)), 'label', b.name)
         else {
           // The handle snaps into its jaw, then the clip slides down the rail. After the pour it comes up the same way.
           const down = (tall + 25) * (1 - span(box, 0.65, 1) + span(strip, 0, 0.42))

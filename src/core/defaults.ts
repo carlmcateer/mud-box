@@ -1,6 +1,7 @@
 import { curveShape, fromControlPoints, MAX_CORNER, type CurveNode } from './curve'
 import { GUIDE_FROM, MAX_GUIDES } from './guides'
-import type { CurveShape, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
+import { defaultPlaster, EXTRA_PLASTER, WATER_RATIO } from './plaster'
+import type { CurveShape, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -44,6 +45,7 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     footStyle: 'inset',
     airRelease: mouldType === 'one-piece',
     airSocketDiameter: 18,
+    amountsOnWalls: true,
   }
 }
 
@@ -150,6 +152,32 @@ export const SNAP = { height: 0.7, gap: 0.3, at: 10, share: 0.25, below: 0.4 }
  * piece. `at` is its middle, out from the wall's outside, short of the pry slots; `gap` is how much deeper the groove is.
  */
 export const SEAM = { at: 1, height: 1.6, gap: 0.2 }
+
+/**
+ * Raised letters on the walls, mm: capitals between `least` and `most` high, drawn with a pen `weight` of their height
+ * wide but never narrower than `stroke`. They stand `proud` of the wall and start `into` it. `margin` is kept clear round them.
+ */
+export const LETTERS = { most: 9, least: 4, weight: 0.16, stroke: 0.9, proud: 0.6, into: 0.4, margin: 3 }
+
+/**
+ * The label for a fixed box, whose walls are used again for other designs. It drops into a holder on the outside of the
+ * wall: two rails whose lips lean over its bevelled edges, on a sill that stands on the bench. All of it prints as it stands.
+ */
+export const LABEL = {
+  width: 60,
+  height: 30,
+  thickness: 2,
+  /** Straight edge at its back, below the 45° bevel, and the gap to the rails and the wall. */
+  land: 0.6,
+  gap: 0.2,
+  /** The rails: how far they stand out from the wall, how wide each is at the wall, and how much of the label stands above them. */
+  proud: 2.4,
+  rail: 3.3,
+  above: 5,
+  sill: 2,
+  /** Smallest letters on it. It prints lying down, so they can be finer than on a wall. */
+  least: 3,
+}
 
 const degrees = Math.PI / 180
 
@@ -298,7 +326,7 @@ export function defaultTexture(): TextureSettings {
 }
 
 export function defaultProject(): Project {
-  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), guides: [] }
+  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), plaster: defaultPlaster(), guides: [] }
 }
 
 /** Relief cuts in a board, and the least plastic left between two, mm. */
@@ -517,10 +545,20 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     footStyle: m.footStyle === 'inset' ? 'inset' : 'outside',
     airRelease: typeof m.airRelease === 'boolean' ? m.airRelease : d.airRelease,
     airSocketDiameter: num(m.airSocketDiameter, d.airSocketDiameter, 10, 30),
+    amountsOnWalls: bool(m.amountsOnWalls, d.amountsOnWalls),
     keyRadius,
     keyDepth: num(m.keyDepth, d.keyDepth, keyClearance + 0.2, keyRadius * MAX_KEY_SLOPE),
     keyClearance,
     keyInset,
+  }
+}
+
+export function sanitizePlaster(raw: unknown): PlasterSettings {
+  const [d, p] = [defaultPlaster(), object<PlasterSettings>(raw)]
+  return {
+    waterRatio: num(p.waterRatio, d.waterRatio, WATER_RATIO.min, WATER_RATIO.max),
+    extraPercent: num(p.extraPercent, d.extraPercent, EXTRA_PLASTER.min, EXTRA_PLASTER.max),
+    units: oneOf(p.units, ['g', 'kg', 'lb'], d.units),
   }
 }
 
@@ -553,6 +591,7 @@ export function normalizeProject(raw: unknown): Project {
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould, mouldType),
+    plaster: sanitizePlaster(r.plaster),
     guides: sanitizeGuides(r.guides),
   }
 }

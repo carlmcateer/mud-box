@@ -225,6 +225,19 @@ export interface MouldSettings {
   airRelease: boolean
   /** Width of the cone-shaped socket for a blow gun's rubber tip, where it opens under the board. */
   airSocketDiameter: number
+  /** The plaster and water for each pour in raised letters on its walls, or on a label that slides onto a fixed box. */
+  amountsOnWalls: boolean
+}
+
+export type WeightUnits = 'g' | 'kg' | 'lb'
+
+/** How the plaster is mixed. */
+export interface PlasterSettings {
+  /** Parts of water to 100 parts of plaster, by weight. */
+  waterRatio: number
+  /** Mixed over and above what fills the box, %. */
+  extraPercent: number
+  units: WeightUnits
 }
 
 export interface Project {
@@ -240,6 +253,7 @@ export interface Project {
   /** The built-in cup for the one-piece mould. */
   taperedCup: TaperedCupParams
   mould: MouldSettings
+  plaster: PlasterSettings
   /** Lines to draw by in the Profile view. */
   guides: Guide[]
 }
@@ -262,7 +276,7 @@ export interface MouldPartResult {
   pouredVolume: number
 }
 
-export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug'
+export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'label'
 
 /** One printable PLA piece. */
 export interface PieceResult {

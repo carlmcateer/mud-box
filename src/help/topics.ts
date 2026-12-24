@@ -28,7 +28,7 @@ export const HELP = {
   'assembled.boxes': { title: 'Boxes', body: 'Every box clipped together with its plaster in, pulled apart so you can see each one.', docs: 'review-and-export#views' },
   'assembled.process': { title: 'Step by step', body: 'Plays the whole job with your own mould: clip the box, pour the plaster, take it out, close the mould, cast the slip, drain it and take out the pot. Drag the slider to look at any moment.', docs: 'review-and-export#step-by-step' },
   'view.assembled': { title: 'Assembled view', body: 'The plastic pieces clipped together with the plaster poured in. Use it to see how the parts go together.', clip: true, docs: 'review-and-export#views' },
-  'export.download': { title: 'Download', body: 'One zip with an STL for every piece, a list of how many of each to print, and your saved design.', docs: 'review-and-export#download' },
+  'export.download': { title: 'Download', body: 'One zip with an STL for every piece, a list of how many of each to print, the guide as a PDF, and your saved design.', docs: 'review-and-export#download' },
   'ui.mode': { title: 'Simple and Advanced', body: 'Simple shows what a first mould needs. Advanced shows every setting. Switching never changes your design, and a setting you have changed stays in view.', docs: 'advanced#modes' },
 
   // Start
@@ -101,6 +101,7 @@ export const HELP = {
   'parts.clips': { title: 'Clips', body: 'Each clip slides down a rail to hold the walls together. Once the plaster has set, pull them up by their handles.', clip: true, docs: 'parts#clips' },
   'parts.clipClearance': { title: 'Clip clearance', body: 'The gap between a clip and its rail. Printers differ: raise it if the clips are hard to slide on, lower it if they are loose.', docs: 'parts#clips' },
   'parts.brimEars': { title: 'Brim ears', body: 'Thin discs that hold the tall clip jaws to the print bed, so you need no brim in your slicer. Cut them off flush after printing.', docs: 'parts#brim-ears' },
+  'parts.amounts': { title: 'Plaster amounts', body: 'Writes the weight of plaster and water on the outside of each box, so you have them when you pour. A fixed box has them on a label instead, so that its walls can be used for other designs.', docs: 'parts#amounts' },
   'parts.airRelease': { title: 'Air release', body: 'A loose plug in the foot of the cup. Blow air in from under the board and it lifts the set plaster off.', clip: true, docs: 'parts#air-release' },
   'parts.airSocket': { title: 'Socket width', body: 'How wide the hole under the board is. Make it a little wider than the middle of your blow gun’s rubber tip.', docs: 'parts#air-release' },
 
@@ -108,7 +109,11 @@ export const HELP = {
   'review.checks': { title: 'Checks', body: 'Problems Mud Box has found with this design. Each one links to what it means and what to do.', docs: 'troubleshooting#warnings' },
   'review.printList': { title: 'What to print', body: 'Every piece, how many to print, and its size. Print each one the way up it comes: the layers are lined up with the load.', docs: 'review-and-export#printing' },
   'review.prototype': { title: 'Plastic prototype', body: 'The finished pot as an STL, hollow and at its fired size, to print and hold before you make the mould. It uses the same wall and rim as the Preview.', docs: 'review-and-export#prototype' },
-  'review.plaster': { title: 'Plaster to pour', body: 'The space to fill for each part, including the extra that gets sanded off. Mix a little more than this.', docs: 'pouring-and-casting#mixing' },
+  'review.plaster': { title: 'Plaster and water', body: 'What to weigh out for each part of the mould, and in total. It fills the box to the top of its walls, including the part that gets sanded off.', docs: 'pouring-and-casting#amounts' },
+  'review.waterRatio': { title: 'Water to plaster', body: 'Parts of water to 100 parts of plaster, by weight. 70 suits most pottery plaster, but go by the bag. More water makes a mould that soaks up more, but is weaker.', docs: 'pouring-and-casting#ratio' },
+  'review.extraPlaster': { title: 'Extra to mix', body: 'Mixed on top of what fills the box, for what sticks to the bucket. Running short part way through a pour spoils the part.', docs: 'pouring-and-casting#amounts' },
+  'review.units': { title: 'Units', body: 'Used for the weights here, on the box and in the guide. A gram of water is a millilitre, so you can measure water in a jug.', docs: 'pouring-and-casting#amounts' },
+  'review.guide': { title: 'Guide (PDF)', body: 'A guide to print and keep by the bench, with pictures of your own mould: what to print, how much plaster to mix, how to put the box together, pour, take it apart and cast.', docs: 'review-and-export#guide' },
   'review.steps': { title: 'From print to pot', body: 'The steps after printing: put the box together, pour the plaster, take it apart, then cast.', docs: 'pouring-and-casting' },
   'welcome.overview': { title: 'From shape to mould', body: 'Choose a cup, print the pieces, clip them together, pour the plaster, and take the box apart.', clip: true, docs: 'getting-started' },
 } as const satisfies Record<string, HelpTopic>

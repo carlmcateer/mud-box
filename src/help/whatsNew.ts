@@ -9,6 +9,7 @@ export const WHATS_NEW = {
     'Add waves, flutes, facets, bubbles or a picture, with a check that the mould lets go.',
     'Four-part and five-part moulds, for bolder textures.',
     'Watch the mould come off the pot in the new Preview, and see what would catch.',
+    'See how much plaster and water to mix, printed on the box and in a PDF guide to your own mould.',
     'Download every piece laid out on build plates for Bambu Studio.',
     'Type fired sizes. Mud Box makes the mould bigger for your clay’s shrinkage.',
   ],

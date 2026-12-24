@@ -1,7 +1,9 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { AIR, CLIP, PRY, RAIL, SEAM, SEAT, SNAP } from './defaults'
+import { AIR, CLIP, LABEL, LETTERS, PRY, RAIL, SEAM, SEAT, SNAP } from './defaults'
 import { revolve, REVOLVE_SEGMENTS, type Profile } from './shape'
+import { fitLetters, letterSolids, type Face } from './lettering'
+import type { boxWords } from './plaster'
 import type { BlockShape, MouldSettings } from './types'
 
 /** How far cutting tools reach past a face they must cut through, so no two faces are coplanar. */
@@ -41,6 +43,8 @@ export interface Footprint {
    * its back, up to 45°, the most the walls can lean in and still print. Each is `halfWidth` from the pot's axis.
    */
   back?: number[]
+  /** Its walls are used for other designs too, so what is written on them goes on a label of its own. */
+  shared?: boolean
 }
 
 /** Every flat of an outline that turns through a full circle, `step` apart. */
@@ -332,10 +336,74 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const tongue = seamV(SEAM.height, 0)
   // The other wall's tongue, turned round: it comes in from the right at the low-z end.
   const grooveCut = tmp(flip(tmp(seamV(SEAM.height + SEAM.gap, OVERCUT).mirror([1, 0, 0]))))
-  const shell = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow])), pourCut, boardEdge(0, -floor - 1, 0), grooveCut]))
+  /** The left wall's outside, where it is flat or gently curved: u runs along z. */
+  const face = ((): Face => {
+    const R = halfWidth + w
+    const [low, high] = [-floor, depth - chamfer]
+    if (foot.round) return { width: 1.9 * R, low, high, bent: true, at: (u, v, n) => [-(R + n) * Math.cos(u / R), v, zc + (R + n) * Math.sin(u / R)] }
+    if (foot.outline && foot.outline.length > 8) {
+      // Round the flats on either side of the middle one, as far as 45°.
+      const step = (2 * Math.PI) / foot.outline.length
+      const one = 2 * R * Math.tan(step / 2)
+      const at: Face['at'] = (u, v, n) => {
+        const k = Math.round(u / one)
+        const [c, d, s] = [Math.cos(k * step), Math.sin(k * step), u - k * one]
+        return [-(R + n) * c + s * d, v, zc + (R + n) * d + s * c]
+      }
+      return { width: one * (2 * Math.floor(Math.PI / 4 / step) + 1), low, high, bent: true, at }
+    }
+    const flat: Face['at'] = (u, v, n) => [-R - n, v, zc + u]
+    if (foot.outline) return { width: 2 * R * Math.tan(Math.PI / foot.outline.length), low, high, bent: false, at: flat }
+    const width = zMax - zMin - 2 * chamfer
+    if (!foot.back) return { width, low, high, bent: false, at: flat }
+    // A side's flank leans in above its first flat: write below that, or follow the curve part of the way round.
+    if (foot.back.length === 1) return { width, low, high: Math.min(high, R * Math.tan(foot.back[0] / 2)), bent: false, at: flat }
+    return { width, low, high: Math.min(high, R * 0.5), bent: true, at: (u, v, n) => (v <= 0 ? flat(u, v, n) : [-(R + n) * Math.cos(v / R), (R + n) * Math.sin(v / R), zc + u]) }
+  })()
+  /** What holds a label on the outside of a wall that is used for other designs too. */
+  const holder = (() => {
+    const railTop = -floor + LABEL.sill + LABEL.height - LABEL.above
+    if (!foot.shared || !m.amountsOnWalls || railTop > full) return null
+    const [half, x, out] = [LABEL.width / 2, -halfWidth - w, LABEL.proud]
+    const [edge, outside] = [half + LABEL.gap, half + LABEL.gap + LABEL.rail]
+    const lip = LABEL.land + LABEL.gap
+    /** A section in (u, n) stood up from the bench, on the +u side or the other. */
+    const stand = (section: [number, number][], side: 1 | -1) => loft(...[-floor, railTop].map((y) => section.map(([u, n]): Vec3 => [x - n, y, zc + side * u])))
+    const rails = ([1, -1] as const).flatMap((side) => [
+      stand([[edge, -0.5], [outside, -0.5], [outside, out], [edge, out]], side),
+      stand([[edge, lip], [edge + 1, lip], [edge + 1, out], [edge + lip - out, out]], side),
+    ])
+    const sill = box([x - out, -floor, zc - outside], [x + 0.5, -floor + LABEL.sill, zc + outside])
+    // A wall that isn't flat gets a flat place for it, down to the bench so that nothing overhangs.
+    const pad = foot.outline || foot.back ? [box([x, -floor, zc - outside], [x + 12, railTop, zc + outside])] : []
+    return [...rails, sill, ...pad]
+  })()
+  const shell = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow, ...(holder ?? [])])), pourCut, boardEdge(0, -floor - 1, 0), grooveCut]))
   const wallLeftA = tmp(Manifold.union([shell, tongue, ...snaps(0, [-1])]))
   // The right wall is the same piece turned round: the block is symmetrical end to end.
-  const wallRightA = tmp(tmp(tmp(wallLeftA.translate([0, 0, -zc])).rotate([0, 180, 0])).translate([0, 0, zc]))
+  const turnedRound = (x: Manifold) => tmp(tmp(tmp(x.translate([0, 0, -zc])).rotate([0, 180, 0])).translate([0, 0, zc]))
+  const wallRightA = turnedRound(wallLeftA)
+
+  /**
+   * The walls with the plaster and water written on them, or a label to slot onto one: `print` lies on its back, and
+   * `label` is where it goes. `fits` is false if there is no room for the words.
+   */
+  const written = (words: ReturnType<typeof boxWords>) => {
+    const plain = { walls: [wallLeftA, wallRightA] as const, label: null, print: null }
+    if (holder) {
+      const [half, thick, bevel] = [LABEL.width / 2, LABEL.thickness, LABEL.thickness - LABEL.land]
+      const lettering = fitLetters(words, LABEL.width - 2 * bevel - 2, LABEL.height - 3, LABEL.least)
+      if (!lettering) return { ...plain, fits: false }
+      const section = (y: number) => ([[half, 0], [half, LABEL.land], [half - bevel, thick]] as const).flatMap(([u, n]): Vec3[] => [[u, y, n], [-u, y, n]])
+      const flat: Face = { width: LABEL.width, low: 0, high: LABEL.height, bent: false, at: (u, v, n) => [u, v, thick + n] }
+      const print = tmp(Manifold.union([loft(section(0), section(LABEL.height)), ...letterSolids(api, lettering, flat, keep)]))
+      return { ...plain, print, label: tmp(tmp(print.rotate([0, -90, 0])).translate([-halfWidth - w - LABEL.gap / 2, -floor + LABEL.sill, zc])), fits: true }
+    }
+    const lettering = fitLetters(words, face.width - 2 * LETTERS.margin, face.high - face.low - 2 * LETTERS.margin)
+    if (!lettering) return { ...plain, fits: false }
+    const left = tmp(Manifold.union([wallLeftA, ...letterSolids(api, lettering, face, keep)]))
+    return { ...plain, walls: [left, turnedRound(left)] as const, fits: true }
+  }
 
   // --- Clips -----------------------------------------------------------------------------------------------------
   // Clip space: x across the joint, y up the rail, z out from the wall.
@@ -447,5 +515,5 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
   const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - w])), tmp(x.translate([0, 0, zMax + w]))] as const
 
-  return { box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as const, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
+  return { box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as readonly [Manifold, Manifold], written, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
 }

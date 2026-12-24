@@ -34,7 +34,7 @@ function fillCuts(shader: { fragmentShader: string }) {
   )
 }
 
-function ActorMesh({ actor: { mesh, color, opacity, turn, position, scale, cuts } }: { actor: Actor }) {
+export function ActorMesh({ actor: { mesh, color, opacity, turn, position, scale, cuts } }: { actor: Actor }) {
   const g = useGeometry(mesh)
   const planes = useMemo(() => cuts.map(plane), [cuts])
   const solid = opacity >= 1
@@ -53,7 +53,7 @@ function ActorMesh({ actor: { mesh, color, opacity, turn, position, scale, cuts 
 }
 
 /** The `size` that Scene needs to show a frame in a view this wide for its height. */
-const sizeOf = ({ width, height }: Frame, aspect: number) => Math.max(60, height / 1.38, width / (1.45 * aspect))
+export const sizeOf = ({ width, height }: Frame, aspect: number) => Math.max(60, height / 1.38, width / (1.45 * aspect))
 
 /** Moves the camera with the action, keeping whatever turn and zoom the user has given it. */
 function Follow({ frame, start }: { frame: Frame; start: { center: Frame['center']; size: number } }) {

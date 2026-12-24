@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from 'fflate'
+import { formatRatio, formatWeight, mixes } from '../core/plaster'
 import type { MouldResult, PieceResult, Project } from '../core/types'
 import { serializeSession, sessionFileName, safeName } from '../io/session'
 import { packPlates } from '../core/plates'
@@ -29,6 +30,8 @@ export function downloadPiece(p: PieceResult) {
 
 /** The print list that goes in the zip. */
 export function printList(project: Project, result: MouldResult): string {
+  const { each, total } = mixes(result.parts, project.plaster)
+  const weigh = (m: { plaster: number; water: number }) => `${formatWeight(m.plaster, project.plaster.units)} plaster, ${formatWeight(m.water, project.plaster.units)} water`
   return [
     `${project.name || 'Untitled mould'}: what to print`,
     '',
@@ -38,8 +41,9 @@ export function printList(project: Project, result: MouldResult): string {
     'Print every piece the way up it comes in its file, without supports.',
     sharingNote(project.mouldType, result.sidesMatch),
     '',
-    'Plaster to pour (mix a little more):',
-    ...result.parts.map((p) => `${PART_LABEL[p.name]}: ${(p.pouredVolume / 1000).toFixed(0)} cm3`),
+    `Plaster and water, at ${formatRatio(project.plaster.waterRatio)} water to plaster by weight, with ${project.plaster.extraPercent}% extra:`,
+    ...each.map(({ part, mix }) => `${PART_LABEL[part.name]}: ${weigh(mix)}`),
+    ...(each.length > 1 ? [`Total: ${weigh(total)}`] : []),
     '',
     'Before pouring, coat every face the plaster touches with mould release.',
     ...(result.warnings.length ? ['', 'Warnings:', ...result.warnings] : []),
@@ -47,18 +51,37 @@ export function printList(project: Project, result: MouldResult): string {
   ].join('\r\n')
 }
 
-/** Everything for a mould in one zip: an STL per distinct piece (its name says how many), the print list and the design. */
-export function mouldZip(project: Project, result: MouldResult, now = new Date()): Uint8Array {
+/** Everything for a mould in one zip: an STL per distinct piece (its name says how many), the print list, the design and the guide. */
+export function mouldZip(project: Project, result: MouldResult, now = new Date(), guide?: Uint8Array): Uint8Array {
   const files: Record<string, Uint8Array> = {}
   for (const p of result.pieces) files[pieceFileName(p.name, p.count, now)] = writeBinaryStl(p.print.positions, p.print.indices)
   files['print-list.txt'] = strToU8(printList(project, result))
+  if (guide) files['guide.pdf'] = guide
   files[sessionFileName(project, now)] = strToU8(serializeSession(project))
   return zipSync(files, { level: 6 })
 }
 
-export function downloadEverything(project: Project, result: MouldResult) {
+/** The guide as a PDF, with pictures of this mould. Everything it needs is only fetched now. */
+async function guideFor(project: Project, result: MouldResult, wall: number, rim: number, now: Date): Promise<Uint8Array> {
+  const [{ makeGuide }, pictures] = await Promise.all([
+    import('../io/guide'),
+    // Without 3D graphics it still has all its words.
+    import('./guidePictures').then((m) => m.guidePictures(project, result, wall, rim)).catch(() => ({})),
+  ])
+  return makeGuide(project, result, pictures, now)
+}
+
+export async function downloadGuide(project: Project, result: MouldResult, wall: number, rim: number) {
   const now = new Date()
-  downloadBlob(new Blob([mouldZip(project, result, now) as BlobPart], { type: 'application/zip' }), `mudbox_${safeName(project.name)}_${fileStamp(now)}.zip`)
+  const guide = await guideFor(project, result, wall, rim, now)
+  downloadBlob(new Blob([guide as BlobPart], { type: 'application/pdf' }), `mudbox_${safeName(project.name)}_guide_${fileStamp(now)}.pdf`)
+}
+
+export async function downloadEverything(project: Project, result: MouldResult, wall: number, rim: number) {
+  const now = new Date()
+  // The pieces matter most, so they don't wait on a guide that can't be made.
+  const guide = await guideFor(project, result, wall, rim, now).catch(() => undefined)
+  downloadBlob(new Blob([mouldZip(project, result, now, guide) as BlobPart], { type: 'application/zip' }), `mudbox_${safeName(project.name)}_${fileStamp(now)}.zip`)
 }
 
 /** All the pieces on build plates, as a Bambu Studio project. */

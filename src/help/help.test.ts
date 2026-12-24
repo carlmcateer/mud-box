@@ -78,6 +78,7 @@ describe('download everything', () => {
         expect(pieceLabel(p.name), 'every piece has a plain name').not.toBe(p.name)
         expect(list).toContain(`${p.count} x ${pieceLabel(p.name)}`)
       }
+      expect(list).toMatch(/plaster, \d+ g water/)
       expect(parseSession(strFromU8(files[names.find((n) => n.endsWith('.mudbox'))!]))).toEqual(project)
     }
   }, 60_000)

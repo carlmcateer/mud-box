@@ -91,6 +91,13 @@ The piece is longer than the printer size chosen under **Start**. It is red in t
 use a thinner plaster or a smaller fixed box, or pick your real printer size if it is set wrong. Don't lay a board down to
 make it fit: its layers would leave steps in your pots.
 
+### No room for the plaster amounts {#no-amounts}
+
+*"Some walls are too small to write the plaster amounts on, so they have been left off."*
+
+The box works as normal. Find the amounts in the **Review** tab or the [guide](./review-and-export#guide). Grams take up less room than pounds
+and ounces.
+
 ### Not a valid solid {#bad-solid}
 
 *"The side board is not a valid solid (…)."*

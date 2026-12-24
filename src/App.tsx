@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { bedWarning } from './core/printBed'
 import { useStore } from './state/store'
-import { downloadEverything } from './ui/downloads'
 import { DropZone } from './ui/DropZone'
+import { saveEverything } from './ui/files'
 import { HelpLayer } from './ui/HelpCard'
 import { pieceLabel } from './ui/labels'
 import { MouldView } from './ui/MouldView'
@@ -20,9 +20,9 @@ export default function App() {
   const project = useStore((s) => s.project)
   const view = useStore((s) => s.view)
   const bed = useStore((s) => s.printBed)
-  // The name and the guides don't shape anything, so changing them mustn't rebuild the mould.
-  const { mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould } = project
-  const geometry = useMemo(() => ({ name: '', mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, guides: [] }), [mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould])
+  // The amounts of plaster are written on the walls. The name and the guides don't shape anything, so changing them mustn't rebuild the mould.
+  const { mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster } = project
+  const geometry = useMemo(() => ({ name: '', mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster, guides: [] }), [mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster])
   const { result, busy, error } = useMould(geometry)
   const warnings = useMemo(() => {
     if (!result) return []
@@ -32,7 +32,7 @@ export default function App() {
   const state = { result, busy, error, warnings }
   return (
     <div className="flex h-full flex-col">
-      <TopBar onDownload={() => result && downloadEverything(project, result)} canDownload={!!result && !busy && !error} />
+      <TopBar onDownload={() => result && void saveEverything(result)} canDownload={!!result && !busy && !error} />
       <HelpLayer />
       {/* Phones: the view on top and the settings below it; wider screens: settings on the left. */}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">

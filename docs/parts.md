@@ -23,6 +23,20 @@ screwdriver, to spread them.
 Clip jaws are tall and narrow, so they can come loose from the bed. The ears are thin discs at their corners that hold
 them down, so you need no brim in your slicer. Cut them off flush after printing. They are on to begin with.
 
+## Plaster amounts {#amounts}
+
+**Write them on the box** puts the weight of plaster and water, and the ratio, in raised letters on the outside of each wall, so
+you have them when you pour. Both walls say the same, because they are the same piece. It is on to begin with. Set the mix and the units
+in the **Review** tab, under [Plaster and water](./pouring-and-casting#amounts).
+
+With a [fixed box size](./mould#box-size) the walls are used for more than one design, so the amounts are on a **label** instead. Each pour has
+one. It drops into a holder on the outside of a wall, and pulls up again.
+
+The letters print without supports. On a small wall they shrink, then the ratio is left off, then the name. If there is still no room, the
+wall stays plain and Mud Box [tells you](./troubleshooting#no-amounts).
+
+If you change the ratio after printing, the letters are out of date. Go by the Review tab, or print a new label.
+
 ## Air release {#air-release}
 
 Wet plaster can grip the board by suction. The air valve is a loose plug in the foot of the cup, held shut by the weight

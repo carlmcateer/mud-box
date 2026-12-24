@@ -1,8 +1,28 @@
 import { parseSession } from '../io/session'
 import { useStore } from '../state/store'
-import { downloadSession } from './downloads'
+import type { MouldResult } from '../core/types'
+import { downloadEverything, downloadGuide, downloadSession } from './downloads'
 
 export const saveSession = () => downloadSession(useStore.getState().project)
+
+let making = false
+/** The guide's pictures take a few seconds, so this says that something is happening. */
+async function withGuide(result: MouldResult, what: string, make: typeof downloadEverything) {
+  if (making) return
+  making = true
+  const { project, pieceWall, pieceRim, notify } = useStore.getState()
+  notify({ kind: 'info', text: `Making your ${what}. This takes a few seconds…` })
+  try {
+    await make(project, result, pieceWall, pieceRim)
+    notify(null)
+  } catch (e) {
+    notify({ kind: 'error', text: `Couldn’t make your ${what}: ${e instanceof Error ? e.message : e}` })
+  } finally {
+    making = false
+  }
+}
+export const saveEverything = (result: MouldResult) => withGuide(result, 'download', downloadEverything)
+export const saveGuide = (result: MouldResult) => withGuide(result, 'guide', downloadGuide)
 
 /** Opens a saved design. The one it replaces can be brought back with undo. */
 export async function openFile(file: File) {

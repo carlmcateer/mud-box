@@ -19,8 +19,8 @@ const SHAPED = (['octagon', 'round'] as const).flatMap((shape) => (['three-part'
 const plaster = new Map<MouldSolids, Manifold[]>()
 /** The built-in cups at the size they are cast, so the numbers below are the mould's own. */
 const base = defaultProject()
-/** With an air valve on the foot, which a mould with sides doesn't start with. */
-const project = { ...base, potSource: 'test-cup' as const, shrinkagePercent: 0, mould: { ...base.mould, airRelease: true, footStyle: 'outside' as const } }
+/** With an air valve on the foot, which a mould with sides doesn't start with, and bare walls (amounts.test.ts covers the letters). */
+const project = { ...base, potSource: 'test-cup' as const, shrinkagePercent: 0, mould: { ...base.mould, airRelease: true, footStyle: 'outside' as const, amountsOnWalls: false } }
 const { boxWallThickness: w, boxFloorThickness: f, keyClearance: c, clipClearance: k, reliefSkin, edgeChamfer, sandingAllowance } = project.mould
 const h = project.shape.height
 
@@ -887,7 +887,7 @@ describe('buildMould', () => {
       for (const blockShape of ['box', 'octagon', 'round']) for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
         // A wild shape may well need supports, and says so; everything must still come out valid.
         const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle, blockShape } }))
-        expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release')), JSON.stringify([blockShape, mouldType, footStyle, raw])).toEqual([])
+        expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release') && !x.includes('plaster amounts')), JSON.stringify([blockShape, mouldType, footStyle, raw])).toEqual([])
       }
     }
   }, 180_000)
@@ -899,7 +899,7 @@ describe('shrinkage', () => {
   it('leaves designs saved before it was added as they were', () => {
     for (const { raw, built } of old) {
       // Every kind of mould started with an air valve then, and saved it.
-      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, reliefCutCount: 3, ...(raw as { mould?: object }).mould } })
+      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, reliefCutCount: 3, amountsOnWalls: false, ...(raw as { mould?: object }).mould } })
       expect(p.shrinkagePercent).toBe(0)
       const s = buildMouldSolids(api, p)
       // Recorded to 0.1 mm³. The keys have moved, so what carries them may differ by rounding: a few mm³ in a litre.

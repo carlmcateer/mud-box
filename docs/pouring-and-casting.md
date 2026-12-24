@@ -1,5 +1,7 @@
 # Pouring and casting
 
+To keep this by the bench, [download the guide](./review-and-export#guide): it has pictures of your own mould.
+
 ::: warning Before you pour
 Coat every face the plaster touches with **mould release**: the board, the cup and the walls. Without it, the plaster
 will grip the plastic.
@@ -13,22 +15,70 @@ will grip the plastic.
 3. Slide a clip down each rail.
 4. If the board has an air valve, smear the plug and its seat with petroleum jelly and press it in flush. It should stay put when you tip
    the board.
-5. Apply the mould release.
+5. If the box has a [label](./parts#amounts), drop it into the holder on the outside of a wall.
+6. Apply the mould release.
 
 ## Mix and pour {#mixing}
 
-**Review** shows how much space each part has to fill, including the extra that gets sanded off. Mix a little more than
-that. Follow the plaster maker's instructions for how much water to use: it decides how strong and how thirsty the
-mould is.
+::: warning Look after your lungs and hands
+Wear a dust mask when you handle dry plaster. Never leave a hand in plaster that is setting: it gets hot enough to burn. Never
+pour leftover plaster down a sink.
+:::
 
-Wear a dust mask when handling dry plaster, and never pour leftover plaster down a sink.
+1. **Weigh the water and the plaster.** Use the [amounts](#amounts) from the Review tab. The water should be about 21 °C: warmer
+   water sets faster. The plaster must be fresh, dry and free of lumps.
+2. **Sift the plaster into the water**, a handful at a time, all over the surface. Take about a minute. Always add plaster to water, not
+   water to plaster.
+3. **Let it soak for 3 minutes** without stirring, until no dry plaster is left on top. Tap the bucket to bring up air.
+4. **Mix for 2 to 3 minutes** with a stick blender or a mixing paddle. Keep it under the surface so it doesn't draw in air.
+   Mixing starts the plaster setting, so have your box ready.
+5. **Skim off the froth.**
+6. **Pour when it turns creamy.** Pour slowly into one corner, up to the top of the walls.
+7. **Tap the bench** to level the plaster and bring up the last bubbles. Then leave it alone.
 
-Pour slowly into one corner, up to the top of the walls. Tap the bench to bring bubbles up. Plaster warms as it sets, and
-PLA softens when it gets hot, so watch the walls on a large pour.
+Let the leftovers set in the bucket, then flex them out into the bin.
+
+### How long you have {#timing}
+
+| Minutes after the plaster goes in | What happens |
+| --- | --- |
+| 0 to 1 | Add the plaster |
+| 1 to 4 | Let it soak |
+| 4 to 7 | Mix |
+| 7 to 10 | Pour |
+| 10 to 20 | It thickens, then hardens |
+| 20 to 30 | It gets hot |
+
+These are rough times. They change with the plaster, how warm the water is and how long you mix. PLA softens when it gets hot, so
+watch the walls on a large pour.
+
+## How much to mix {#amounts}
+
+**Plaster and water**, in the **Review** tab, shows what to weigh out for each part of the mould, and in total. It fills the box to the
+top of its walls, including the part you sand off.
+
+- **Extra to mix** adds a little for what sticks to the bucket. It starts at 10%.
+- **Units** are grams, kilograms, or pounds and ounces. A gram of water is a millilitre, so you can measure the water in a jug.
+- Use a bucket that holds at least twice as much as the water, so there is room to mix.
+
+Small amounts are rounded to 5 g and larger ones to 10 g, which is closer than plaster needs. The same amounts are printed
+[on the box](./parts#amounts) and in the [guide](./review-and-export#guide).
+
+### Water to plaster {#ratio}
+
+This is the parts of water to 100 parts of plaster, **by weight**. Go by the figure on the bag if there is one.
+
+- **70 : 100** suits most pottery plaster, and is what Mud Box starts with.
+- **66 : 100** is two parts of water to three of plaster. It is easy to work out without a table, and makes a slightly harder
+  mould.
+
+More water makes a mould that soaks up more, but is weaker and wears out sooner. Less water makes a stronger mould that is slower to
+draw the slip. Use the same ratio for every part of a mould, so that they all soak up slip at the same speed.
 
 ## Take the box apart {#release}
 
-Wait until the plaster has set hard and cooled.
+Wait until the plaster has got hot and then **cooled** until it is barely warm. Don't move it while it is heating up, because it can crack, and
+the plastic goes soft when it is hot.
 
 1. Pull the clips up by their handles.
 2. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
@@ -36,7 +86,8 @@ Wait until the plaster has set hard and cooled.
 4. Lift the plaster off the board. If it grips, use the air release, or flex the board along its relief cuts if it has them.
 5. Sand the raised back down to the edge of the chamfer.
 
-Let the plaster dry fully before you cast. A damp mould won't draw water out of the slip.
+Let the plaster dry fully before you cast. Stand it on edge with air all round it for several days, until it stops getting lighter. Don't use strong heat,
+which weakens plaster. A damp mould won't draw water out of the slip.
 
 ## Using the air release {#air}
 

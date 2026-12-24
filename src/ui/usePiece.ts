@@ -5,23 +5,26 @@ import { useStore } from '../state/store'
 
 const newWorker = () => new Worker(new URL('../workers/mould.worker.ts', import.meta.url), { type: 'module' })
 
-/** Makes the finished pot once, at its fired size, to print in plastic. */
-export function makePrototype(project: Project, wallThickness: number, rimRadius: number): Promise<MeshArrays> {
-  return new Promise<MeshArrays>((resolve, reject) => {
+/** Makes the pot once, with the slip and spare clay that fill the rest of `cavity` if it is given. */
+export function makeCast(project: Project, wallThickness: number, rimRadius: number, cavity?: MeshArrays): Promise<Cast> {
+  return new Promise<Cast>((resolve, reject) => {
     const w = newWorker()
     const done = () => w.terminate()
-    w.onmessage = (e: MessageEvent<{ piece?: MeshArrays; error?: string }>) => {
+    w.onmessage = (e: MessageEvent<Partial<Cast> & { error?: string }>) => {
       done()
-      if (e.data.piece) resolve(prototypeMesh(e.data.piece, project))
+      if (e.data.piece) resolve({ piece: e.data.piece, slip: e.data.slip ?? null, spare: e.data.spare ?? [] })
       else reject(new Error(e.data.error ?? 'nothing came back'))
     }
     w.onerror = (e) => {
       done()
       reject(new Error(e.message))
     }
-    w.postMessage({ id: 1, project, pieceWall: wallThickness, pieceRim: rimRadius })
+    w.postMessage({ id: 1, project, pieceWall: wallThickness, pieceRim: rimRadius, cavity })
   })
 }
+
+/** The finished pot at its fired size, to print in plastic. */
+export const makePrototype = async (project: Project, wallThickness: number, rimRadius: number): Promise<MeshArrays> => prototypeMesh((await makeCast(project, wallThickness, rimRadius)).piece, project)
 
 /**
  * The hollow pot for the preview, made in a worker of its own while `on`. Null until the first one is ready. Given a

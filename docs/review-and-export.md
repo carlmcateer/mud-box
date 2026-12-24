@@ -69,10 +69,22 @@ The **Review** tab lists anything Mud Box is not happy with, and its tab shows a
 **Download everything** saves one zip with:
 
 - an STL for every different piece. `x2` in a name means print two;
-- `print-list.txt`, with the number and size of each piece and how much plaster to pour;
+- `print-list.txt`, with the number and size of each piece and how much plaster and water to mix;
+- `guide.pdf`, the [guide](#guide);
 - your design, as a `.mudbox` file you can open again.
 
 You can also download one piece at a time from the list.
+
+### Guide {#guide}
+
+**Download guide (PDF)**, at the bottom of the Review tab, makes a guide to print and keep by the bench. It has pictures of your own mould and
+steps to tick off:
+
+- what to print, and what else you need;
+- how much [plaster and water](./pouring-and-casting#amounts) to weigh out;
+- how to put the box together, mix and pour, take the box apart, and cast.
+
+It is A4, and takes a few seconds to make. Make a new one if you change the design.
 
 ### Bambu Studio plates {#threemf}
 

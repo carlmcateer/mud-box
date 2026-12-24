@@ -1,4 +1,4 @@
-import { AlertTriangle, Coffee, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
+import { AlertTriangle, Coffee, BookOpen, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
@@ -6,15 +6,16 @@ import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { isEnd, longestStretch, splitStretch, type CurveNode } from '../core/curve'
 import { castScale, firedOutline, nodesOf, POT_SIZE, ringDepth, type CurveId } from '../core/pot'
-import type { BlockShape, BoxSize, FootStyle, Handle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
+import { bucketLitres, formatBucket, EXTRA_PLASTER, formatRatio, formatWeight, mixes, WATER_RATIO } from '../core/plaster'
+import type { WeightUnits, BlockShape, BoxSize, FootStyle, Handle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
 import { KindPicker, leastRadius } from './DrawBar'
 import { helpHover, HelpTip } from './HelpCard'
-import { downloadEverything, downloadPiece, downloadPlates, downloadPrototype } from './downloads'
-import { pickSession, saveSession } from './files'
+import { downloadPiece, downloadPlates, downloadPrototype } from './downloads'
+import { pickSession, saveEverything, saveGuide, saveSession } from './files'
 import { TextureTab } from './TextureTab'
 import { PART_LABEL, pieceLabel, sharingNote } from './labels'
 
@@ -567,6 +568,10 @@ function PartsTab() {
         <NumberField label="Clip clearance" help="parts.clipClearance" unit="mm" value={mould.clipClearance} min={0} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} />
         <Check label="Brim ears" help="parts.brimEars" checked={mould.clipBrimEars} onChange={(v) => setMould({ clipBrimEars: v })} />
       </Section>
+      <Section title="Plaster amounts" icon={<Droplets size={15} />} help="parts.amounts">
+        <Check label="Write them on the box" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />
+        <Hint>{mould.boxSize === 'fit' ? 'Raised letters on every wall.' : 'On a label that slides onto the wall, so you can use the walls again for another design.'} Set the mix in the Review tab.</Hint>
+      </Section>
       <Section title="Air release" icon={<Wind size={15} />} help="parts.airRelease">
         <Check label="Air valve" help="parts.airRelease" checked={mould.airRelease} onChange={(v) => setMould({ airRelease: v })} />
         {mould.airRelease && (
@@ -619,7 +624,7 @@ const STEPS = (onePiece: boolean, inset: boolean, air: boolean): string[] => [
   'Print every piece the way up it comes. Push a handle down through each clip jaw until it snaps.',
   'Close two walls round the board, so its edge sits in their groove, and slide a clip down each rail.',
   `Coat every face the plaster will touch with mould release.${air ? ' Smear the air plug and its seat with petroleum jelly and press it in flush.' : ''}`,
-  'Pour plaster to the top of the walls and let it set.',
+  'Mix the plaster and water in the table above, pour it to the top of the walls and let it set.',
   'Pull the clips up. Turn the key on a clip handle in the slots of each seam to spread the walls, then pull them off sideways.',
   `Lift the plaster off the board.${air ? (onePiece ? ' The air valve can help.' : ' On the foot, the air valve can help.') : ''} Sand the raised back down to the chamfer, and let the plaster dry fully.`,
   ...(onePiece ? [] : [inset ? 'Close the sides round the foot, so their ridge sits in its groove, and strap them.' : 'Stand the sides on the foot and strap them.']),
@@ -659,6 +664,56 @@ function PrototypeSection({ ready }: { ready: boolean }) {
   )
 }
 
+/** What to weigh out for each pour, and how it is worked out. */
+function PlasterSection({ result, busy }: { result: MouldResult; busy: boolean }) {
+  const project = useStore((s) => s.project)
+  const { setPlaster } = useStore.getState()
+  const { plaster: settings, mould } = project
+  const { each, total } = useMemo(() => mixes(result.parts, settings), [result, settings])
+  const weigh = (grams: number) => formatWeight(grams, settings.units)
+  const label = result.pieces.some((p) => p.kind === 'label')
+  const row = (name: string, plaster: number, water: number, strong = false) => (
+    <tr key={name} className={strong ? 'font-semibold' : ''}>
+      <th scope="row" className={`py-1.5 text-left ${strong ? 'font-semibold' : 'font-normal text-muted'}`}>{name}</th>
+      <td className="py-1.5 text-right">{weigh(plaster)}</td>
+      <td className="py-1.5 text-right">{weigh(water)}</td>
+    </tr>
+  )
+  return (
+    <Section title="Plaster and water" icon={<Droplets size={15} />} help="review.plaster">
+      <table className={`w-full text-xs tabular-nums ${busy ? 'opacity-60' : ''}`}>
+        <thead>
+          <tr className="text-[11px] text-muted">
+            <th scope="col" className="pb-1 text-left font-normal">Pour</th>
+            <th scope="col" className="pb-1 text-right font-normal">Plaster</th>
+            <th scope="col" className="pb-1 text-right font-normal">Water</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line border-t border-line">
+          {each.map(({ part, mix }) => row(PART_LABEL[part.name], mix.plaster, mix.water))}
+          {each.length > 1 && row('Total', total.plaster, total.water, true)}
+        </tbody>
+      </table>
+      <Hint>
+        Use a bucket that holds at least {formatBucket(bucketLitres(Math.max(...each.map((x) => x.mix.water))), settings.units)}{each.length > 1 ? `, or ${formatBucket(bucketLitres(total.water), settings.units)} to mix it all at once` : ''}. {sharingNote(project.mouldType, result.sidesMatch)}
+      </Hint>
+      <NumberField label="Water to 100 parts plaster" help="review.waterRatio" value={settings.waterRatio} min={WATER_RATIO.min} max={WATER_RATIO.max} step={1} onChange={(waterRatio) => setPlaster({ waterRatio })} />
+      <div className="flex flex-wrap gap-1.5">
+        {([[WATER_RATIO.usual, 'usual'], [WATER_RATIO.easy, 'two to three']] as const).map(([ratio, name]) => (
+          <button key={ratio} type="button" aria-pressed={settings.waterRatio === ratio} onClick={() => setPlaster({ waterRatio: ratio })} className={`rounded-md border px-2 py-1 text-xs ${settings.waterRatio === ratio ? 'border-accent text-accent' : 'border-line hover:border-accent hover:text-accent'}`}>
+            {formatRatio(ratio)} <span className="text-muted">{name}</span>
+          </button>
+        ))}
+      </div>
+      <NumberField label="Extra to mix" help="review.extraPlaster" unit="%" value={settings.extraPercent} min={EXTRA_PLASTER.min} max={EXTRA_PLASTER.max} step={1} onChange={(extraPercent) => setPlaster({ extraPercent })} />
+      <Row label="Units" help="review.units">
+        <Segmented<WeightUnits> size="sm" value={settings.units} onChange={(units) => setPlaster({ units })} options={[{ value: 'g', label: 'g' }, { value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb, oz' }]} />
+      </Row>
+      {mould.amountsOnWalls && <Hint>These amounts are also printed on {label ? 'the label for each box' : 'the walls'}. If you change them after printing, go by this table{label ? ' or print new labels' : ''}.</Hint>}
+    </Section>
+  )
+}
+
 function ReviewTab({ result, busy, error, warnings }: MouldState) {
   const project = useStore((s) => s.project)
   const bed = useStore((s) => s.printBed)
@@ -692,7 +747,7 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
               </li>
             ))}
           </ul>
-          <Button variant="primary" className="w-full" help="export.download" disabled={!ready} onClick={() => downloadEverything(project, result)}>
+          <Button variant="primary" className="w-full" help="export.download" disabled={!ready} onClick={() => void saveEverything(result)}>
             <Download size={14} /> Download everything
           </Button>
           <div className="space-y-2 border-t border-line pt-3">
@@ -721,26 +776,17 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
           </div>
         </Section>
       )}
+      {result && <PlasterSection result={result} busy={busy} />}
       <PrototypeSection ready={ready} />
-      {result && (
-        <Section title="Plaster to pour" icon={<Droplets size={15} />} help="review.plaster">
-          <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-xs tabular-nums">
-            {result.parts.map((p) => (
-              <div key={p.name} className="contents">
-                <dt className="text-muted">{PART_LABEL[p.name]}</dt>
-                <dd className="text-right">{fmt(p.pouredVolume / 1000)} cm³</dd>
-              </div>
-            ))}
-          </dl>
-          <Hint>{sharingNote(project.mouldType, result.sidesMatch)}</Hint>
-        </Section>
-      )}
       <Section title="From print to pot" icon={<ListChecks size={15} />} help="review.steps">
         <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-snug text-muted">
           {STEPS(onePiece, project.mould.footStyle === 'inset', project.mould.airRelease).map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ol>
+        <Button className="w-full" help="review.guide" disabled={!ready} onClick={() => result && void saveGuide(result)}>
+          <BookOpen size={14} /> Download guide (PDF)
+        </Button>
         <a href={docsPageUrl('pouring-and-casting')} target="_blank" rel="noreferrer" className="inline-block text-xs font-medium text-accent hover:underline">
           The full guide →
         </a>

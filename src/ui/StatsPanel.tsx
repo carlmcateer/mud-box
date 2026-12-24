@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Loader2 } from 'lucide-react'
+import { formatWeight, mixes } from '../core/plaster'
 import { castScale, firedOutline } from '../core/pot'
 import { useStore } from '../state/store'
 import { Warning, type MouldState } from './Sidebar'
@@ -10,14 +11,17 @@ export function StatsPanel({ result, busy, error, warnings }: MouldState) {
   const { mouldType, potSource, pot, shape, taperedCup } = project
   const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
   const [widest, tall] = [2 * outline.maxRadius, outline.height]
+  const total = useMemo(() => result && mixes(result.parts, project.plaster).total, [result, project.plaster])
+  const weigh = (grams: number) => formatWeight(grams, project.plaster.units)
   const k = castScale(project.shrinkagePercent)
   const rows: [string, string][] = [
     [k > 1 ? 'Fired size' : 'Size', `${widest.toFixed(0)} × ${tall.toFixed(0)} mm`],
     ...(k > 1 ? ([['In the mould', `${(widest * k).toFixed(0)} × ${(tall * k).toFixed(0)} mm`]] as [string, string][]) : []),
-    ...(result
+    ...(result && total
       ? ([
           ['Pieces to print', String(result.pieces.reduce((n, p) => n + p.count, 0))],
-          ['Plaster', `${(result.parts.reduce((v, p) => v + p.pouredVolume, 0) / 1e6).toFixed(2)} L`],
+          ['Plaster', weigh(total.plaster)],
+          ['Water', weigh(total.water)],
         ] as [string, string][])
       : []),
   ]
