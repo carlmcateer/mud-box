@@ -43,7 +43,7 @@ describe.each(SIDED)('a %s mould', (mouldType) => {
     { name: 'round', p: design(mouldType, {}, { blockShape: 'round' }) },
     { name: 'a vase in a fixed box', p: design(mouldType, { points: PRESETS[3].points }, { boxSize: 'large' }) },
     { name: 'waves right to the rim', p: design(mouldType, waves()) },
-    { name: 'sides that differ', p: design(mouldType, waves({ count: 13 })) },
+    { name: 'sides that differ', p: design(mouldType, waves({ attractors: [{ id: 'a', kind: 'point', distanceFromAxis: 33, height: 40, secondDistanceFromAxis: 0, secondHeight: 0, angle: 0, reach: 40, effect: 'fade', strength: 100 }] })) },
     { name: 'odd settings', p: design(mouldType, {}, { plasterThickness: 20, edgeChamfer: 0, keyDepth: 9, galleryLedge: 0 }) },
   ]
 
@@ -144,7 +144,7 @@ describe.each(SIDED)('a %s mould', (mouldType) => {
     const boards = (p: Project) => buildMould(api, p, 0.5).pieces.filter((x) => x.kind === 'board').map((x) => `${x.name}×${x.count}`)
     expect(boards(design(mouldType))).toEqual([`side-board×${count}`, 'foot-board×1'])
     expect(boards(design(mouldType, waves({ count: 12 })))).toEqual([`side-board×${count}`, 'foot-board×1'])
-    expect(boards(design(mouldType, waves({ count: 13 })))).toEqual([...['a', 'b', 'c', 'd'].slice(0, count).map((n) => `side-${n}-board×1`), 'foot-board×1'])
+    expect(boards(design(mouldType, waves({ attractors: [{ id: 'a', kind: 'point', distanceFromAxis: 33, height: 40, secondDistanceFromAxis: 0, secondHeight: 0, angle: 0, reach: 40, effect: 'fade', strength: 100 }] })))).toEqual([...['a', 'b', 'c', 'd'].slice(0, count).map((n) => `side-${n}-board×1`), 'foot-board×1'])
   }, 30_000)
 
   it('lets go of a texture that locks into two sides', () => {

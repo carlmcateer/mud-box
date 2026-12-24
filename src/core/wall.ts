@@ -52,7 +52,7 @@ export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
   let outline = plain
   if (textured) {
     const { texture, twist, pot, scale } = t
-    const steps = stepsAround(texture, pot.circumference)
+    const steps = stepsAround(texture, pot)
     // A twisted pattern moves sideways as it rises, by at most twice its average rate, so it needs closer rows.
     const turnPerMm = (2 * Math.abs(twist.degrees)) / pot.height
     const spacing = Math.min(rowSpacing(texture), turnPerMm > 0 ? (4 * 360) / steps / turnPerMm : Infinity)

@@ -13,7 +13,7 @@ Mud Box checks every design. Warnings are listed under **Review**, and on a comp
 *"The cup spreads out steeply below its rim, so its board will need supports."*
 
 The boards print with the pot standing on its rim. Where it spreads out faster than 45°, there is an overhang. Make the belly
-narrower, the rim wider, or the belly lower. If it is the texture, lower the amplitude or make its bands or bubbles
+narrower, the rim wider, or the belly lower. If it is the texture, lower the amplitude or make its bubbles
 taller. Or turn on supports in your slicer, and expect a rougher surface there.
 
 ### Won't come out of a one-piece mould {#wont-release}

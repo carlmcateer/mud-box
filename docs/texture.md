@@ -5,23 +5,25 @@ Textures go on pots drawn as a profile. For a design that uses a built-in cup, p
 
 The starting sizes haven't been tested with a real cast yet. Fine detail softens in plaster and under glaze.
 
-<Clip id="texture.type" caption="Waves, vertical waves and bubbles." />
+<Clip id="texture.type" caption="Waves and bubbles." />
 
 ## Patterns {#patterns}
 
 - **Waves** are upright flutes.
-- **Vertical waves** are waves that swap over in each band, for a woven look.
-- **Alternative** has raised and sunken cells, like a checkerboard. Its sides are steep, so use fewer cells than waves.
 - **Bubbles** are rounded bumps in staggered rows.
 - **Image** uses your own picture.
 
-**Amplitude** is how far the pattern stands out. Waves and cells also go in by the same amount.
+**Amplitude** is how far the pattern stands out. Waves also go in by the same amount.
 
-**Waves around** and **cells around** set how many fit round the pot. If the number divides by how many sides your mould has
-(two, three or four), the sides are all the same and one board makes them all. If it doesn't, or an attractor is on one side
-only, each side gets its own board.
+**Waves around** sets how many fit round the pot. **Bubble width** and **height** set the size of each bubble.
 
-**Band height** sets how tall each band is. **Bubble width** is rounded so that whole bubbles fit round the pot.
+In a mould with sides, the pattern repeats exactly from one side to the next, so **all the sides are the same piece** and one board
+makes them all. To do that, Mud Box rounds the number of waves or bubbles to one that shares out evenly: in steps of two for a
+three-part mould, three for a four-part and four for a five-part. The width you ask for is therefore close, not exact. Twist
+and the Z gradient don't change this.
+
+Two things can still make the sides differ, and then each side gets its own board: a picture that wraps once round the pot, and
+an [attractor](#attractors) that is stronger on one side.
 
 To turn the pattern round the pot as it rises, use [Twist](./pot#twist) in the Form tab.
 
@@ -31,7 +33,7 @@ Choose a PNG, JPG or BMP. Black stands out by the full amplitude and white stays
 keeps a small grey copy, up to 256 pixels across, inside your design.
 
 - **Wrap** stretches the picture once round the pot and from foot to rim.
-- **Tile** repeats it at the width you set and keeps its proportions.
+- **Tile** repeats it at about the width you set and keeps its proportions. Every side of the mould gets the same tiles.
 
 Pictures with soft edges work best. Hard edges make steep walls, which lock into the plaster or need supports.
 

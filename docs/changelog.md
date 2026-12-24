@@ -29,7 +29,8 @@ What changed in each version of Mud Box, newest first. Your version number is in
   replaces Pot. A design with a built-in cup keeps it; **Edit as a profile** turns the cup into an outline you can drag.
 - **A foot ring you can draw**, with its own curve in the Profile view. It is on for new designs, and now works in a one-piece
   mould too.
-- **Textures**: waves, vertical waves, cells, bubbles or your own picture, with twist, a height gradient and attractors.
+- **Textures**: waves, bubbles or your own picture, with twist, a height gradient and attractors. Waves, bubbles and tiled pictures repeat
+  exactly on every side of the mould, so one side board makes them all.
 - **Release check.** The parts of a pot that would lock into the plaster are red in the 3D views, with a warning and a fix.
 - **Shrinkage.** Sizes are now the fired size, and the mould is made bigger to suit your clay. Saved designs open at 0 %, so
   their moulds stay the same size.

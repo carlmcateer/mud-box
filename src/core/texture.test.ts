@@ -5,7 +5,7 @@ import { useStore } from '../state/store'
 import { defaultProject, defaultTexture, normalizeProject, PRESETS, sanitizeTexture } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup } from './mould'
 import { castPot } from './pot'
-import { attractorWeight, textureOffset, TEXTURES } from './textures'
+import { attractorWeight, sharedOut, textureOffset, TEXTURES } from './textures'
 import { checkRelease } from './wall'
 import type { Attractor, ControlPoint, Project, TextureSettings, TwistSettings } from './types'
 
@@ -21,6 +21,8 @@ const textured = (texture: Partial<TextureSettings>, points = PRESETS[0].points,
   return { ...d, ...patch, pot: { ...d.pot, points, twist, texture: { ...defaultTexture(), image: picture, ...texture } } }
 }
 const cylinder: ControlPoint[] = [0, 40, 80].map((height) => ({ height, radius: 33, weight: 1 }))
+/** Makes side A different from the others. */
+const oneSide: Attractor = { id: 'a', kind: 'point', distanceFromAxis: 33, height: 40, secondDistanceFromAxis: 0, secondHeight: 0, angle: 0, reach: 40, effect: 'fade', strength: 100 }
 const TYPES = TEXTURES.map((t) => t.id).filter((t) => t !== 'none')
 const volume = (m: Manifold) => {
   const v = m.volume()
@@ -54,6 +56,20 @@ describe('every texture', () => {
       expect(most, type).toBeGreaterThan(1.2)
       expect(most, type).toBeLessThanOrEqual(2)
     }
+  })
+})
+
+describe('waves, bubbles and tiles', () => {
+  it('share out evenly between the sides, whatever is asked for', () => {
+    expect([1, 2, 3, 4].map((sides) => sharedOut(13, sides))).toEqual([13, 14, 12, 12])
+    expect(sharedOut(1, 4)).toBe(4)
+    expect(sharedOut(13.4, 0)).toBe(13)
+  })
+  it('make every side the same piece, with a twist and a gradient too', () => {
+    for (const mouldType of ['three-part', 'four-part', 'five-part'] as const)
+      for (const { points } of PRESETS)
+        for (const texture of [{ type: 'waves', count: 13 }, { type: 'waves', count: 1 }, { type: 'bubbles', bubbleWidth: 7.3 }, { type: 'bubbles', bubbleWidth: 90 }, { type: 'image', imageFit: 'tile', imageScale: 31 }] as const)
+          expect(castPot(textured({ ...texture, seamFadeAngle: 0, gradientStrength: 50 }, points, { mouldType }, { degrees: 77, easing: 'easeIn' })).wall.sidesMatch, `${mouldType} ${JSON.stringify(texture)}`).toBe(true)
   })
 })
 
@@ -107,7 +123,7 @@ describe('a textured mould', () => {
   it.each(PRESETS.flatMap(({ name, points }) => TYPES.map((type) => ({ name, points, type }))))('is sound: $name with $type', ({ points, type }) => {
     // The Tumbler and Bowl also suit one piece, whose plaster only has to be sound here.
     for (const mouldType of points.every((p, i) => i === 0 || p.radius > points[i - 1].radius) ? (['three-part', 'one-piece'] as const) : (['three-part'] as const)) {
-      const project = textured({ type, count: type === 'alternative' ? 8 : 12 }, points, { mouldType })
+      const project = textured({ type, count: 12 }, points, { mouldType })
       const s = buildMouldSolids(api, project, 0.5)
       for (const m of [s.shape, s.cavity, ...s.pours.map((p) => p.plaster), ...s.print.map((p) => p.solid)]) {
         expect(m.status()).toBe('NoError')
@@ -135,11 +151,11 @@ describe('a textured mould', () => {
     }
     expect(boards(textured({ type: 'waves', count: 12 }))).toEqual(['side-board×2', 'foot-board×1'])
     expect(boards(textured({ type: 'waves', count: 12 }, undefined, {}, { degrees: 90, easing: 'easeInOut' }))).toEqual(['side-board×2', 'foot-board×1'])
-    expect(boards(textured({ type: 'waves', count: 13 }))).toEqual(['side-a-board×1', 'side-b-board×1', 'foot-board×1'])
+    expect(boards(textured({ type: 'waves', attractors: [oneSide] }))).toEqual(['side-a-board×1', 'side-b-board×1', 'foot-board×1'])
   }, 30_000)
 
   it('fits together when the sides differ', () => {
-    const s = buildMouldSolids(api, textured({ type: 'waves', count: 13 }))
+    const s = buildMouldSolids(api, textured({ type: 'waves', attractors: [oneSide] }))
     const parts = s.pours.map((p) => placeInCup(p.plaster, p.toCup))
     parts.forEach((a, i) => {
       expect(volume(a.intersect(s.cavity))).toBeLessThan(1)
@@ -213,6 +229,8 @@ describe('saved textures', () => {
     const t = sanitizeTexture({ type: 'lava', amplitude: 99, count: 3.6, footFadeHeight: -5, attractors: Array.from({ length: 30 }, () => ({ reach: -1 })), image: { ...picture, width: 33 } })
     expect(t).toMatchObject({ type: 'none', amplitude: 10, count: 4, footFadeHeight: 0, image: null })
     expect(t.attractors).toHaveLength(12)
+    // Patterns that were taken out.
+    for (const type of ['verticalWaves', 'alternative']) expect(sanitizeTexture({ type, count: 9 })).toMatchObject({ type: 'waves', count: 9 })
     expect(sanitizeTexture({ image: picture }).image).toEqual(picture)
     const p = textured({ type: 'image', attractors: [{ id: 'q', kind: 'plane', distanceFromAxis: 1, height: 2, secondDistanceFromAxis: 3, secondHeight: 4, angle: 5, reach: 6, effect: 'fade', strength: 7 }] }, undefined, {}, { degrees: 45, easing: 'easeOut' })
     expect(normalizeProject(JSON.parse(JSON.stringify(p)))).toEqual(p)

@@ -4,9 +4,7 @@ import type { Attractor, TextureImage, TextureSettings, TextureType } from './ty
 export const TEXTURES: { id: TextureType; label: string; description: string }[] = [
   { id: 'none', label: 'None', description: 'A smooth pot.' },
   { id: 'waves', label: 'Waves', description: 'Upright flutes: the wall waves in and out round the pot.' },
-  { id: 'verticalWaves', label: 'Vertical waves', description: 'Waves that swap over in each band, for a woven look.' },
   { id: 'bubbles', label: 'Bubbles', description: 'Rounded bumps in rows, each row shifted by half a bubble.' },
-  { id: 'alternative', label: 'Alternative', description: 'Raised and sunken cells that swap in each band, like a checkerboard.' },
   { id: 'image', label: 'Image', description: 'Your own picture: black stands out by the full amplitude, white stays smooth.' },
 ]
 
@@ -30,10 +28,6 @@ export interface TexturedPot {
 }
 
 const TAU = Math.PI * 2
-/** How square the Alternative cells are. */
-const CELL_SHARPNESS = 3
-/** Height over which a band swaps over, mm. */
-export const BAND_TRANSITION = 3
 
 const frac = (x: number) => x - Math.floor(x)
 const clamp = (x: number, low: number, high: number) => Math.min(Math.max(x, low), high)
@@ -42,15 +36,16 @@ const smooth = (x: number) => {
   return s * s * (3 - 2 * s)
 }
 
-/** A softened square wave, from -1 to 1, that swaps every `bandHeight`. */
-function flip(height: number, bandHeight: number, bandOffset: number): number {
-  const edge = Math.sin(Math.PI * Math.min(0.5, (0.5 * BAND_TRANSITION) / bandHeight))
-  return clamp(Math.sin((Math.PI * (height - bandOffset)) / bandHeight) / edge, -1, 1)
+/** The nearest whole number that gives every side of the mould the same share, so that all the sides are one piece. */
+export function sharedOut(count: number, sides: number): number {
+  const each = Math.max(1, sides)
+  return Math.max(1, Math.round(count / each)) * each
 }
-
-/** Bubbles, or image tiles, round the pot: a whole number, so the pattern closes. */
-export const bubblesAround = (t: TextureSettings, circumference: number) => Math.max(1, Math.round(circumference / t.bubbleWidth))
-export const tilesAround = (t: TextureSettings, circumference: number) => Math.max(1, Math.round(circumference / t.imageScale))
+type Round = Pick<TexturedPot, 'circumference' | 'sides'>
+/** Waves, bubbles or image tiles round the pot: whole ones, so the pattern closes, and as many on every side. */
+export const wavesAround = (t: Pick<TextureSettings, 'count'>, pot: Pick<TexturedPot, 'sides'>) => sharedOut(t.count, pot.sides)
+export const bubblesAround = (t: Pick<TextureSettings, 'bubbleWidth'>, pot: Round) => sharedOut(pot.circumference / t.bubbleWidth, pot.sides)
+export const tilesAround = (t: Pick<TextureSettings, 'imageScale'>, pot: Round) => sharedOut(pot.circumference / t.imageScale, pot.sides)
 
 let imageCache: { data: string; pixels: Uint8Array } | null = null
 function imagePixels(image: TextureImage): Uint8Array {
@@ -77,7 +72,7 @@ function imageValue(t: TextureSettings, turned: number, height: number, pot: Tex
   const up = height / pot.height - t.imageVerticalPosition / 100
   let [x, y] = [round, up]
   if (t.imageFit === 'tile') {
-    const width = pot.circumference / tilesAround(t, pot.circumference)
+    const width = pot.circumference / tilesAround(t, pot)
     x = (round * pot.circumference) / width
     y = (up * pot.height) / ((width * t.image.height) / t.image.width)
   } else {
@@ -96,15 +91,11 @@ function imageValue(t: TextureSettings, turned: number, height: number, pot: Tex
 function pattern(t: TextureSettings, turned: number, height: number, pot: TexturedPot): number {
   switch (t.type) {
     case 'waves':
-      return Math.sin(t.count * turned)
-    case 'verticalWaves':
-      return Math.sin(t.count * turned) * flip(height, t.bandHeight, t.bandOffset)
-    case 'alternative':
-      return (Math.tanh(CELL_SHARPNESS * Math.sin(t.count * turned)) / Math.tanh(CELL_SHARPNESS)) * flip(height, t.bandHeight, t.bandOffset)
+      return Math.sin(wavesAround(t, pot) * turned)
     case 'bubbles': {
       const v = height / t.bubbleHeight
       const row = Math.floor(v)
-      const across = frac((turned / TAU) * bubblesAround(t, pot.circumference) + (row % 2 ? 0.5 : 0)) - 0.5
+      const across = frac((turned / TAU) * bubblesAround(t, pot) + (row % 2 ? 0.5 : 0)) - 0.5
       const d = 2 * Math.hypot(across, v - row - 0.5)
       return d < 1 ? Math.cos((Math.PI / 2) * d) ** 2 : 0
     }
@@ -185,20 +176,17 @@ export function textureOffset(t: TextureSettings, p: TexturePoint, pot: Textured
 /** The most the texture can stand out, mm: 0 when there is nothing to show. */
 export const textureReach = (t: TextureSettings) => (t.type === 'none' || (t.type === 'image' && !t.image) ? 0 : t.amplitude)
 /** Whether it goes in from the plain wall as well as out. */
-export const goesInward = (type: TextureType) => type === 'waves' || type === 'verticalWaves' || type === 'alternative'
+export const goesInward = (type: TextureType) => type === 'waves'
 
 /** Steps round the pot that draw the pattern well. */
-export function stepsAround(t: TextureSettings, circumference: number): number {
+export function stepsAround(t: TextureSettings, pot: Round): number {
   switch (t.type) {
     case 'waves':
-    case 'verticalWaves':
-      return 12 * t.count
-    case 'alternative':
-      return 24 * t.count
+      return 12 * wavesAround(t, pot)
     case 'bubbles':
-      return 12 * bubblesAround(t, circumference)
+      return 12 * bubblesAround(t, pot)
     case 'image':
-      return circumference / 0.6
+      return pot.circumference / 0.6
     default:
       return 0
   }
@@ -206,9 +194,6 @@ export function stepsAround(t: TextureSettings, circumference: number): number {
 /** The furthest apart two rows of points may be and still draw the pattern, mm. */
 export function rowSpacing(t: TextureSettings): number {
   switch (t.type) {
-    case 'verticalWaves':
-    case 'alternative':
-      return Math.min(BAND_TRANSITION, t.bandHeight) / 5
     case 'bubbles':
       return Math.min(1, t.bubbleHeight / 12)
     case 'image':

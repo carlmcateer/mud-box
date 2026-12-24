@@ -433,7 +433,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     }
     const { type } = project.pot.texture
     if (project.mouldType !== 'one-piece' && release.locking) {
-      const pattern = ['waves', 'verticalWaves', 'alternative'].includes(type) ? 'use fewer waves' : 'make the pattern bigger'
+      const pattern = type === 'waves' ? 'use fewer waves' : 'make the pattern bigger'
       const more = { 'three-part': ' A four-part or five-part mould also lets go more easily.', 'four-part': ' A five-part mould also lets go more easily.', 'five-part': '' }[project.mouldType]
       warnings.push(`The texture locks into the mould near the seam. Lower the amplitude, ${pattern}, or widen the seam fade.${more}`)
     }

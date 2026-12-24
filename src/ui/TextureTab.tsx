@@ -1,9 +1,9 @@
 // Adapted from Mud Wire (the Texture tab and AttractorsPanel.tsx there).
 import { Crosshair, ImagePlus, Link, Minus, Plus, Spline, Trash2, Unlink, Waves } from 'lucide-react'
 import { useMemo, useRef } from 'react'
-import { defaultFades, defaultTexture, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
+import { defaultFades, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
 import { buildProfile } from '../core/profile'
-import { TEXTURES } from '../core/textures'
+import { bubblesAround, TEXTURES, wavesAround } from '../core/textures'
 import type { Attractor, TextureSettings } from '../core/types'
 import { loadTextureImage, TEXTURE_IMAGE_ACCEPT, textureImageUrl } from '../io/textureImage'
 import { useStore } from '../state/store'
@@ -25,7 +25,6 @@ export function TextureTab() {
   const onePiece = sides === 0
   const leastFoot = onePiece ? 0 : MIN_ROUND_FADE
   const { setTexture, editAsProfile } = useStore.getState()
-  const d = defaultTexture()
   const on = t.type !== 'none'
   if (!drawn)
     return (
@@ -36,7 +35,7 @@ export function TextureTab() {
         </Button>
       </Section>
     )
-  const bands = t.type === 'verticalWaves' || t.type === 'alternative'
+  const [each, waves] = [Math.max(1, sides), wavesAround(t, { sides })]
   return (
     <>
       <Section title="Surface texture" icon={<Waves size={15} />} help="texture.type">
@@ -47,7 +46,7 @@ export function TextureTab() {
               type="button"
               role="radio"
               aria-checked={t.type === x.id}
-              onClick={() => setTexture({ type: x.id, ...(x.id === 'alternative' && t.count === d.count ? { count: ALTERNATIVE_COUNT } : {}) })}
+              onClick={() => setTexture({ type: x.id })}
               className={`rounded-lg border px-2 py-1.5 text-xs transition ${t.type === x.id ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-panel-2'}`}
             >
               {x.label}
@@ -59,27 +58,20 @@ export function TextureTab() {
           <>
             {t.type === 'image' && <PicturePicker />}
             <NumberField label="Amplitude" help="texture.amplitude" unit="mm" value={round(t.amplitude)} min={0} max={10} step={0.1} onChange={(v) => setTexture({ amplitude: v })} />
-            {(t.type === 'waves' || bands) && (
+            {t.type === 'waves' && (
               <NumberField
-                label={t.type === 'alternative' ? 'Cells around' : 'Waves around'}
+                label="Waves around"
                 help="texture.count"
-                value={t.count}
-                min={1}
-                max={80}
+                value={waves}
+                min={each}
+                max={Math.floor(80 / each) * each}
+                step={each}
                 onChange={(v) => setTexture({ count: v })}
-                hint={!onePiece && t.count % sides !== 0 ? `The ${sides} sides differ, so each needs its own board. A number that divides by ${sides} lets one board make them all.` : undefined}
+                hint={onePiece ? undefined : perSide(waves, sides)}
               />
             )}
-            {bands && (
-              <>
-                <NumberField label="Band height" help="texture.bands" unit="mm" value={t.bandHeight} min={2} max={100} onChange={(v) => setTexture({ bandHeight: v })} />
-                <Adv inUse={t.bandOffset !== d.bandOffset}>
-                  <NumberField label="Band offset" help="texture.bands" unit="mm" value={t.bandOffset} min={0} max={100} onChange={(v) => setTexture({ bandOffset: v })} />
-                </Adv>
-              </>
-            )}
-            {t.type === 'bubbles' && <BubbleSize t={t} />}
-            {t.type === 'image' && <ImageControls t={t} />}
+            {t.type === 'bubbles' && <BubbleSize t={t} sides={sides} />}
+            {t.type === 'image' && <ImageControls t={t} sides={sides} />}
           </>
         )}
       </Section>
@@ -115,17 +107,18 @@ export function TextureTab() {
 /** Where the seams are, by the number of sides, counted as attractor angles are. */
 const SEAMS: Record<number, string> = { 2: ' The seams are at 90° and −90°.', 3: ' The seams are at 60°, −60° and 180°.', 4: ' The seams are at 45°, −45°, 135° and −135°.' }
 
-/** Cells have steep sides, so fewer of them fit before they lock near the seam. */
-const ALTERNATIVE_COUNT = 8
+const perSide = (count: number, sides: number) => `${count / sides} on each of the ${sides} sides, so they are all the same piece.`
 
-function BubbleSize({ t }: { t: TextureSettings }) {
+function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
+  const points = useStore((s) => s.project.pot.points)
+  const around = useMemo(() => bubblesAround(t, { circumference: 2 * Math.PI * buildProfile(points).maxRadius, sides }), [t, points, sides])
   const locked = useStore((s) => s.lockBubbles)
   const { setTexture, setLockBubbles } = useStore.getState()
   const fit = (v: number) => Math.min(Math.max(round(v), 4), 100)
   const ratio = t.bubbleHeight / t.bubbleWidth
   return (
     <>
-      <NumberField label="Bubble width" help="texture.bubbles" unit="mm" value={t.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => setTexture({ bubbleWidth: v, ...(locked ? { bubbleHeight: fit(v * ratio) } : {}) })} hint="Rounded so that whole bubbles fit round the pot." />
+      <NumberField label="Bubble width" help="texture.bubbles" unit="mm" value={t.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => setTexture({ bubbleWidth: v, ...(locked ? { bubbleHeight: fit(v * ratio) } : {}) })} hint={`Rounded to ${around} round the pot${sides > 0 ? `: ${perSide(around, sides)}` : '.'}`} />
       <button
         type="button"
         aria-pressed={locked}
@@ -183,7 +176,7 @@ function PicturePicker() {
   )
 }
 
-function ImageControls({ t }: { t: TextureSettings }) {
+function ImageControls({ t, sides }: { t: TextureSettings; sides: number }) {
   const { setTexture } = useStore.getState()
   const tile = t.imageFit === 'tile'
   return (
@@ -199,7 +192,7 @@ function ImageControls({ t }: { t: TextureSettings }) {
           ]}
         />
       </Row>
-      <NumberField label={tile ? 'Tile width' : 'Scale'} help="texture.imageFit" unit={tile ? 'mm' : '%'} value={t.imageScale} min={10} max={400} onChange={(v) => setTexture({ imageScale: v })} hint={tile ? 'Rounded so that whole tiles fit round the pot.' : '100% goes once round, and from the foot to the rim.'} />
+      <NumberField label={tile ? 'Tile width' : 'Scale'} help="texture.imageFit" unit={tile ? 'mm' : '%'} value={t.imageScale} min={10} max={400} onChange={(v) => setTexture({ imageScale: v })} hint={tile ? `Rounded so that whole tiles fit ${sides > 0 ? 'on each side, so the sides are the same piece' : 'round the pot'}.` : `100% goes once round, and from the foot to the rim.${sides > 0 ? ' The sides will differ, so each needs its own board. Tile repeats the picture on every side.' : ''}`} />
       <NumberField label="Horizontal position" help="texture.imagePosition" unit="%" value={t.imageHorizontalPosition} min={0} max={100} onChange={(v) => setTexture({ imageHorizontalPosition: v })} />
       <NumberField label="Vertical position" help="texture.imagePosition" unit="%" value={t.imageVerticalPosition} min={0} max={100} onChange={(v) => setTexture({ imageVerticalPosition: v })} />
       <Check label="Repeat horizontally" help="texture.imagePosition" checked={t.imageRepeatHorizontal} onChange={(v) => setTexture({ imageRepeatHorizontal: v })} />
@@ -291,6 +284,9 @@ function Attractors() {
             )
           })}
         </div>
+      )}
+      {sides > 0 && t.attractors.some((a) => (a.kind === 'point' ? a.distanceFromAxis !== 0 : a.height !== a.secondHeight)) && (
+        <Note>An attractor that isn’t the same all round makes the sides different, so each needs its own board. A level plane keeps them the same.</Note>
       )}
       {t.attractors.some((a) => a.effect === 'grow') && (
         <NumberField label="Away from grow attractors" help="attractor.outside" unit="%" value={t.attractorOutside} min={0} max={100} onChange={(v) => setTexture({ attractorOutside: v })} hint="Texture left far from every grow attractor. 0 shows it only near them." />

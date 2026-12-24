@@ -172,7 +172,7 @@ describe('the finished piece', () => {
     expect(high / half).toBeGreaterThan(3.7)
     expect(high / half).toBeLessThan(4.7)
   })
-  it.each(['waves', 'verticalWaves', 'bubbles'] as const)('is as thick everywhere as slip on the mould would be: %s', (type) => {
+  it.each(['waves', 'bubbles'] as const)('is as thick everywhere as slip on the mould would be: %s', (type) => {
     const base = make('four-part')
     const project = normalizeProject({ ...base, shrinkagePercent: 0, pot: { ...base.pot, texture: { ...base.pot.texture, type, amplitude: 2.5 } } })
     const m = finishedPiece(api, project, 4)

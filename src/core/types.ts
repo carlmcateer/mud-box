@@ -33,7 +33,7 @@ export interface ControlPoint {
   weight: number
 }
 
-export type TextureType = 'none' | 'waves' | 'verticalWaves' | 'bubbles' | 'alternative' | 'image'
+export type TextureType = 'none' | 'waves' | 'bubbles' | 'image'
 
 /** A greyscale picture: one byte per pixel, row by row from the top, as base64. */
 export interface TextureImage {
@@ -65,10 +65,8 @@ export interface TextureSettings {
   type: TextureType
   /** How far it stands out from (or cuts into) the plain wall, fired mm. */
   amplitude: number
-  /** Waves or cells round the pot. */
+  /** Waves round the pot, as asked for: what is made is shared out evenly between the mould's sides (`wavesAround`). */
   count: number
-  bandHeight: number
-  bandOffset: number
   bubbleWidth: number
   bubbleHeight: number
   image: TextureImage | null

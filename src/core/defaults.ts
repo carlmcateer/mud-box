@@ -268,8 +268,6 @@ export function defaultTexture(): TextureSettings {
     type: 'none',
     amplitude: 1,
     count: 12,
-    bandHeight: 12,
-    bandOffset: 0,
     bubbleWidth: 10,
     bubbleHeight: 10,
     image: null,
@@ -373,13 +371,12 @@ function sanitizeAttractor(raw: unknown, i: number): Attractor {
 
 export function sanitizeTexture(raw: unknown): TextureSettings {
   const [d, t] = [defaultTexture(), object<TextureSettings>(raw)]
-  const types: TextureType[] = ['none', 'waves', 'verticalWaves', 'bubbles', 'alternative', 'image']
+  const types: TextureType[] = ['none', 'waves', 'bubbles', 'image']
   return {
-    type: oneOf(t.type, types, 'none'),
+    // Two banded patterns that were taken out become the waves they were made of.
+    type: ['verticalWaves', 'alternative'].includes(t.type as string) ? 'waves' : oneOf(t.type, types, 'none'),
     amplitude: num(t.amplitude, d.amplitude, 0, 10),
     count: Math.round(num(t.count, d.count, 1, 200)),
-    bandHeight: num(t.bandHeight, d.bandHeight, 1, 300),
-    bandOffset: num(t.bandOffset, d.bandOffset, -300, 300),
     bubbleWidth: num(t.bubbleWidth, d.bubbleWidth, 2, 500),
     bubbleHeight: num(t.bubbleHeight, d.bubbleHeight, 2, 500),
     image: sanitizeImage(t.image),
