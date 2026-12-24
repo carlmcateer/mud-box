@@ -323,7 +323,9 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const pourAround = (cut: Manifold) => tmp(Manifold.union([tmp(Manifold.difference([tmp(kit.pourSpace.subtract(cut)), ...(valley ? [valley.space] : []), ...hollows])), ...bumps]))
   const past = 2 * m.reliefSkin + OVERCUT
   const piece = { inset: tmp(insetPiece(api, extend([...disc, ...wall.inner, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
-  const hollowed = m.hollowBoards ? hollowOut(api, { profile: extend([...disc, ...wall.inner, ...aboveRim], 2 * m.shellThickness, 2 * m.shellThickness), shell: m.shellThickness, zMin: bottom, zMax: top, floor, slope }) : null
+  // Offsetting the outline inwards takes the shell's thickness off its ends too, and the shell is thicker there for the bead.
+  const spare = 2 * Math.max(m.shellThickness, 2 * SEAL.in)
+  const hollowed = m.hollowBoards ? hollowOut(api, { profile: extend([...disc, ...wall.inner, ...aboveRim], spare, spare), shell: m.shellThickness, zMin: bottom, zMax: top, floor, slope }) : null
   if (hollowed) tmp(hollowed.cut)
   // Every side is the same piece, unless the texture differs from one to the next.
   const cast = Array.from({ length: wall.sidesMatch ? 1 : count }, (_, i) => {

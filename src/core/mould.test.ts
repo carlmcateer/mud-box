@@ -486,24 +486,44 @@ describe.each([
       }
   })
 
+  it('the ribs that click the walls on stand out as far as set', () => {
+    for (const snapHeight of [0.5, 2.5]) {
+      const s = buildMouldSolids(api, { ...project, mould: { ...project.mould, snapHeight } })
+      const { zMax } = s.pours[0].foot
+      // Low on the board, clear of the ridge, where the wall's end is flat: from the wall to the rib's tip.
+      const at = (x: number) => Math.max(...s.pours[0].walls[0].rayCast([x, -s.pours[0].floorThickness + 0.3, 40], [x, -s.pours[0].floorThickness + 0.3, zMax + 0.5]).map((hit) => hit.position[2]).slice(0, 1))
+      expect(at(-15) - at(-10)).toBeCloseTo(snapHeight, 1)
+      expect(overlap(s.pours[0].walls[0], s.pours[0].board)).toBeLessThan(0.001)
+      deleteSolids(s)
+    }
+  })
+
   it('the walls key into each other along the seam: a tongue in a groove, all the way up', () => {
     for (const s of get().pours) {
       const [a, b] = s.walls
       expect(a.boundingBox().max[0]).toBeCloseTo(SEAM.height, 3)
       expect(b.boundingBox().min[0]).toBeCloseTo(-SEAM.height, 3)
       for (const d of [-0.5, 0.5]) expect(moved(a, [0, 0, d], (m) => overlap(m, b))).toBeGreaterThan(1)
+      // Teeth across it stop one wall sliding up past the other, with no more play than their gap.
+      expect(overlap(a, b)).toBeLessThan(0.001)
+      for (const d of [-0.5, 0.5]) expect(moved(a, [0, d, 0], (m) => overlap(m, b)), s.name).toBeGreaterThan(1)
+      for (const d of [-SEAM.gap + 0.02, SEAM.gap - 0.02]) expect(moved(a, [0, d, 0], (m) => overlap(m, b))).toBeLessThan(0.01)
+      // They don't stop the walls coming apart sideways.
+      for (const d of [0.1, 1, 5]) expect(moved(a, [-d, 0, 0], (m) => overlap(m, b))).toBeLessThan(0.01)
     }
   })
 
   it('come apart after the pour: walls slide off sideways, then the plaster lifts off the board', () => {
     for (const s of get().pours) {
+      // Two ribs on each wall, a triangle in section.
+      const ribs = 2 * (project.mould.snapHeight + 0.1) ** 2
       const [pastPlaster, pastBoard] = [sprung(s, s.poured), sprung(s, s.board)]
       for (const [i, wall] of s.walls.entries())
         for (const d of [0.1, 1, 3, 10, 30, 80]) {
           const by = (from: Manifold) => moved(wall, [(i === 0 ? -1 : 1) * d, 0, 0], (m) => overlap(m, from))
           expect(by(pastPlaster)).toBeLessThan(0.01)
           // The snap ribs rub along the edge until they are past it.
-          expect(by(pastBoard)).toBeLessThan(d === 80 ? 0.01 : 0.5 * s.floorThickness)
+          expect(by(pastBoard)).toBeLessThan(d === 80 ? 0.01 : ribs * s.floorThickness)
         }
       pastPlaster.delete()
       pastBoard.delete()

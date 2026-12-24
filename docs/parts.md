@@ -77,11 +77,18 @@ The pieces locate each other:
   foot are thicker at the bottom to hold it;
 - at the two ends of a side board the V is the other way round: a **ridge** on the walls sits in a groove in the board, which leaves the
   board a flat end to stand on while it prints;
-- a small **rib** near each end of a wall clicks into a notch in the board's edge;
-- a **tongue** up one end of each wall fits a groove in the other, which lines the seam up and helps keep plaster in.
-
+- a [**snap**](#snaps) near each end of a wall clicks into a notch in the board's edge;
+- a **tongue** up one end of each wall fits a groove in the other, which lines the seam up and helps keep plaster in;
+- short **teeth** across the seam, under the clip, stop one wall sliding up or down past the other. They pull apart sideways, like the rest;
 - a **bead** round the pot on the ends of the side walls goes into a groove in a [hollow board](#hollow-boards), and keeps plaster out of
-  the hollow. The ends of the walls spring over it. A fixed box has no bead, because its walls fit every design.
+  the hollow. It runs down into the ridge along the board, so the two make one bead. The ends of the walls spring out as it slides into
+  place. A fixed box only has the ridge, because its walls fit every design.
+
+### Snaps {#snaps}
+
+*Advanced.* **Snap size** is how far the ribs that click a wall onto its board stand out, 1.8 mm to start with. Bigger ones hold harder, but the
+wall has to spring that much further to go on and come off. Make them smaller if your walls are hard to fit, above all on a small foot. Print
+the board and its walls again together when you change it. A small or thin board has smaller ones if there is no room.
 
 ## Hollow boards {#hollow-boards}
 
@@ -96,7 +103,8 @@ the board, so knock it out before the next pour. A narrow pot has the bars, but 
 
 The board prints standing on its rim. It stands on a thinner edge than a solid one, so **use a brim** if yours comes loose.
 
-*Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster.
+*Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster. Both ends are at
+least 4 mm thick, to hold the bead's groove.
 
 Turn off **Hollow, with finger grips** for a solid board with [relief cuts](#relief-cuts).
 

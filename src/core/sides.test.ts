@@ -96,7 +96,7 @@ describe.each(SIDED)('a %s mould', (mouldType) => {
       // The beads round the pot ride over its end, which the walls spring past.
       const within = side.board.trimByPlane([0, 0, 1], side.foot.zMin + SEAL.height + 0.02)
       const between = within.trimByPlane([0, 0, -1], SEAL.height + 0.02 - side.foot.zMax)
-      expect(after(side.walls[0], [-3, 0, 0], between)).toBeLessThan(3)
+      expect(after(side.walls[0], [-3, 0, 0], between)).toBeLessThan(2 * (p.mould.snapHeight + 0.1) ** 2 * side.floorThickness)
       within.delete()
       between.delete()
       for (const up of [0.5, 5, 40]) expect(after(side.plaster, [0, up, 0], side.board)).toBeLessThan(1)

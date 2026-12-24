@@ -211,9 +211,10 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       return tmp(loft(deep(ridge, end), deep(0, end + inward * ridge)).add(loft(deep(ridge, end - inward * over), deep(ridge, end))))
     })
   }
-  /** The beads on the walls' ends round the pot, or with `gap` their grooves. They end just above the plate, sloping so they print. */
+  /** The beads on the walls' ends round the pot, or with `gap` their grooves. They run down into the ridge or groove along the board (`endV`). */
   const sealV = (gap: number) => {
-    const { seals = [] } = foot
+    // Walls that other designs use can't have beads that follow this one, and then the board has no grooves for them.
+    const seals = (!foot.shared && foot.seals) || []
     const h = SEAL.height
     const over = gap > 0 ? gap + OVERCUT : 0.5
     return seals.flatMap((r) =>
@@ -221,12 +222,11 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
         const end = way > 0 ? zMin + gap : zMax - gap
         const ring: [number, number][] = [[r - h, end - way * over], [r + h, end - way * over], [r + h, end], [r, end + way * h], [r - h, end]]
         const turned = tmp(Manifold.revolve(cs(new CrossSection([way > 0 ? ring : ring.reverse()])), REVOLVE_SEGMENTS))
-        return tmp(turned.trimByPlane([0, 1, -way], ((gap > 0 ? 0.01 : SEAT.fit) - way * end) / Math.SQRT2))
+        return tmp(turned.trimByPlane([0, 1, 0], -floor / 2))
       }),
     )
   }
-  /** Walls that other designs use can't have beads that follow this one. */
-  const beads = foot.shared ? [] : sealV(0)
+  const beads = sealV(0)
   /** The space poured plaster fills, piece included. */
   const pourSpace = beads.length > 0 ? tmp(Manifold.difference([inside(0, full), ...beads])) : inside(0, full)
   /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead: see `endV`. */
@@ -246,8 +246,11 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     // Clear of the corners where the flat end stops, or the notch would leave slivers there. A round block has no flat.
     const edge = blockOutline(foot, chamfer, bottom, squareEnds)
     const end = Math.max(...edge.map(([, z]) => z))
-    const flat = Math.max(...edge.filter(([, z]) => z > end - 1e-6).map(([x]) => x)) - SNAP.height - over - 0.5
+    const wanted = Math.min(m.snapHeight, floor - SNAP.below - 1)
+    const flat = Math.max(...edge.filter(([, z]) => z > end - 1e-6).map(([x]) => x)) - wanted - over - 0.5
     const d = Math.min(SNAP.at, halfWidth * SNAP.share, flat > 3 ? flat : Infinity)
+    // On a small block, short of the other wall's.
+    const height = Math.min(wanted, d - over - 0.5)
     /** Where the wall's inside is at the high-z end, at x and y. */
     const face = (x: number, y: number) => {
       const ring = blockOutline(foot, chamfer, bottom - Math.max(0, bead - Math.abs(y + floor / 2)), squareEnds)
@@ -259,11 +262,13 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       return z - Math.max(0, ridge - Math.abs(y + floor / 2))
     }
     const low = -floor - (gap > 0 ? OVERCUT : 0)
-    const heights = [low, ...[-bead, -ridge, 0, ridge, bead].map((d) => d - floor / 2), top - SNAP.height, top + over].filter((y) => y <= top + over).sort((a, b) => a - b)
+    const heights = [low, ...[-bead, -ridge, 0, ridge, bead].map((d) => d - floor / 2), top - height, top + over].filter((y) => y <= top + over).sort((a, b) => a - b)
     const ring = (x: number, y: number): Vec3[] => {
-      const h = Math.min(SNAP.height, top - y)
+      const h = Math.min(height, top - y)
       const t = h + over
-      return [[x - t, y, face(x - t, y) + over - gap], [x + t, y, face(x + t, y) + over - gap], [x, y, face(x, y) - h - gap]]
+      // A notch runs on out past the edge, or on a small round board it would leave slivers where the edge bulges.
+      const out = gap > 0 ? [-t, t].map((dx): Vec3 => [x + dx, y, face(x, y) + 2]) : []
+      return [[x - t, y, face(x - t, y) + over - gap], [x + t, y, face(x + t, y) + over - gap], [x, y, face(x, y) - h - gap], ...out]
     }
     return sides.flatMap((side) => {
       const x = side * d
@@ -379,9 +384,27 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const ring = (y: number): Vec3[] => [[-0.5, y, at - h], [-0.5, y, at + h], [0, y, at - h], [0, y, at + h], [h, y, at]]
     return loft(ring(y0), ring(y1))
   }
-  const tongue = seamV(SEAM.height, 0)
+  /** Heights of the teeth across the seam: in the middle of what the pry slots leave whole, or one under them if that is too short. */
+  const teeth = (() => {
+    const clear = SEAM.height + SEAM.gap + SEAM.clear
+    const from = (slots.length > 1 ? lowTop + PRY.mouth * 2 : -floor) + clear
+    const to = full - PRY.height - clear
+    if (to < from) {
+      const under = slots.length > 1 ? PRY.lowFrom : full - PRY.height + floor
+      return under >= 2 * (SEAM.height + SEAM.gap) + 1 ? [under / 2 - floor] : []
+    }
+    const count = Math.min(SEAM.teeth, 1 + Math.floor((to - from) / SEAM.pitch))
+    return Array.from({ length: count }, (_, i) => (from + to) / 2 + (i - (count - 1) / 2) * SEAM.pitch)
+  })()
+  /** The tongue at the seam with its teeth, or with `past` what to cut for them. Every flank is at 45°, so they print standing. */
+  const seamKey = (h: number, past: number) => {
+    const [z0, z1] = [zMax + base + SEAM.at, zMax + base + L + past]
+    const tooth = (y: number) => loft([z0, z1].flatMap((z): Vec3[] => [[-0.5, y - h, z], [-0.5, y + h, z], [0, y - h, z], [0, y + h, z], [h, y, z]]))
+    return tmp(Manifold.union([seamV(h, past), ...teeth.map(tooth)]))
+  }
+  const tongue = seamKey(SEAM.height, 0)
   // The other wall's tongue, turned round: it comes in from the right at the low-z end.
-  const grooveCut = tmp(flip(tmp(seamV(SEAM.height + SEAM.gap, OVERCUT).mirror([1, 0, 0]))))
+  const grooveCut = tmp(flip(tmp(seamKey(SEAM.height + SEAM.gap, OVERCUT).mirror([1, 0, 0]))))
   /** The left wall's outside, where it is flat or gently curved: u runs along z. */
   const face = ((): Face => {
     const R = halfWidth + w

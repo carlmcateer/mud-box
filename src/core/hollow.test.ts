@@ -25,6 +25,7 @@ const moved = (a: Manifold, by: [number, number, number], b: Manifold) => {
   m.delete()
   return v
 }
+const floor = (s: MouldSolids) => s.pours[0].floorThickness
 const withMould = (p: Project, check: (s: MouldSolids) => void) => {
   const s = buildMouldSolids(api, p)
   check(s)
@@ -46,11 +47,13 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
           // Straight across, so a little more than the thickness where the pot leans.
           expect(shellAt(10, z)).toBeGreaterThan(shellThickness - 0.05)
           expect(shellAt(10, z)).toBeLessThan(shellThickness * 1.2)
-          expect(shellAt(0, z)).toBeGreaterThan(HOLLOW.notch.leaves - 0.05)
-          expect(shellAt(0, z)).toBeLessThan(shellAt(10, z) - 0.8)
+          expect(shellAt(0.3, z)).toBeGreaterThan(HOLLOW.notch.leaves - 0.05)
+          expect(shellAt(0.3, z)).toBeLessThan(shellAt(10, z) - 0.8)
         }
+        // Open from end to end, or the two halves couldn't be squeezed together.
+        for (let z = foot.zMin + 0.25; z < foot.zMax; z += 1) expect(board.rayCast([0.3, 9, z], [0.3, 300, z]).length % 2, `z ${z.toFixed(1)}`).toBe(0)
         // The notches stop short of both ends, so they never reach the bead's groove.
-        for (const z of [foot.zMin + 2.5, foot.zMax - 2.5]) expect(Math.abs(shellAt(0, z) - shellAt(10, z))).toBeLessThan(0.1)
+        for (const z of [foot.zMin + 2.5, foot.zMax - 2.5]) expect(Math.abs(shellAt(0.3, z) - shellAt(10, z))).toBeLessThan(0.1)
       })
   })
 
@@ -73,6 +76,19 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
           expect(near(board)).toBeCloseTo(SEAL.height + 0.2, 1)
         }
       })
+      // It is one bead with the ridge along the board: what stands in from each end of a wall is a single piece.
+      for (const plane of [walls[0].trimByPlane([0, 0, 1], foot.zMin + 0.05), walls[0].trimByPlane([0, 0, -1], 0.05 - foot.zMax)]) {
+        const round = Math.max(...foot.seals!)
+        const near = Math.abs(plane.boundingBox().min[2] - foot.zMin) < 0.1 ? 1 : -1
+        const end = near > 0 ? foot.zMin : foot.zMax
+        const slab = api.Manifold.cube([2 * foot.halfWidth - 16, round + 2 + floor(s), 0.5]).translate([8 - foot.halfWidth, -floor(s) - 1, near > 0 ? end + 0.05 : end - 0.55])
+        const inner = plane.intersect(slab)
+        const parts = inner.decompose()
+        expect(parts).toHaveLength(1)
+        expect(parts[0].boundingBox().max[1]).toBeGreaterThan(round)
+        expect(parts[0].boundingBox().min[1]).toBeLessThan(-floor(s) / 2)
+        for (const m of [plane, slab, inner, ...parts]) m.delete()
+      }
       ring.delete()
       // The plaster still lifts straight off.
       for (const up of [0.5, 5, 40]) expect(moved(poured, [0, up, 0], board)).toBeLessThan(0.01)
@@ -119,6 +135,7 @@ describe('hollow boards', () => {
           expect(pieceCount(solid), name).toBe(1)
         }
         expect(overlap(s.pours[0].board, s.pours[0].poured)).toBeLessThan(0.01)
+        for (const { board, walls } of s.pours) expect(overlap(walls[0], board) + overlap(walls[0], walls[1])).toBeLessThan(0.01)
       })
     expect(holes[0]).toBe(false)
     expect(holes[2]).toBe(true)

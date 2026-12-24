@@ -1,6 +1,6 @@
 import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { HOLLOW, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
+import { HOLLOW, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
@@ -588,9 +588,10 @@ function PartsTab() {
           </>
         )}
       </Section>
-      <Section title="Board and walls" icon={<Layers size={15} />} advanced={{ inUse: changed(mould, 'boxWallThickness', 'boxFloorThickness') }}>
+      <Section title="Board and walls" icon={<Layers size={15} />} advanced={{ inUse: changed(mould, 'boxWallThickness', 'boxFloorThickness', 'snapHeight') }}>
         <NumberField label="Wall thickness" help="parts.walls" unit="mm" value={mould.boxWallThickness} min={0.8} max={5} step={0.1} onChange={(v) => setMould({ boxWallThickness: v })} />
         <NumberField label="Board thickness" help="parts.board" unit="mm" value={mould.boxFloorThickness} min={2.5} max={10} step={0.1} onChange={(v) => setMould({ boxFloorThickness: v })} />
+        <NumberField label="Snap size" help="parts.snaps" unit="mm" value={mould.snapHeight} min={SNAP.least} max={SNAP.most} step={0.1} onChange={(v) => setMould({ snapHeight: v })} />
       </Section>
       {!onePiece && (
         <Section title="Flexing boards" icon={<Grip size={15} />} help="parts.hollow">

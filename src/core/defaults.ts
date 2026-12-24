@@ -27,6 +27,7 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     boxWallThickness: 2,
     // 6 mm leaves room for a V round its edge that holds: at 4 mm the first real print was loose.
     boxFloorThickness: 6,
+    snapHeight: 1.8,
     keyRadius: 6,
     keyDepth: 2.4,
     keyClearance: 0.3,
@@ -146,16 +147,19 @@ export const EARS = { radius: 9, thickness: 0.4, out: 3, overlap: 0.5 }
 export const SEAT = { fit: 0.2, bead: 2.5, land: 0.5, endLand: 0.8, behind: 1.2 }
 
 /**
- * What clicks each wall home on the board: an upright rib inside each of its ends, `height` high with 45° flanks, that
- * springs into a notch in the board's edge, `gap` bigger, and `slope` more where that crosses a side board's groove. `at` is how far from the seam it is, or this share of a small block's half width.
+ * What clicks each wall home on the board: an upright rib inside each of its ends, `snapHeight` high (a setting, from
+ * `least` to `most`) with 45° flanks, that springs into a notch in the board's edge, `gap` bigger, and `slope` more where
+ * that crosses a side board's groove. `at` is how far from the seam it is, or this share of a small block's half width.
  */
-export const SNAP = { height: 0.7, gap: 0.3, slope: 0.06, at: 10, share: 0.25, below: 0.4 }
+export const SNAP = { least: 0.5, most: 2.5, gap: 0.3, slope: 0.06, at: 10, share: 0.25, below: 0.4 }
 
 /**
  * The V where the two walls meet: a tongue up one end of each wall and a groove up the other, so both are the same
  * piece. `at` is its middle, out from the wall's outside, short of the pry slots; `gap` is how much deeper the groove is.
+ * Teeth of the same shape lie across the flange from it to the tip, under the clip, and stop one wall sliding up past the
+ * other: up to `teeth` of them, `pitch` apart and `clear` of the pry slots.
  */
-export const SEAM = { at: 1, height: 1.6, gap: 0.2 }
+export const SEAM = { at: 1, height: 1.6, gap: 0.2, teeth: 3, pitch: 7, clear: 1.5 }
 
 /**
  * Raised letters on the walls, mm: capitals between `least` and `most` high, drawn with a pen `weight` of their height
@@ -334,13 +338,12 @@ export function defaultProject(): Project {
 }
 
 /**
- * A side board's pot, hollowed out into a shell that bends (hollow.ts), mm. `shell` is how thick it may be: at the least,
- * the bead's groove still has two lines of PLA on each side. Down the back is a `gap` with a `bar` on each side, the
- * smaller pair for a small pot. The bars stand `rise` above the plate inside, and their edges are eased. The finger
- * holes behind them keep `ends` clear at both ends of the board.
+ * A side board's pot, hollowed out into a shell that bends (hollow.ts), mm. `shell` is how thick it may be.
+ * Down the back is a `gap` with a `bar` on each side, the smaller pair for a small pot. The bars stand `rise` above the
+ * plate inside, and their edges are eased. The finger holes behind them keep `ends` clear at both ends of the board.
  */
 export const HOLLOW = {
-  shell: { min: 2.6, max: 6 },
+  shell: { min: 2.4, max: 6 },
   narrowest: 3,
   grips: [{ gap: 8, bar: 10 }, { gap: 6, bar: 8 }],
   rise: 6,
@@ -348,14 +351,16 @@ export const HOLLOW = {
   ends: 16,
   finger: { width: 24, least: [18, 15], length: 80, shortest: 45 },
   /** Lines along the inside of the shell where it bends. They stop `clear` of its ends. */
-  notch: { depth: 1.2, leaves: 1.4, width: 2.5, clear: 4 },
+  notch: { depth: 1.2, leaves: 1.4, width: 2.5, clear: 5 },
 }
 
 /**
  * The bead on the walls' ends that goes into a groove round the pot's outline on the ends of a hollow board, and keeps
- * plaster out of it. `height` is less than a snap rib's, so the walls slide over it. `in` is from the pot's surface to its middle.
+ * plaster out of it. It runs down into the ridge along the board, so the two are one bead. The ends of the walls spring by
+ * its `height` as they slide on and off. `in` is from the pot's surface to its middle: the shell is at least twice that
+ * for `along` its ends, which leaves two lines of PLA on each side of the groove.
  */
-export const SEAL = { height: 0.6, in: 1.4 }
+export const SEAL = { height: 1, in: 2, along: 3 }
 
 /** Relief cuts in a board, and the least plastic left between two, mm. */
 export const RELIEF_CUTS = { min: 0, max: 9, between: 3 }
@@ -559,6 +564,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     boxSize: oneOf<BoxSize>(m.boxSize, ['fit', 'small', 'medium', 'large'], d.boxSize),
     boxWallThickness: num(m.boxWallThickness, d.boxWallThickness, 0.8, 5),
     boxFloorThickness,
+    snapHeight: num(m.snapHeight, d.snapHeight, SNAP.least, SNAP.most),
     clipClearance: num(m.clipClearance, d.clipClearance, 0, 0.5),
     clipBrimEars: typeof m.clipBrimEars === 'boolean' ? m.clipBrimEars : d.clipBrimEars,
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),

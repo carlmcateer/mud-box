@@ -2,6 +2,19 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.5.1 · 24 December 2026 {#v0-5-1}
+
+- **One bead, all the way round.** The curved bead round the pot, on the ends of the side walls, now runs down into the ridge along the board,
+  so there is no gap between the two. It is bigger too: 1 mm high instead of 0.6 mm. The line it leaves in the plaster at the foot end of
+  each side is as deep.
+- **Bigger snaps.** The ribs that click each wall onto its board stand out 1.8 mm instead of 0.7 mm. There is a new Advanced setting for them,
+  **Snap size**, in **Parts**, from 0.5 to 2.5 mm. See [Snaps](./parts#snaps).
+- **Teeth across the seam.** Under each clip, up to three teeth on one wall go into slots in the other, so the walls can't slide up or down
+  past each other. They still pull apart sideways, and the two walls are still the same piece.
+- A hollow board is at least 4 mm thick at its two ends, to hold the bigger groove.
+- The boards of a fixed box size no longer have a curved groove. Their walls fit every design, so they have no bead to go in it.
+- **Print every board and wall again**: the sides, the foot, and one-piece moulds too. Older ones don't fit these. The clips haven't changed.
+
 ## 0.5.0 · 24 December 2026 {#v0-5-0}
 
 - **Hollow side boards.** The pot on each side board is now a shell 3 mm thick instead of solid, so it bends more easily and uses less plastic.

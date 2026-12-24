@@ -1,7 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import type { Vec3 } from './casting'
-import { HOLLOW } from './defaults'
+import { HOLLOW, SEAL } from './defaults'
 import { REVOLVE_SEGMENTS, type Profile } from './shape'
 
 /** Height between rows of the hollow's profile, mm. */
@@ -82,7 +82,9 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
   const section = tmp(new CrossSection([[...profile, ...[...profile].reverse().map(([r, z]): [number, number] => [-r, z])]]))
   const leaning = (radii: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i === 0 ? r : Math.min(r, out[i - 1] + LEAN * (heights[i] - heights[i - 1]))], [])
   const inside = (skin: number) => leaning(reachOf(tmp(section.offset(-skin, 'Round', 2, 64)), heights))
-  const radii = inside(shell)
+  // Thicker at both ends, for the bead's groove, and back to the shell at 45°.
+  const rims = inside(Math.max(shell, 2 * SEAL.in))
+  const radii = inside(shell).map((r, i) => Math.min(r, rims[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin, zMax - heights[i]) - SEAL.along)))
   /** Turned about the axis, in as many pieces as there are stretches wide enough to be worth hollowing. */
   const turned = (rs: number[]) => {
     const runs: Profile[] = []

@@ -195,6 +195,8 @@ export interface MouldSettings {
   boxWallThickness: number
   /** Thickness of the board under the parting face. */
   boxFloorThickness: number
+  /** How far the ribs that click the walls onto the board stand out. */
+  snapHeight: number
   /** Radius of each registration key where it meets the parting face. */
   keyRadius: number
   /** How far each key reaches into the plaster part that holds the hollow. */
