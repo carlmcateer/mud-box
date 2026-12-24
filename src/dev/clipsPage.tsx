@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CLIP_H, CLIP_W, renderClips, type RenderedClip } from '../help/clipRender'
-import { CLIPS, OVERVIEW, OVERVIEW_CHIPS } from '../help/clipSpecs'
+import { CLIP_H, CLIP_W, renderClips, renderProcess, type RenderedClip } from '../help/clipRender'
+import { CLIPS, OVERVIEW, OVERVIEW_CHIPS, PROCESS_CLIPS } from '../help/clipSpecs'
 
 /**
  * Dev only (npm run dev → /clips.html): renders the help clips and saves them to public/help/clips/ through the
@@ -10,6 +10,7 @@ import { CLIPS, OVERVIEW, OVERVIEW_CHIPS } from '../help/clipSpecs'
 
 const JOBS: { id: string; run: () => Promise<RenderedClip> }[] = [
   ...CLIPS.map((c) => ({ id: c.id as string, run: () => renderClips([c]) })),
+  ...PROCESS_CLIPS.map((c) => ({ id: c.id, run: () => renderProcess(c) })),
   // The welcome screen's overview, larger than a help clip.
   { id: 'welcome.overview', run: () => renderClips(OVERVIEW, { width: 768, height: 432, bitrate: 1_000_000, chips: OVERVIEW_CHIPS, once: true, poster: [3, 0.5] }) },
 ]

@@ -63,6 +63,7 @@ export default defineConfig({
       { text: 'More', items: [
         { text: 'Simple and Advanced', link: '/advanced' },
         { text: 'Changelog', link: '/changelog' },
+        { text: 'Acknowledgements', link: '/acknowledgements' },
       ] },
     ],
     search: { provider: 'local' },

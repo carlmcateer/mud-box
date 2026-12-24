@@ -41,6 +41,8 @@ Here the texture is the cause: lower its amplitude, or use upright waves with th
 The red parts of the pot in the 3D views would catch on the plaster as the sides pull apart. Any of the three fixes
 helps. So does a **four-part** or **five-part** mould under **Start**, whose sides pull away more squarely. See [Letting go of the mould](./texture#release).
 
+<Clip id="texture.release" caption="Red parts lock. A seam fade lets the pot go." />
+
 ### A texture in a one-piece mould {#texture-one-piece}
 
 *"The texture stops this pot lifting out of a one-piece mould."*
@@ -123,6 +125,8 @@ test it.
 **A clip jaw came off the bed.** Turn on [brim ears](./parts#brim-ears), and clean the bed.
 
 ## Plaster {#plaster}
+
+<Clip id="make.release" caption="How the box comes apart: clips up, walls sideways, plaster off the board." />
 
 **Plaster leaks at the seams.** Check that the clips are pushed right down and the board's bead is in its groove. Seal
 small gaps with a little petroleum jelly or soft clay.

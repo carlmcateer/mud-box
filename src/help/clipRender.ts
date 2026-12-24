@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import { buildMould } from '../core/mould'
 import type { MouldResult, Project } from '../core/types'
 import { loadManifold } from '../geom/manifold'
+import { processPainter } from '../ui/guidePictures'
 import { layoutView, type Layout } from '../ui/layout'
+import type { StepId } from '../ui/process'
 import type { ClipSpec } from './clipSpecs'
 
 /**
@@ -21,7 +23,7 @@ export interface RenderedClip {
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
 const built = new Map<string, MouldResult>()
-async function mouldFor(p: Project): Promise<MouldResult> {
+export async function mouldFor(p: Project): Promise<MouldResult> {
   const key = JSON.stringify(p)
   const api = await loadManifold(wasmUrl)
   if (!built.has(key)) built.set(key, buildMould(api, p))
@@ -158,4 +160,45 @@ export async function renderClips(specs: ClipSpec[], o: SequenceOptions = {}): P
   gl.dispose()
   gl.forceContextLoss()
   return { mp4: new Blob([output.target.buffer!], { type: 'video/mp4' }), jpg: poster! }
+}
+
+export interface ProcessClip {
+  id: string
+  project: Project
+  steps: StepId[]
+  /** Named on the clip. Several steps share it. */
+  caption: string
+  /** Moment of the poster, from 0 to 1 through the clip. */
+  poster?: number
+}
+
+/** Some steps of the step-by-step animation, with a short pause at the end. */
+export async function renderProcess({ project, steps, caption, poster = 0.6 }: ProcessClip): Promise<RenderedClip> {
+  const [W, H] = [768, 460]
+  const mb = await import('mediabunny')
+  const painter = await processPainter(project, await mouldFor(project), 5, 2, { width: W * 2, height: H * 2, background: BG })
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')!
+  const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() })
+  const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: 900_000, keyFrameInterval: 2 })
+  output.addVideoTrack(source, { frameRate: FPS })
+  await output.start()
+  const chosen = painter.process.steps.filter((s) => steps.includes(s.id))
+  const [from, to] = [chosen[0].from, chosen[chosen.length - 1].to]
+  const moving = Math.round(((to - from) * painter.process.duration * FPS) / 1000)
+  const total = moving + Math.round(FPS * 0.8)
+  let jpg: Blob | null = null
+  for (let f = 0; f < total; f++) {
+    // Just short of the end, which already belongs to the next step.
+    if (f < moving) await painter.paint(from + (to - from) * 0.999 * (f / (moving - 1)))
+    ctx.drawImage(painter.canvas, 0, 0, W, H)
+    pill(ctx, caption, 16, 16, 19, 'rgba(0,0,0,0.55)', '#f5f5f4')
+    await source.add(f / FPS, 1 / FPS)
+    if (f === Math.floor(moving * poster)) jpg = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/jpeg', 0.82))
+  }
+  await output.finalize()
+  painter.free()
+  return { mp4: new Blob([output.target.buffer!], { type: 'video/mp4' }), jpg: jpg! }
 }

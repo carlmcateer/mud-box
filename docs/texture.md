@@ -16,6 +16,8 @@ The starting sizes haven't been tested with a real cast yet. Fine detail softens
 - **Bubbles** are rounded bumps in staggered rows.
 - **Image** uses your own picture.
 
+<Clip id="tour.texture" caption="Choose a pattern, then set how far it stands out." wide />
+
 **Amplitude** is how far the pattern stands out. Waves also go in by the same amount.
 Flutes and facets only cut in, so they have a **depth** instead. Flat flutes set their own: the fewer there are, the deeper they go.
 

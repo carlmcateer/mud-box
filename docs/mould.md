@@ -47,10 +47,14 @@ slip well and the foot.
 It can only go so far. In a mould with sides it must stay clear of the [keys](#keys), so smaller keys or thicker plaster allow
 more. A one-piece mould has no keys: it only has to leave 5 mm of flat plaster round the slip well.
 
+<Clip id="mould.chamfer" caption="Chamfers of 2, 6 and 12 mm." />
+
 ## Sanding allowance {#sanding}
 
 *Advanced.* The poured surface is never quite flat. This is extra plaster above the chamfer: sand it back until you
 reach the edge of the chamfer, and the back of the mould is flat.
+
+<Clip id="make.sand" caption="Taking the back down to the chamfer." />
 
 ## Foot part {#foot-part}
 
@@ -78,6 +82,8 @@ The **trimming ledge** (Advanced) is a flat step out from the rim. Run a knife a
 *Advanced, moulds with sides only.* Shallow bumps that sit in hollows, so the sides always line up. Looking at the inside
 face, each side has its bumps on the right and its hollows on the left. That makes both sides the same piece, so one
 board can make them both.
+
+<Clip id="mould.keys" caption="The keys line the sides up as they close." />
 
 - **Radius** and **depth** set their size. They stay shallow so the boards print without supports.
 - **Clearance** is the gap between a key and its hollow. Raise it if the sides won't close; lower it if they shift.

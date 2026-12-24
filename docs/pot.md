@@ -25,6 +25,8 @@ of mould. **Cup**, **Vase** and **Bottle** need a mould with sides.
 The **Profile** view is where you draw the pot. Select a point there, and the Form tab shows its exact height, radius and
 kind. **+** adds a point in the middle of the longest stretch.
 
+<Clip id="tour.points" caption="Drawing in the Profile view." wide />
+
 [Drawing the profile](./drawing) explains points, corners, snapping and guides.
 
 ## Shrinkage {#shrinkage}

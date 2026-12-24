@@ -23,6 +23,8 @@ screwdriver, to spread them.
 Clip jaws are tall and narrow, so they can come loose from the bed. The ears are thin discs at their corners that hold
 them down, so you need no brim in your slicer. Cut them off flush after printing. They are on to begin with.
 
+<Clip id="parts.brimEars" caption="A clip jaw with ears, and without." />
+
 ## Plaster amounts {#amounts}
 
 **Write them on the box** puts the weight of plaster and water, and the ratio, in raised letters on the outside of each wall, so
@@ -31,6 +33,8 @@ in the **Review** tab, under [Plaster and water](./pouring-and-casting#amounts).
 
 With a [fixed box size](./mould#box-size) the walls are used for more than one design, so the amounts are on a **label** instead. Each pour has
 one. It drops into a holder on the outside of a wall, and pulls up again.
+
+<Clip id="parts.amounts" caption="On the wall, or on a label for a fixed box." />
 
 The letters print without supports. On a small wall they shrink, then the ratio is left off, then the name. If there is still no room, the
 wall stays plain and Mud Box [tells you](./troubleshooting#no-amounts).
@@ -62,6 +66,8 @@ Read [Using the air release](./pouring-and-casting#air) before you try it.
 easily. **Board thickness**: some boards come out thicker than this, to hold the foot or the keys. A thinner board has a smaller bead
 round its edge.
 
+<Clip id="parts.walls" caption="Each wall slides on from the side and clicks onto the board." />
+
 The pieces locate each other:
 
 - a V-shaped **bead** round the board sits in a groove in the walls;
@@ -72,6 +78,8 @@ The pieces locate each other:
 
 Slots in the back of the board, so you can flex it off the set plaster. A foot board has none, and nor does a one-piece mould to
 begin with: its air valve does the job.
+
+<Clip id="parts.reliefCount" caption="The back of a side board with 1, 3 and 6 cuts, 2 mm wide." />
 
 **Number of cuts** is 0 to 9, and 3 to start with in a mould with sides. They are evenly spaced across the board: one is in the middle, two are each a
 third of the way in from the edge, three are at the quarters, and so on. More cuts bend more easily, but the board is less stiff

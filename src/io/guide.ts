@@ -1,7 +1,8 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
 import { sideCount } from '../core/defaults'
-import { bucketLitres, formatBucket, formatRatio, formatWeight, mixes } from '../core/plaster'
+import { bucketLitres, formatBucket, formatWeight, mixes } from '../core/plaster'
 import { castScale, firedOutline } from '../core/pot'
+import { BOOK } from '../help/credits'
 import type { MouldResult, MouldType, Project } from '../core/types'
 import { PART_LABEL, pieceLabel, sharingNote } from '../ui/labels'
 
@@ -236,7 +237,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   for (const warning of result.warnings) s.note(`Check this first: ${warning}`, true)
   s.subheading('Plaster and water', 90 + 20 * each.length)
   s.table(['Pour', 'Plaster', 'Water'], [...each.map(({ part, mix }) => [PART_LABEL[part.name], weight(mix.plaster), weight(mix.water)]), ...(each.length > 1 ? [['Total', weight(total.plaster), weight(total.water)]] : [])], { widths: [100, 100], total: each.length > 1 })
-  s.text(`Mixed at ${formatRatio(waterRatio)}: ${Math.round(waterRatio * 10) / 10} parts of water to 100 parts of plaster, by weight.${extraPercent > 0 ? ` This includes ${extraPercent}% extra for what stays in the bucket.` : ''} If the bag gives another ratio, use that.`, { muted: true, size: 9.5 })
+  s.text(`The mix is ${Math.round(waterRatio * 10) / 10} parts of water to 100 parts of plaster, by weight.${extraPercent > 0 ? ` This includes ${extraPercent}% extra for what stays in the bucket.` : ''} If the bag gives another ratio, use that.`, { muted: true, size: 9.5 })
   s.subheading('What to print', 100)
   s.table(['Piece', 'Size', 'Print'], result.pieces.map((p) => [pieceLabel(p.name), `${p.size.map((n) => n.toFixed(0)).join(' × ')} mm`, `${p.count}×`]), { widths: [60, 170], tick: true })
   s.text(`Print every piece the way up it comes in its file, without supports. ${sharingNote(project.mouldType, result.sidesMatch)}`, { muted: true, size: 9.5 })
@@ -322,6 +323,8 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     const count = `${i + 1} / ${pages.length}`
     const y = PAGE.foot - 14
     page.drawText(`Made with Mud Box · ${now.toISOString().slice(0, 10)}`, { x: PAGE.margin, y, size: 8.5, font: fonts.plain, color: MUTED })
+    // Under the last page's words, where it can't push anything onto a page of its own.
+    if (i === pages.length - 1) page.drawText(`The plaster ratios and times come from ${BOOK.name} by ${BOOK.by}.`, { x: PAGE.margin, y: y + 12, size: 8.5, font: fonts.plain, color: MUTED })
     page.drawText(count, { x: PAGE.width - PAGE.margin - fonts.plain.widthOfTextAtSize(count, 8.5), y, size: 8.5, font: fonts.plain, color: MUTED })
   })
   return doc.save()

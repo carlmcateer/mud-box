@@ -8,6 +8,7 @@ import { parseSession } from '../io/session'
 import { mouldZip } from '../ui/downloads'
 import { pieceLabel } from '../ui/labels'
 import { APP_VERSION } from '../version'
+import { CREDITS } from './credits'
 import { HELP } from './topics'
 import { WARNING_HELP } from './warnings'
 import { changelogAnchor, WHATS_NEW } from './whatsNew'
@@ -36,7 +37,7 @@ describe('help', () => {
   it('every clip a topic or a docs page uses has its video and poster', () => {
     const ids = Object.entries(HELP).filter(([, t]) => 'clip' in t && t.clip).map(([id]) => id)
     for (const id of ids) for (const ext of ['mp4', 'jpg']) expect(existsSync(new URL(`public/help/clips/${id}.${ext}`, root)), `${id}.${ext}`).toBe(true)
-    for (const page of PAGES) for (const m of read(`docs/${page}.md`).matchAll(/<Clip id="([^"]+)"/g)) expect(ids, page).toContain(m[1])
+    for (const page of PAGES) for (const m of read(`docs/${page}.md`).matchAll(/<Clip id="([^"]+)"/g)) for (const ext of ['mp4', 'jpg']) expect(existsSync(new URL(`public/help/clips/${m[1]}.${ext}`, root)), `${page}: ${m[1]}.${ext}`).toBe(true)
   })
 
   it('every topic is used by a control', () => {
@@ -54,6 +55,13 @@ describe('help', () => {
     }
     // A new warning in the code needs an entry too.
     for (const m of source.matchAll(/warnings\.push\((['`])(.*?)\1\)/g)) expect(WARNING_HELP.some((w) => m[2].includes(w.says)), m[2]).toBe(true)
+  })
+
+  it('everyone Mud Box learned from is named in the docs and the README', () => {
+    for (const page of ['docs/acknowledgements.md', 'README.md'])
+      for (const { name, by, url } of CREDITS) for (const words of [name, by, page.startsWith('docs') && url]) if (words) expect(read(page), page).toContain(words)
+    expect(read('README.md').match(/docs\/images\/[\w.-]+/g)?.length).toBeGreaterThan(0)
+    for (const m of read('README.md').matchAll(/docs\/images\/[\w.-]+/g)) expect(existsSync(new URL(m[0], root)), m[0]).toBe(true)
   })
 
   it('the version is the same everywhere, with a changelog entry', () => {

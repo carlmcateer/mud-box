@@ -1,4 +1,4 @@
-import { AlertTriangle, Coffee, BookOpen, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
+import { AlertTriangle, Coffee, BookOpen, Eye, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
@@ -16,6 +16,7 @@ import { KindPicker, leastRadius } from './DrawBar'
 import { helpHover, HelpTip } from './HelpCard'
 import { downloadPiece, downloadPlates, downloadPrototype } from './downloads'
 import { pickSession, saveEverything, saveGuide, saveSession } from './files'
+import { GuidePreview } from './GuidePreview'
 import { TextureTab } from './TextureTab'
 import { PART_LABEL, pieceLabel, sharingNote } from './labels'
 
@@ -722,6 +723,7 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
   const slicerPrinter = useStore((s) => s.slicerPrinter)
   const printer = printerFor(slicerPrinter, bed)
   const { setSlicerPrinter } = useStore.getState()
+  const [reading, setReading] = useState(false)
   return (
     <>
       <Section title="Checks" icon={<AlertTriangle size={15} />} help="review.checks">
@@ -777,6 +779,18 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
         </Section>
       )}
       {result && <PlasterSection result={result} busy={busy} />}
+      <Section title="Guide to your mould" icon={<BookOpen size={15} />} help="review.guide">
+        <Hint>A PDF to keep by the bench, with pictures of your own mould and steps to tick off.</Hint>
+        <div className="flex gap-1.5">
+          <Button className="flex-1" help="review.guide" disabled={!ready} onClick={() => setReading(true)}>
+            <Eye size={14} /> Preview
+          </Button>
+          <Button className="flex-1" help="review.guide" disabled={!ready} onClick={() => result && void saveGuide(result)}>
+            <Download size={14} /> Download
+          </Button>
+        </div>
+        {reading && result && <GuidePreview result={result} onClose={() => setReading(false)} />}
+      </Section>
       <PrototypeSection ready={ready} />
       <Section title="From print to pot" icon={<ListChecks size={15} />} help="review.steps">
         <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-snug text-muted">
@@ -784,9 +798,6 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
             <li key={s}>{s}</li>
           ))}
         </ol>
-        <Button className="w-full" help="review.guide" disabled={!ready} onClick={() => result && void saveGuide(result)}>
-          <BookOpen size={14} /> Download guide (PDF)
-        </Button>
         <a href={docsPageUrl('pouring-and-casting')} target="_blank" rel="noreferrer" className="inline-block text-xs font-medium text-accent hover:underline">
           The full guide →
         </a>

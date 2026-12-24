@@ -1,6 +1,6 @@
 # Pouring and casting
 
-To keep this by the bench, [download the guide](./review-and-export#guide): it has pictures of your own mould.
+To keep this by the bench, [read or download the guide](./review-and-export#guide): it has pictures of your own mould.
 
 ::: warning Before you pour
 Coat every face the plaster touches with **mould release**: the board, the cup and the walls. Without it, the plaster
@@ -17,6 +17,8 @@ will grip the plastic.
    the board.
 5. If the box has a [label](./parts#amounts), drop it into the holder on the outside of a wall.
 6. Apply the mould release.
+
+<Clip id="make.box" caption="The walls go on from the sides, then the clips slide down." />
 
 ## Mix and pour {#mixing}
 
@@ -35,6 +37,8 @@ pour leftover plaster down a sink.
 5. **Skim off the froth.**
 6. **Pour when it turns creamy.** Pour slowly into one corner, up to the top of the walls.
 7. **Tap the bench** to level the plaster and bring up the last bubbles. Then leave it alone.
+
+<Clip id="make.pour" caption="Pour up to the top of the walls." />
 
 Let the leftovers set in the bucket, then flex them out into the bin.
 
@@ -56,6 +60,8 @@ watch the walls on a large pour.
 
 **Plaster and water**, in the **Review** tab, shows what to weigh out for each part of the mould, and in total. It fills the box to the
 top of its walls, including the part you sand off.
+
+<Clip id="tour.plaster" caption="What to weigh for each part, and how to change the mix." wide />
 
 - **Extra to mix** adds a little for what sticks to the bucket. It starts at 10%.
 - **Units** are grams, kilograms, or pounds and ounces. A gram of water is a millilitre, so you can measure the water in a jug.
@@ -84,7 +90,11 @@ the plastic goes soft when it is hot.
 2. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
 3. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift.
 4. Lift the plaster off the board. If it grips, use the air release, or flex the board along its relief cuts if it has them.
+<Clip id="make.release" caption="Clips up, walls off sideways, plaster off the board." />
+
 5. Sand the raised back down to the edge of the chamfer.
+
+<Clip id="make.sand" caption="Take the back down flat." />
 
 Let the plaster dry fully before you cast. Stand it on edge with air all round it for several days, until it stops getting lighter. Don't use strong heat,
 which weakens plaster. A damp mould won't draw water out of the slip.
@@ -99,6 +109,8 @@ anyone else. Use a regulator: start at **5 psi** with short bursts, go up slowly
 Press the rubber tip of the blow gun into the socket under the board and give short bursts. The plug lifts and the air
 spreads under the plaster. If it doesn't move at 15 psi, stop and flex or tap it off.
 
+<Clip id="make.air" caption="The plug lifts, and the block comes off the board." />
+
 ## Close a mould with sides {#close}
 
 - **Outside foot**: stand the sides on the foot part.
@@ -106,12 +118,28 @@ spreads under the plaster. If it doesn't move at 15 psi, stop and flex or tap it
 
 Then strap the mould tightly.
 
+<Clip id="make.close" caption="Close the sides round an inset foot, then add the bands." />
+
 ## Cast {#cast}
+
+The clips here show a mould cut in half, so you can see inside.
 
 1. Fill the mould with slip, past the rim and into the slip well.
 2. Wait for the wall to build up. Look at the edge of the slip to see how thick it is, and top it up if the level drops
    near the rim.
+
+<Clip id="make.slip" caption="The wall builds up where the slip touches the plaster." />
+
 3. Pour the slip out and leave the mould to drain.
+
+<Clip id="make.drain" caption="Tip the rest out, and let it drain." />
+
 4. When the clay has firmed up, trim the spare off along the ledge.
+
+<Clip id="make.trim" caption="Trim round the slip well, down to the rim." />
+
 5. Take the cup out once it has shrunk away from the plaster. For a mould with sides, open it as
    described under [Foot part](./mould#foot-part).
+
+<Clip id="make.open" caption="Take off the bands, pull the sides away, and lift the pot off the foot." />
+

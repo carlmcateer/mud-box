@@ -17,3 +17,7 @@
   border-radius: 10px;
   background: #0b0b0d;
 }
+.vp-doc video.clip.wide {
+  max-width: 100%;
+  border: 1px solid var(--vp-c-divider);
+}

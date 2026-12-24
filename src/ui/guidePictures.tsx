@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import * as THREE from 'three'
 import type { GuidePictures, GuideShot } from '../io/guide'
 import type { MouldResult, Project } from '../core/types'
-import { processLayout, type StepId } from './process'
+import { processLayout, type Process, type StepId } from './process'
 import { ActorMesh, sizeOf } from './ProcessView'
 import { ExtraMesh } from './Tools'
 import { makeCast } from './usePiece'
@@ -60,26 +60,35 @@ function Drawn({ then }: { then: () => void }) {
   return null
 }
 
-/** Draws the pictures for the guide from the mould itself: the same scenes as Step by step, on white. */
-export async function guidePictures(project: Project, result: MouldResult, wall: number, rim: number): Promise<GuidePictures> {
+export interface Painter {
+  process: Process
+  canvas: HTMLCanvasElement
+  /** Draws one moment, t from 0 to 1. `fitted` frames just what is there; otherwise it is the animation's own framing. */
+  paint: (t: number, look?: { fitted?: boolean; solidWalls?: boolean; noClips?: boolean }) => Promise<void>
+  free: () => void
+}
+
+/** Draws the step-by-step animation off screen, for the guide and the docs' clips. */
+export async function processPainter(project: Project, result: MouldResult, wall: number, rim: number, { width = WIDTH, height = HEIGHT, background = '#ffffff' } = {}): Promise<Painter> {
   const cast = await makeCast(project, wall, rim, result.cavity).catch(() => null)
   const process = processLayout(result, cast, project.mould.footStyle === 'inset')
   extend(THREE as unknown as Parameters<typeof extend>[0])
   const canvas = document.createElement('canvas')
   const root = createRoot(canvas)
-  const pictures: GuidePictures = {}
-  try {
-    await root.configure({ size: { width: WIDTH, height: HEIGHT, top: 0, left: 0 }, dpr: 1, frameloop: 'never', camera: { fov: 35, near: 1, far: 20000 }, gl: { antialias: true, preserveDrawingBuffer: true } })
-    for (const [name, { step, at, close, solidWalls, noClips }] of Object.entries(SHOTS) as [GuideShot, (typeof SHOTS)[GuideShot]][]) {
-      const s = process.steps.find((x) => x.id === step)
-      if (!s) continue
-      const { actors: all, extras, frame } = process.at(s.from + (s.to - s.from) * at)
+  await root.configure({ size: { width, height, top: 0, left: 0 }, dpr: 1, frameloop: 'never', camera: { fov: 35, near: 1, far: 20000 }, gl: { antialias: true, preserveDrawingBuffer: true } })
+  let painted = 0
+  return {
+    process,
+    canvas,
+    free: () => root.unmount(),
+    paint: async (t, { fitted, solidWalls, noClips } = {}) => {
+      const { actors: all, extras, frame } = process.at(t)
       const actors = noClips ? all.filter((a) => a.what !== 'clip' && a.what !== 'handle') : all
       let store!: ReturnType<typeof root.render>
       await new Promise<void>((then) => {
         store = root.render(
           <>
-            <color attach="background" args={['#ffffff']} />
+            <color attach="background" args={[background]} />
             <hemisphereLight args={['#ffffff', '#d6d3d1', 1.6]} />
             <directionalLight position={[300, 600, 400]} intensity={1.4} />
             <directionalLight position={[-400, 200, -300]} intensity={0.5} />
@@ -91,24 +100,37 @@ export async function guidePictures(project: Project, result: MouldResult, wall:
                 <ExtraMesh key={e.key} extra={e} />
               ))}
             </group>
-            <Drawn key={name} then={then} />
+            <Drawn key={painted++} then={then} />
           </>,
         )
       })
       const { gl, scene, camera } = store.getState()
       const [x, y, z] = frame.center
-      const far = (sizeOf(frame, WIDTH / HEIGHT) * 2.2)
+      const far = sizeOf(frame, width / height) * 2.2
       camera.position.set(x + far * 0.7, z + far * 0.55, -y + far * 0.75)
       camera.lookAt(x, z, -y)
       camera.updateMatrixWorld()
-      if (!close) fit(scene, camera as THREE.PerspectiveCamera)
+      if (fitted) fit(scene, camera as THREE.PerspectiveCamera)
       gl.localClippingEnabled = true
       gl.render(scene, camera)
+    },
+  }
+}
+
+/** Draws the pictures for the guide from the mould itself: the same scenes as Step by step, on white. */
+export async function guidePictures(project: Project, result: MouldResult, wall: number, rim: number): Promise<GuidePictures> {
+  const { process, canvas, paint, free } = await processPainter(project, result, wall, rim)
+  const pictures: GuidePictures = {}
+  try {
+    for (const [name, { step, at, close, solidWalls, noClips }] of Object.entries(SHOTS) as [GuideShot, (typeof SHOTS)[GuideShot]][]) {
+      const s = process.steps.find((x) => x.id === step)
+      if (!s) continue
+      await paint(s.from + (s.to - s.from) * at, { fitted: !close, solidWalls, noClips })
       const blob = await new Promise<Blob | null>((then) => canvas.toBlob(then, 'image/jpeg', 0.86))
       if (blob) pictures[name] = new Uint8Array(await blob.arrayBuffer())
     }
   } finally {
-    root.unmount()
+    free()
   }
   return pictures
 }

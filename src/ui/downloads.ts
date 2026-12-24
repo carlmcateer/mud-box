@@ -62,7 +62,7 @@ export function mouldZip(project: Project, result: MouldResult, now = new Date()
 }
 
 /** The guide as a PDF, with pictures of this mould. Everything it needs is only fetched now. */
-async function guideFor(project: Project, result: MouldResult, wall: number, rim: number, now: Date): Promise<Uint8Array> {
+async function makePdf(project: Project, result: MouldResult, wall: number, rim: number, now: Date): Promise<Uint8Array> {
   const [{ makeGuide }, pictures] = await Promise.all([
     import('../io/guide'),
     // Without 3D graphics it still has all its words.
@@ -71,16 +71,21 @@ async function guideFor(project: Project, result: MouldResult, wall: number, rim
   return makeGuide(project, result, pictures, now)
 }
 
-export async function downloadGuide(project: Project, result: MouldResult, wall: number, rim: number) {
-  const now = new Date()
-  const guide = await guideFor(project, result, wall, rim, now)
-  downloadBlob(new Blob([guide as BlobPart], { type: 'application/pdf' }), `mudbox_${safeName(project.name)}_guide_${fileStamp(now)}.pdf`)
+export interface Guide {
+  pdf: Blob
+  name: string
 }
+export async function guideFor(project: Project, result: MouldResult, wall: number, rim: number): Promise<Guide> {
+  const now = new Date()
+  const pdf = await makePdf(project, result, wall, rim, now)
+  return { pdf: new Blob([pdf as BlobPart], { type: 'application/pdf' }), name: `mudbox_${safeName(project.name)}_guide_${fileStamp(now)}.pdf` }
+}
+export const downloadGuide = (guide: Guide) => downloadBlob(guide.pdf, guide.name)
 
 export async function downloadEverything(project: Project, result: MouldResult, wall: number, rim: number) {
   const now = new Date()
   // The pieces matter most, so they don't wait on a guide that can't be made.
-  const guide = await guideFor(project, result, wall, rim, now).catch(() => undefined)
+  const guide = await makePdf(project, result, wall, rim, now).catch(() => undefined)
   downloadBlob(new Blob([mouldZip(project, result, now, guide) as BlobPart], { type: 'application/zip' }), `mudbox_${safeName(project.name)}_${fileStamp(now)}.zip`)
 }
 

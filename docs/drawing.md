@@ -6,6 +6,8 @@ line turned round the middle. Everything is at its fired size, in mm.
 The dashed grey outline is the pot's size in the mould. If you chose a fixed box size, the dashed red line is its plaster
 block. In a one-piece mould, any part of the line that leans in is red: the plaster would hold the pot there.
 
+<Clip id="tour.points" caption="Drag a point, add one, and type its exact place." wide />
+
 The keyboard button at the end of the bottom bar lists every shortcut.
 
 ## Points {#points}
@@ -15,7 +17,7 @@ there. There are three kinds:
 
 - **Sharp**: a hard corner. Two in a row make a straight wall. Hard edges are weak spots in plaster and clay, so round them
   a little if you can.
-- **Rounded**: a corner cut across with an arc. You set the radius.
+- **Rounded**: a corner cut across with an arc. Type any radius, or pick a common one from the list beside the box.
 - **Smooth**: the line flows through it. Where the points turn back, the line is upright, so your widest point is exactly
   as wide as you set it.
 
@@ -47,15 +49,17 @@ The line has to keep rising. If it folds back down on itself it turns red, and n
 - **Alt-drag a smooth point** right or up for a fuller curve, left or down for a tighter one.
 - **Alt-drag the line** to bend it.
 
+<Clip id="tour.corners" caption="Round a corner, type its radius, then pull it out by hand." wide />
+
 Without a keyboard, select a corner and drag the round handle inside it. If there isn't room for the radius you typed, the
-biggest that fits is used, and the bar says so.
+biggest that fits is used, and the bar says so. With several corners selected, the radius you type goes to all of them.
 
 A selected smooth point shows two **handles**, which set the direction of the line and how far it holds it. Hollow handles
 are automatic and change with the points round them. Drag one to set it by hand. **Auto** puts them back.
 
 ## Snapping {#snapping}
 
-- **Grid**: points land on whole steps of 0.5, 1, 2 or 5 mm.
+- **Grid**: points land on whole steps of the grid. Type any step from 0.1 to 50 mm, or pick a common one from the list.
 - **Align**: points catch when they are level with another point, or straight above or below one. A dashed line shows which.
 - **Shift** while dragging keeps the point level with where it was, or straight above or below.
 - **⌘ or Ctrl** while dragging turns snapping off for that drag.
@@ -64,6 +68,8 @@ are automatic and change with the points round them. Drag one to set it by hand.
 
 A guide is a line to measure and draw by. Points and handles snap to guides, and to where two cross. Guides are saved with
 your design and never change the mould.
+
+<Clip id="tour.guides" caption="Pull a guide out of the ruler, type its distance, and snap a point to it." wide />
 
 - **Drag from the top ruler** for a level guide, or **from the left ruler** for an upright one.
 - **Click its label** to type an exact distance.

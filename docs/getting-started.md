@@ -10,15 +10,19 @@ from the address bar, so it opens like an app. After the first visit it also wor
 
 A welcome screen opens first. The app behind it has three parts:
 
-- the **top bar**: three views (Plaster, Pieces, Assembled) and **Download**;
-- the **sidebar**: five tabs, Start → Pot → Mould → Parts → Review, in the order you use them;
-- the **3D view**: drag to turn it, scroll or pinch to zoom.
+- the **top bar**: four [views](./review-and-export#views) (Profile, Preview, Pieces, Assembled) and **Download**;
+- the **sidebar**: six tabs, Start → Form → Texture → Mould → Parts → Review, in the order you use them;
+- the **view** itself. In Profile you draw the pot. In the others, drag to turn it, and scroll or pinch to zoom.
+
+<Clip id="tour.interface" caption="The four views and the six tabs." wide />
 
 Hover over any control for a moment to see what it does. On a touch screen, tap the ⓘ beside it.
 
 ## 2. Choose the kind of mould {#choose}
 
-In **Start**, pick **One-piece**.
+In **Start**, pick **One-piece**. For now, ignore a warning about the shape: you choose one that suits in step 4.
+
+<Clip id="tour.start" caption="Choose the kind of mould, then your printer size." wide />
 
 <Clip id="start.mouldType" caption="One-piece, three-part, four-part and five-part moulds." />
 
@@ -44,19 +48,35 @@ Open **Form** and pick a preset: **Tumbler** suits a one-piece mould. Drag the p
 to change the shape. Set the height and diameter to the size you want **after firing**. Then set your clay's
 [shrinkage](./pot#shrinkage), and Mud Box makes the mould bigger to suit.
 
+<Clip id="tour.shape" caption="Pick a preset, drag a point, and set the height." wide />
+
 ## 5. Check the mould and parts {#check}
 
 The settings in **Mould** and **Parts** are ready to use. If you plan to make several moulds, choose a fixed
 [box size](./mould#box-size) so you can use the walls and clips again.
+
+<Clip id="tour.box" caption="Choose a fixed box size in Mould. The clips and plaster amounts are in Parts." wide />
+
+To see how the mould works before you print it, open **Assembled** and play it [step by step](./review-and-export#step-by-step).
 
 ## 6. Download and print {#download}
 
 Open **Review**. If there is anything under *Checks*, follow its link. Then press **Download everything** and print the
 pieces. See [Review and print](./review-and-export).
 
+<Clip id="tour.review" caption="Look at the checks, download everything, and see how much plaster to mix." wide />
+
+The download has a [guide](./review-and-export#guide) to your own mould. Press **Preview** in the Review tab to read it first.
+
 ## 7. Pour {#pour}
 
-Follow [Pouring and casting](./pouring-and-casting). Don't skip the mould release.
+Coat the plastic with mould release, put the box together and pour. [Pouring and casting](./pouring-and-casting) has every step.
+
+<Clip id="make.box" caption="Put the box together." />
+
+<Clip id="make.pour" caption="Pour the plaster up to the top of the walls." />
+
+<Clip id="make.air" caption="When it has set and cooled, take the box apart and lift the plaster off." />
 
 ## Saving your work {#save}
 

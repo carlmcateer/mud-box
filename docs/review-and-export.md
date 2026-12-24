@@ -15,6 +15,8 @@ On a computer, the corner of the view shows the key numbers and any warnings.
 
 In the **Assembled** view, press **Step by step**, then **play**, to watch the whole job with your own mould:
 
+<Clip id="tour.steps" caption="Play the whole job, or drag to any moment." wide />
+
 1. The boxes are clipped together, and the plaster is poured.
 2. The clips and walls come off, and the plaster comes off its board. If the board has an [air valve](./parts#air-release), a blow
    gun lifts it.
@@ -45,6 +47,8 @@ the pot comes out with a square rim, for you to round with a sponge or a knife.
 
 ### Release {#release}
 
+<Clip id="tour.release" caption="The mould comes off in the order it really does." wide />
+
 Press **play** to watch the mould come off in the order it really comes apart, or drag the slider to look at any moment.
 
 If a part would catch on the pot, the **whole part turns red** as soon as it moves, and the line under the slider names it. The red
@@ -58,6 +62,8 @@ This checks the shape only. Plaster can still hold on if it is wet, or if the po
 In the **Pieces** view, **Print beds** shows every copy you need to print, laid out on beds of your
 [printer size](./getting-started#printer). Small pieces may stand inside bigger ones to save room. On a 256 mm bed, the
 front left corner stays empty, because some Bambu Lab printers can't print there.
+
+<Clip id="tour.beds" caption="Every copy, laid out on the beds." wide />
 
 ## Checks {#checks}
 
@@ -77,8 +83,11 @@ You can also download one piece at a time from the list.
 
 ### Guide {#guide}
 
-**Download guide (PDF)**, at the bottom of the Review tab, makes a guide to print and keep by the bench. It has pictures of your own mould and
-steps to tick off:
+**Guide to your mould**, in the Review tab, makes a PDF to print and keep by the bench. **Preview** opens it in the app so you can read the
+whole thing first, and has its own **Download** button. **Download** saves it straight away. On a phone or tablet, the preview may give you a link that
+opens the guide in a new tab instead. It has pictures of your own mould and steps to tick off:
+
+<Clip id="tour.guide" caption="Preview the guide, then download it." wide />
 
 - what to print, and what else you need;
 - how much [plaster and water](./pouring-and-casting#amounts) to weigh out;

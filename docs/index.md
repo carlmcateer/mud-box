@@ -17,3 +17,4 @@ Make a small mould first. Shapes from other programs can't be opened yet.
 - [Your first mould](./getting-started) walks through the whole process.
 - [Pouring and casting](./pouring-and-casting) covers everything after the print.
 - [Troubleshooting](./troubleshooting) explains each warning in the app.
+- [Acknowledgements](./acknowledgements) names the book and the makers Mud Box learned from.

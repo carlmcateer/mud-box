@@ -2,6 +2,7 @@ import { curveShape } from '../core/curve'
 import { defaultPot, defaultProject, normalizeProject, PRESETS } from '../core/defaults'
 import type { MouldSettings, PotDesign, Project, TaperedCupParams, TestCupParams } from '../core/types'
 import type { Item, LayoutMode } from '../ui/layout'
+import type { ProcessClip } from './clipRender'
 import type { HelpId } from './topics'
 
 /** Dev only: what each help clip shows. Rendered by clipRender.ts from the app's real geometry. */
@@ -63,6 +64,33 @@ export const CLIPS: ClipSpec[] = [
     id: 'parts.airRelease', view: 'assembled', designs: [{ project: one(), caption: 'Air lifts the plaster off' }], el: 8, spin: 20,
     move: (x, u) => (x.what === 'wall' || x.what === 'clip' || x.what === 'handle' ? null : x.what === 'plaster' ? [0, 0, 110 * u] : x.what === 'plug' ? [0, 0, 3 * Math.min(1, u * 8)] : [0, 0, 0]),
   },
+]
+
+const middle = (x: Item) => x.mesh.positions.reduce((sum, v, i) => (i % 3 === 0 ? sum + v : sum), 0) / (x.mesh.positions.length / 3)
+const only = (what: Item['what'][]) => (x: Item): [number, number, number] | null => (what.includes(x.what) ? [0, 0, 0] : null)
+CLIPS.push(
+  { id: 'mould.keys', view: 'plaster', designs: [{ project: three(), caption: 'Raised keys fit the hollows' }], el: 14, spin: 30, open: (u) => u, move: only(['plaster']) },
+  { id: 'mould.chamfer', view: 'plaster', designs: [2, 6, 12].map((edgeChamfer) => ({ project: one({ mould: { edgeChamfer } }), caption: `Chamfer ${edgeChamfer} mm` })), el: 30, move: only(['plaster']) },
+  { id: 'parts.walls', view: 'assembled', designs: [{ project: one(), caption: 'Walls click on from each side' }], el: 28, spin: 20, move: (x, u) => (x.what === 'wall' ? [Math.sign(middle(x)) * 70 * (1 - u), 0, 0] : x.what === 'board' || x.what === 'plug' ? [0, 0, 0] : null) },
+  { id: 'parts.amounts', view: 'assembled', designs: [{ project: one(), caption: 'On the wall' }, { project: one({ mould: { boxSize: 'medium' } }), caption: 'Fixed box: on a label' }], seconds: 7, az: 215, el: 14, spin: -25, move: (x, u) => (x.what === 'label' ? [0, 0, 45 * (1 - u)] : [0, 0, 0]) },
+  { id: 'parts.brimEars', view: 'pieces', designs: [true, false].map((clipBrimEars) => ({ project: one({ mould: { clipBrimEars } }), caption: clipBrimEars ? 'Brim ears on' : 'Brim ears off' })), seconds: 6, el: 30, move: only(['clip']) },
+  { id: 'parts.reliefCount', view: 'assembled', designs: [1, 3, 6].map((reliefCutCount) => ({ project: three({ mould: { reliefCutCount, reliefCutWidth: 2 } }), caption: `${reliefCutCount} relief cut${reliefCutCount > 1 ? 's' : ''}` })), el: 50, az: 215, spin: 40, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
+)
+
+/** The docs' walk-throughs: steps of the step-by-step animation, for a mould with sides unless it says one-piece. */
+const sided = normalizeProject({ ...defaultProject(), mouldType: 'three-part' })
+const onePiece = normalizeProject({ ...drawn('Tumbler'), mouldType: 'one-piece', mould: { ...defaultProject().mould, airRelease: true, reliefCutCount: 0 } })
+export const PROCESS_CLIPS: ProcessClip[] = [
+  { id: 'make.box', project: sided, steps: ['box'], caption: 'Clip the box together', poster: 0.75 },
+  { id: 'make.pour', project: sided, steps: ['pour'], caption: 'Pour the plaster' },
+  { id: 'make.release', project: sided, steps: ['strip', 'lift'], caption: 'Take the box apart' },
+  { id: 'make.sand', project: sided, steps: ['sand'], caption: 'Take the back down flat' },
+  { id: 'make.close', project: sided, steps: ['close', 'band'], caption: 'Close the mould and strap it' },
+  { id: 'make.slip', project: sided, steps: ['slip', 'wait'], caption: 'Fill it with slip and wait' },
+  { id: 'make.drain', project: sided, steps: ['drain'], caption: 'Pour out the rest' },
+  { id: 'make.trim', project: sided, steps: ['trim'], caption: 'Trim the spare clay' },
+  { id: 'make.open', project: sided, steps: ['open', 'done'], caption: 'Take the pot out' },
+  { id: 'make.air', project: onePiece, steps: ['strip', 'lift'], caption: 'Lift it off with air', poster: 0.8 },
 ]
 
 const liftOff = (x: Item, u: number): [number, number, number] => {

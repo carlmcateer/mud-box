@@ -7,6 +7,8 @@ The switch is in the top bar. On a narrow screen it is a button with sliders on 
 - **Simple** shows what a first mould needs.
 - **Advanced** shows every setting.
 
+<Clip id="tour.modes" caption="The Mould tab in Simple, then Advanced." wide />
+
 Switching never changes your design. If you change an Advanced setting and go back to Simple, that setting stays in view
 with an **Advanced** tag, so nothing shapes your mould out of sight.
 

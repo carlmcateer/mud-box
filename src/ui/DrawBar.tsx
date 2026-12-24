@@ -1,39 +1,44 @@
 /** The Profile view's floating bars: one for whatever is picked, and one along the bottom for the drawing aids. */
-import { AlignCenterHorizontal, AlignCenterVertical, AlignVerticalSpaceAround, Crosshair, Eye, EyeOff, Grid3x3, Keyboard, Lock, Magnet, Maximize, Plus, RotateCcw, Ruler, Slash, Spline, Trash2, Unlock } from 'lucide-react'
+import { ChevronDown, AlignCenterHorizontal, AlignCenterVertical, AlignVerticalSpaceAround, Crosshair, Eye, EyeOff, Grid3x3, Keyboard, Lock, Magnet, Maximize, Plus, RotateCcw, Ruler, Slash, Spline, Trash2, Unlock } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
-import { clearHandles, insertNode, isEnd, isStraight, setKind, setStraight, spaceEvenly, splitStretch, type Corner, type CurveNode } from '../core/curve'
+import { MAX_CORNER, clearHandles, insertNode, isEnd, isStraight, setKind, setStraight, spaceEvenly, splitStretch, type Corner, type CurveNode } from '../core/curve'
 import { GUIDE_FROM, guideRefs, measureFrom } from '../core/guides'
 import { POINTS } from '../core/defaults'
 import type { CurveId } from '../core/pot'
 import type { Guide, PointKind } from '../core/types'
 import type { HelpId } from '../help/topics'
-import { GRID_SIZES, useStore } from '../state/store'
+import { GRID_LIMITS, GRID_SIZES, useStore } from '../state/store'
 import { helpHover } from './HelpCard'
 
 const round = (v: number) => Math.round(v * 100) / 100
 
-/** A small number box. What you type counts on Enter, or when you leave it. */
-export function Mini({ label, value, onChange, min = -500, max = 500, unit, focus, wide, onDone }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; unit?: string; focus?: boolean; wide?: boolean; onDone?: () => void }) {
-  const [text, setText] = useState(String(round(value)))
+const shown = (v: number | null) => (v === null ? '' : String(round(v)))
+
+/** A small number box. What you type counts on Enter, or when you leave it. `value` is null when several things differ. */
+export function Mini({ label, name, value, onChange, min = -500, max = 500, unit, focus, wide, disabled, usual, onDone }: { label: string; /** For screen readers, when there is no label to see. */ name?: string; value: number | null; disabled?: boolean; /** Values to offer in a list beside the box. Any other can still be typed. */ usual?: number[]; onChange: (v: number) => void; min?: number; max?: number; unit?: string; focus?: boolean; wide?: boolean; onDone?: () => void }) {
+  const [text, setText] = useState(shown(value))
   const typing = useRef(false)
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (!typing.current) setText(String(round(value)))
+    if (!typing.current) setText(shown(value))
   }, [value])
   useEffect(() => {
     if (focus) box.current?.select()
   }, [focus])
   const commit = () => {
-    const v = Number(text)
+    const v = Number(text.replace(',', '.'))
     if (typing.current && text.trim() !== '' && Number.isFinite(v)) onChange(Math.min(Math.max(v, min), max))
     typing.current = false
-    setText(String(round(value)))
+    setText(shown(value))
   }
   return (
-    <label className="flex items-center gap-1 text-[11px] text-muted">
+    <label className={`flex items-center gap-1 text-[11px] text-muted ${disabled ? 'opacity-40' : ''}`}>
       {label}
       <input
         ref={box}
+        aria-label={name}
+        disabled={disabled}
+        placeholder={value === null ? 'mixed' : undefined}
         inputMode="decimal"
         value={text}
         onChange={(e) => {
@@ -50,7 +55,7 @@ export function Mini({ label, value, onChange, min = -500, max = 500, unit, focu
           }
           if (e.key === 'Escape') {
             typing.current = false
-            setText(String(round(value)))
+            setText(shown(value))
             e.currentTarget.blur()
             onDone?.()
           }
@@ -58,7 +63,37 @@ export function Mini({ label, value, onChange, min = -500, max = 500, unit, focu
         className={`${wide ? 'w-16' : 'w-12'} rounded-md border border-line bg-panel-2 px-1.5 py-0.5 text-right text-xs tabular-nums text-fg outline-none focus:border-accent`}
       />
       {unit}
+      {usual && (
+        <span className="relative -ml-0.5 grid h-5 w-4 place-items-center rounded hover:bg-panel-2 hover:text-fg">
+          <ChevronDown size={12} />
+          <select aria-label={`Usual sizes for ${(name ?? label).toLowerCase()}`} disabled={disabled} value="" onChange={(e) => onChange(Number(e.target.value))} className="absolute inset-0 cursor-pointer opacity-0">
+            <option value="" disabled hidden />
+            {usual.map((v) => (
+              <option key={v} value={v}>
+                {v} {unit}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
     </label>
+  )
+}
+
+const CORNERS = [1, 2, 3, 5, 10, 20]
+/** The radius of every rounded point given: any size, typed or from the list. */
+function CornerBox({ curve, nodes, picks, corners }: { curve: CurveId; nodes: CurveNode[]; picks: number[]; corners: Map<number, Corner> }) {
+  const round_ = picks.filter((i) => nodes[i]?.kind === 'rounded' && !isEnd(nodes, i))
+  if (round_.length === 0) return null
+  const [first] = round_
+  const same = round_.every((i) => nodes[i].cornerRadius === nodes[first].cornerRadius)
+  const fits = Math.min(...round_.map((i) => corners.get(i)?.radius ?? Infinity))
+  const tight = round_.some((i) => (corners.get(i)?.radius ?? Infinity) < nodes[i].cornerRadius - 0.05)
+  return (
+    <>
+      <Mini label="Corner" name="Corner radius" unit="mm" usual={CORNERS} value={same ? nodes[first].cornerRadius : null} min={0} max={MAX_CORNER} onChange={(cornerRadius) => useStore.getState().editCurve(curve, (n) => n.map((q, k) => (round_.includes(k) ? { ...q, cornerRadius } : q)))} />
+      {tight && <span className="text-[10px] text-warn">only {fits.toFixed(1)} fits</span>}
+    </>
   )
 }
 
@@ -137,18 +172,12 @@ export function PickBar({ curve, nodes, corners, at, typeGuide, onAdded, onFit, 
   else if (picked.length === 1 && nodes[picked[0]]) {
     const i = picked[0]
     const node = nodes[i]
-    const made = corners.get(i)
     const set = (patch: Partial<CurveNode>) => editCurve(curve, (n) => n.map((q, k) => (k === i ? { ...q, ...patch } : q)))
     const byHand = node.handleIn || node.handleOut
     content = (
       <>
         <KindPicker curve={curve} nodes={nodes} picks={picked} />
-        {node.kind === 'rounded' && !isEnd(nodes, i) && (
-          <>
-            <Mini label="Corner" unit="mm" value={node.cornerRadius} min={0} max={200} onChange={(cornerRadius) => set({ cornerRadius })} />
-            {made && made.radius < node.cornerRadius - 0.05 && <span className="text-[10px] text-warn">only {made.radius.toFixed(1)} fits</span>}
-          </>
-        )}
+        <CornerBox curve={curve} nodes={nodes} picks={picked} corners={corners} />
         {byHand && (
           <Tool title="Automatic curve: forget the handles set by hand" onClick={() => editCurve(curve, (n) => clearHandles(n, [i]))}>
             <RotateCcw size={13} /> Auto
@@ -169,6 +198,7 @@ export function PickBar({ curve, nodes, corners, at, typeGuide, onAdded, onFit, 
       <>
         <span className="px-1 text-[11px] text-muted">{at.length} points</span>
         <KindPicker curve={curve} nodes={nodes} picks={at} />
+        <CornerBox curve={curve} nodes={nodes} picks={at} corners={corners} />
         <Gap />
         <Tool title="Same radius: line them up above each other" onClick={() => line('x')}>
           <AlignCenterVertical size={14} />
@@ -360,13 +390,7 @@ export function DraftingBar({ onFit, moved, onCloseUp }: { onFit: () => void; mo
         <Tool title="Snap to the grid" help="draw.grid" on={d.grid} onClick={() => setDrafting({ grid: !d.grid })}>
           <Grid3x3 size={14} /> <span className="hidden sm:inline">Grid</span>
         </Tool>
-        <select aria-label="Grid size" value={d.gridSize} disabled={!d.grid} onChange={(e) => setDrafting({ gridSize: Number(e.target.value) })} className="rounded-md bg-transparent py-1 text-xs text-muted outline-none disabled:opacity-40">
-          {GRID_SIZES.map((mm) => (
-            <option key={mm} value={mm}>
-              {mm} mm
-            </option>
-          ))}
-        </select>
+        <Mini label="" name="Grid step" unit="mm" usual={GRID_SIZES} disabled={!d.grid} value={d.gridSize} min={GRID_LIMITS.min} max={GRID_LIMITS.max} onChange={(gridSize) => setDrafting({ gridSize })} />
         <Tool title="Line up with other points" help="draw.align" on={d.align} onClick={() => setDrafting({ align: !d.align })}>
           <Magnet size={14} /> <span className="hidden sm:inline">Align</span>
         </Tool>

@@ -68,11 +68,13 @@ export interface Drafting {
   guidesShown: boolean
   guidesLocked: boolean
 }
+/** Steps to choose from. Any other within the limits can be typed. */
 export const GRID_SIZES = [0.5, 1, 2, 5]
+export const GRID_LIMITS = { default: 1, min: 0.1, max: 50 }
 const DEFAULT_DRAFTING: Drafting = { grid: true, gridSize: 1, align: true, guidesShown: true, guidesLocked: false }
 function sanitizeDrafting(raw: Partial<Drafting> | undefined): Drafting {
   const d = { ...DEFAULT_DRAFTING, ...raw }
-  return { grid: d.grid !== false, gridSize: GRID_SIZES.includes(d.gridSize) ? d.gridSize : 1, align: d.align !== false, guidesShown: d.guidesShown !== false, guidesLocked: d.guidesLocked === true }
+  return { grid: d.grid !== false, gridSize: within(GRID_LIMITS, d.gridSize), align: d.align !== false, guidesShown: d.guidesShown !== false, guidesLocked: d.guidesLocked === true }
 }
 
 interface State {

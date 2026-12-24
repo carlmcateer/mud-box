@@ -2,13 +2,13 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
-## 0.3.0 · 23 December 2026 {#v0-3-0}
+## 0.3.0 · 24 December 2026 {#v0-3-0}
 
 - **Plaster and water**: the Review tab works out how much of each to weigh for every pour, and in total. Choose the ratio, how much extra to
   mix, and grams, kilograms, or pounds and ounces.
 - **Amounts on the box**: the plaster, the water and the ratio are in raised letters on the outside of each wall. A fixed box size has them on a
   label that slides into a holder, so **print its walls again** to get the holder. Turn this off in **Parts**.
-- **Guide (PDF)**: a guide with pictures of your own mould, from putting the box together to casting the first pot.
+- **Guide (PDF)**: a guide with pictures of your own mould, from putting the box together to casting the first pot. **Preview** it in the app, then download it.
 - **Four-part and five-part moulds**, with three or four matching sides and a foot. They let bolder textures go, and use the
   same walls and clips as a three-part mould.
 - **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
@@ -32,9 +32,9 @@ What changed in each version of Mud Box, newest first. Your version number is in
 - **Bambu Studio plates**: download one 3MF with every piece laid out on build plates.
 - **Draw your own pot** in the new **Profile view**, or start from five presets in the **Form** tab, which replaces Pot. A design with a
   built-in cup keeps it; **Edit as a profile** turns the cup into an outline you can drag.
-  - The line goes through its points, and each is sharp, rounded to a radius you set, or smooth.
+  - The line goes through its points, and each is sharp, rounded to any radius you type, or smooth.
   - Select with a box, move with arrows, and type exact sizes beside whatever is selected.
-  - Snap to a grid, to other points, and to guides you pull out of the rulers.
+  - Snap to a grid of any size, to other points, and to guides you pull out of the rulers.
   - Zoom, pan, and hold Alt to adjust corners and curves in place. See [Drawing the profile](./drawing).
   - Designs from an earlier preview keep their shape, with new points on the line. **Weight** is gone.
 - **A foot ring you can draw**, with its own curve in the Profile view. It is on for new designs, and now works in a one-piece
@@ -48,6 +48,8 @@ What changed in each version of Mud Box, newest first. Your version number is in
   mix side boards from before this version with new ones**: their keys are in different places. Walls and clips still fit.
 - One-piece moulds can use every shape and texture, with a warning when a mould with sides is needed. Upright waves run
   right to a flat rim, so they slide out of one.
+- **Acknowledgements** in the About box name the book and the makers Mud Box learned from.
+- **More to see in the docs**: walk-throughs of the app, and every step from the box to the finished pot.
 - Number fields no longer jump while you are typing, or change a value you only clicked into.
 - **Edit as a profile** keeps the flat foot of the built-in one-piece cup.
 - Choosing an option that is already chosen no longer clears Redo.
