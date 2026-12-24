@@ -56,9 +56,12 @@ export const HELP = {
 
   // Texture
   'texture.type': { title: 'Surface texture', body: 'A pattern on the outside of the pot. It is part of the mould, so every pot you cast has it.', clip: true, docs: 'texture' },
-  'texture.amplitude': { title: 'Amplitude', body: 'How far the pattern stands out from the plain wall. Waves also go in by the same amount. More is bolder, but locks into the plaster sooner.', docs: 'texture#patterns' },
+  'texture.amplitude': { title: 'Amplitude', body: 'How far the pattern stands out from the plain wall. Waves also go in by the same amount. For flutes and facets it is how deep they are cut. More is bolder, but locks into the plaster sooner.', docs: 'texture#patterns' },
   'texture.count': { title: 'How many round', body: 'Waves round the whole pot. It goes up in steps of the number of sides your mould has, so all the sides are the same and one board makes them all.', docs: 'texture#patterns' },
-  'texture.bubbles': { title: 'Bubble size', body: 'The space each bubble takes up. The width is rounded so that whole bubbles fit round the widest part of the pot, with the same number on every side of the mould.', docs: 'texture#patterns' },
+  'texture.flutes': { title: 'Flutes', body: 'Scooped cuts are hollow, as from a loop tool. Flat cuts are straight faces, and are as deep as their number makes them. A ridge lies on every seam, so the mould parts along it.', docs: 'texture#patterns' },
+  'texture.facets': { title: 'Randomness', body: 'Moves each facet a little out of its row, so the edges between them are uneven. Every side of the mould gets the same ones, so one board still makes them all.', docs: 'texture#patterns' },
+  'texture.band': { title: 'Smooth bands', body: 'Leaves the pot plain below the rim or above the foot. Flutes end in a round tip there and facets in whole scoops, with a clear edge instead of a fade.', docs: 'texture#bands' },
+  'texture.bubbles': { title: 'Bubble or facet size', body: 'The space each bubble or facet takes up. The width is rounded so that whole bubbles fit round the widest part of the pot, with the same number on every side of the mould.', docs: 'texture#patterns' },
   'texture.image': { title: 'Picture', body: 'Black stands out by the full amplitude and white stays smooth. It is kept as a small grey copy inside your design. Soft edges release better than hard ones.', docs: 'texture#image' },
   'texture.imageFit': { title: 'Fit', body: 'Wrap stretches the picture round the pot and over its height. Tile repeats it at a set width, and keeps its proportions.', docs: 'texture#image' },
   'texture.imagePosition': { title: 'Position and repeats', body: 'Moves the picture round or up the pot. With a repeat off, the space beside or above the picture stays smooth.', docs: 'texture#image' },

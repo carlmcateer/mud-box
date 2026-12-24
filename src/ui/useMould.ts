@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { textureReach } from '../core/textures'
+import { hasTexture } from '../core/textures'
 import type { MouldResult, Project } from '../core/types'
 
 /** A coarser grid for the quick builds, and how long to wait before the full one, ms. */
@@ -64,7 +64,7 @@ export function useMould(project: Project): { result: MouldResult | null; busy: 
   }, [])
 
   useEffect(() => {
-    if (project.potSource !== 'profile' || textureReach(project.pot.texture) === 0) return ask({ project, detail: 1 })
+    if (project.potSource !== 'profile' || !hasTexture(project.pot.texture)) return ask({ project, detail: 1 })
     ask({ project, detail: QUICK_DETAIL })
     waiting.current = true
     const settled = setTimeout(() => {

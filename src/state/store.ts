@@ -234,7 +234,7 @@ export const useStore = create<State>()(
       setMouldType: (mouldType) =>
         set((s) => {
           const { texture } = s.project.pot
-          const [was, now] = [defaultFades(s.project.mouldType), defaultFades(mouldType)]
+          const [was, now] = [defaultFades(s.project.mouldType, texture), defaultFades(mouldType, texture)]
           const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
           // What starts differently for a one-piece mould follows the kind, unless you changed it.
           const [mould, before, after] = [s.project.mould, defaultMould(s.project.mouldType), defaultMould(mouldType)]
@@ -243,7 +243,13 @@ export const useStore = create<State>()(
           return withTexture({ ...s.project, mouldType, mould: changeMould(s.project, { airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
       setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
-      setTexture: (patch) => set((s) => withTexture(s.project, patch)),
+      // Flat cuts let go without a seam fade, so it follows the pattern too, unless you have set it yourself.
+      setTexture: (patch) =>
+        set((s) => {
+          const { texture } = s.project.pot
+          const [was, now] = [texture, { ...texture, ...patch }].map((t) => defaultFades(s.project.mouldType, t).seamFadeAngle)
+          return withTexture(s.project, { ...(was !== now && texture.seamFadeAngle === was ? { seamFadeAngle: now } : {}), ...patch })
+        }),
       setTwist: (patch) => set((s) => ({ project: { ...s.project, pot: { ...s.project.pot, twist: sanitizeTwist({ ...s.project.pot.twist, ...patch }) } } })),
       addAttractor: (a) =>
         set((s) => {

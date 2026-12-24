@@ -32,6 +32,7 @@ const make = (mouldType: Project['mouldType'], p: Patch = {}): Project => {
 }
 const drawn = (preset: string, pot: Partial<PotDesign> | { texture: Partial<PotDesign['texture']> } = {}): Project =>
   normalizeProject({ ...defaultProject(), shrinkagePercent: 0, pot: { ...defaultPot(), points: PRESETS.find((p) => p.name === preset)!.points, ...pot } })
+const facedFour = (texture: Partial<PotDesign['texture']>) => normalizeProject({ ...drawn('Cup', { texture: { seamFadeAngle: 0, ...texture } as PotDesign['texture'] }), mouldType: 'four-part' })
 const three = (p?: Patch) => make('three-part', p)
 const one = (p?: Patch) => make('one-piece', p)
 
@@ -43,7 +44,7 @@ export const CLIPS: ClipSpec[] = [
   { id: 'view.assembled', view: 'assembled', designs: [{ project: one(), caption: 'Clipped together, plaster in' }], spin: 60 },
   { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: three(), caption: 'Three-part' }, { project: make('four-part'), caption: 'Four-part' }, { project: make('five-part'), caption: 'Five-part' }], seconds: 10, el: 30, spin: 25, open: (u) => 0.1 + 0.9 * u },
   { id: 'form.presets', view: 'plaster', designs: PRESETS.map((p) => ({ project: drawn(p.name), caption: p.name })), el: 12, spin: 20, move: potAlone },
-  { id: 'texture.type', view: 'plaster', designs: [{ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5 } }), caption: 'Waves' }, { project: drawn('Cup', { texture: { type: 'bubbles', amplitude: 2 } }), caption: 'Bubbles' }], el: 10, az: 90, spin: 40, move: potAlone },
+  { id: 'texture.type', view: 'plaster', designs: [{ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5 } }), caption: 'Waves' }, { project: facedFour({ type: 'flutes', plainRim: 14 }), caption: 'Flutes, scooped' }, { project: facedFour({ type: 'flutes', fluteCut: 'flat', fluteCount: 12, plainRim: 14 }), caption: 'Flutes, flat' }, { project: facedFour({ type: 'facets', bubbleHeight: 14 }), caption: 'Facets' }, { project: facedFour({ type: 'facets', facetRandomness: 80, plainRim: 14 }), caption: 'Facets, random' }, { project: drawn('Cup', { texture: { type: 'bubbles', amplitude: 2 } }), caption: 'Bubbles' }], seconds: 14, el: 10, az: 90, spin: 40, move: potAlone },
   { id: 'texture.release', view: 'plaster', designs: [0, 45].map((seamFadeAngle) => ({ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5, seamFadeAngle } }), caption: seamFadeAngle ? 'Seam fade 45°: lets go' : 'No seam fade: red parts lock' })), seconds: 7, el: 10, az: 20, spin: 40, move: potAlone },
   { id: 'pot.height', view: 'plaster', designs: [60, 80, 110].map((height) => ({ project: three({ shape: { height, bellyHeight: height * 0.4 } }), caption: `Height ${height} mm` })), open: () => still },
   { id: 'pot.belly', view: 'plaster', designs: [60, 72, 84].map((bellyDiameter) => ({ project: three({ shape: { bellyDiameter } }), caption: `Belly ${bellyDiameter} mm` })), open: () => still },

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react'
 import { builtTexture, castScale, firedOutline, fitFootRing, fixedBoxOutline } from '../core/pot'
 import { sideCount } from '../core/defaults'
-import { edgeWeight, goesInward, gradientWeight, textureReach, textureWeight, viewAngle } from '../core/textures'
+import { edgeWeight, goesInward, goesOutward, gradientWeight, textureReach, textureWeight, viewAngle } from '../core/textures'
 import type { Attractor } from '../core/types'
 import { useStore } from '../state/store'
 import { helpHover } from './HelpCard'
@@ -94,13 +94,13 @@ export function ProfileEditor() {
   const points = drawn ? pot.points : []
   const texture = useMemo(() => builtTexture(pot.texture, mouldType), [pot.texture, mouldType])
   const attractors = drawn ? texture.attractors : []
-  const reach = drawn ? textureReach(texture) : 0
   const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
   const scale = castScale(shrinkagePercent)
   const foot = outline.curve[0][0]
   /** The hollow as it will be made, and the points that shape it. */
   const ringPoints = drawn && pot.footRing.enabled ? pot.footRing.points : []
-  const ring = useMemo(() => (drawn && outline.rises ? fitFootRing({ ...pot, texture }, outline) : null), [drawn, pot, texture, outline])
+  const reach = drawn ? textureReach(texture, outline.maxRadius, sideCount(mouldType)) : 0
+  const ring = useMemo(() => (drawn && outline.rises ? fitFootRing({ ...pot, texture }, outline, sideCount(mouldType)) : null), [drawn, pot, texture, outline, mouldType])
   const hollow = ring?.curve ?? []
   const fixedBox = fixedBoxOutline(mouldType, mould, outline.height * scale)
 
@@ -188,12 +188,12 @@ export function ProfileEditor() {
     return `M${[...wall, ...wall.map(([r, y]): [number, number] => [-r, y]).reverse()].map((p) => p.join(',')).join('L')}Z`
   }
   /** The most the texture stands out at a height, anywhere round the pot. */
-  const most = (z: number) => (reach > 0 ? reach * edgeWeight(texture, z, outline.height) * gradientWeight(texture, z, outline.height) : 0)
+  const most = (z: number) => (reach > 0 && goesOutward(texture.type) ? reach * edgeWeight(texture, z, outline.height) * gradientWeight(texture, z, outline.height) : 0)
   const band = useMemo(() => {
     if (reach === 0) return ''
     const size = { height: outline.height, circumference: 0, sides: sideCount(mouldType) }
     const here = outline.curve.map(([radius, height]) => reach * textureWeight(texture, { angle: viewAngle(0), height, radius }, size))
-    const out = outline.curve.map(([r, z], i) => `${r + here[i]},${-z}`)
+    const out = outline.curve.map(([r, z], i) => `${goesOutward(texture.type) ? r + here[i] : r},${-z}`)
     const back = outline.curve.map(([r, z], i) => `${Math.max(goesInward(texture.type) ? r - here[i] : r, 0)},${-z}`).reverse()
     return `M${[...out, ...back].join('L')}Z`
   }, [outline, texture, reach, mouldType])

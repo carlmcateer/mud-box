@@ -258,9 +258,12 @@ export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'three-par
 export const MIN_ROUND_FADE = 1
 /**
  * The fades each kind of mould starts with. Two sides run almost along the pull at their seams, so a texture must fade
- * there; three or four don't. A one-piece mould has no foot part, and there a fade is what locks upright waves in.
+ * there; three or four don't, and nor do flat faces that meet at the seam. A one-piece mould has no foot part, and there a fade is what locks upright waves in.
  */
-export const defaultFades = (t: MouldType): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 ? 0 : 45, footFadeHeight: t === 'one-piece' ? 0 : 4 })
+export const defaultFades = (t: MouldType, texture?: Pick<TextureSettings, 'type' | 'fluteCut'>): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 || (texture?.type === 'flutes' && texture.fluteCut === 'flat') ? 0 : 45, footFadeHeight: t === 'one-piece' ? 0 : 4 })
+
+/** How many flutes to start with, for each cut, and the fewest and most. */
+export const FLUTES = { scooped: 24, flat: 12, min: 6, max: 120 }
 
 /** The sizes are guesses, still to be tested with a real cast (docs/plan.md, section 3). */
 export function defaultTexture(): TextureSettings {
@@ -268,6 +271,11 @@ export function defaultTexture(): TextureSettings {
     type: 'none',
     amplitude: 1,
     count: 12,
+    fluteCount: FLUTES.scooped,
+    fluteCut: 'scooped',
+    facetRandomness: 0,
+    plainFoot: 0,
+    plainRim: 0,
     bubbleWidth: 10,
     bubbleHeight: 10,
     image: null,
@@ -371,12 +379,17 @@ function sanitizeAttractor(raw: unknown, i: number): Attractor {
 
 export function sanitizeTexture(raw: unknown): TextureSettings {
   const [d, t] = [defaultTexture(), object<TextureSettings>(raw)]
-  const types: TextureType[] = ['none', 'waves', 'bubbles', 'image']
+  const types: TextureType[] = ['none', 'waves', 'flutes', 'facets', 'bubbles', 'image']
   return {
     // Two banded patterns that were taken out become the waves they were made of.
     type: ['verticalWaves', 'alternative'].includes(t.type as string) ? 'waves' : oneOf(t.type, types, 'none'),
     amplitude: num(t.amplitude, d.amplitude, 0, 10),
     count: Math.round(num(t.count, d.count, 1, 200)),
+    fluteCount: Math.round(num(t.fluteCount, d.fluteCount, FLUTES.min, FLUTES.max)),
+    fluteCut: oneOf(t.fluteCut, ['scooped', 'flat'], 'scooped'),
+    facetRandomness: num(t.facetRandomness, d.facetRandomness, 0, 100),
+    plainFoot: num(t.plainFoot, d.plainFoot, 0, 300),
+    plainRim: num(t.plainRim, d.plainRim, 0, 300),
     bubbleWidth: num(t.bubbleWidth, d.bubbleWidth, 2, 500),
     bubbleHeight: num(t.bubbleHeight, d.bubbleHeight, 2, 500),
     image: sanitizeImage(t.image),

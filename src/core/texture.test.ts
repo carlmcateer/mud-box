@@ -2,10 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, type ManifoldApi } from '../geom/manifold'
 import { useStore } from '../state/store'
-import { defaultProject, defaultTexture, normalizeProject, PRESETS, sanitizeTexture } from './defaults'
+import { defaultProject, defaultTexture, normalizeProject, PRESETS, sanitizeTexture, sideCount } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup } from './mould'
 import { castPot } from './pot'
-import { attractorWeight, sharedOut, textureOffset, TEXTURES } from './textures'
+import { attractorWeight, goesOutward, sharedOut, textureOffset, TEXTURES } from './textures'
 import { checkRelease } from './wall'
 import type { Attractor, ControlPoint, Project, TextureSettings, TwistSettings } from './types'
 
@@ -68,8 +68,88 @@ describe('waves, bubbles and tiles', () => {
   it('make every side the same piece, with a twist and a gradient too', () => {
     for (const mouldType of ['three-part', 'four-part', 'five-part'] as const)
       for (const { points } of PRESETS)
-        for (const texture of [{ type: 'waves', count: 13 }, { type: 'waves', count: 1 }, { type: 'bubbles', bubbleWidth: 7.3 }, { type: 'bubbles', bubbleWidth: 90 }, { type: 'image', imageFit: 'tile', imageScale: 31 }] as const)
+        for (const texture of [{ type: 'waves', count: 13 }, { type: 'waves', count: 1 }, { type: 'bubbles', bubbleWidth: 7.3 }, { type: 'bubbles', bubbleWidth: 90 }, { type: 'flutes', fluteCount: 17 }, { type: 'flutes', fluteCut: 'flat', fluteCount: 9 }, { type: 'facets', bubbleWidth: 7.3, facetRandomness: 70 }, { type: 'image', imageFit: 'tile', imageScale: 31 }] as const)
           expect(castPot(textured({ ...texture, seamFadeAngle: 0, gradientStrength: 50 }, points, { mouldType }, { degrees: 77, easing: 'easeIn' })).wall.sidesMatch, `${mouldType} ${JSON.stringify(texture)}`).toBe(true)
+  })
+})
+
+describe('flutes and facets', () => {
+  const pot = { height: 80, circumference: 207, sides: 3 }
+  const seam = Math.PI / 2 + Math.PI / 3
+  const cut = (t: Partial<TextureSettings>, angle: number, height = 40) => textureOffset({ ...defaultTexture(), seamFadeAngle: 0, footFadeHeight: 0, ...t }, { angle, twist: 0, height, radius: 33 }, pot)
+
+  it('only ever cut in, as deep as asked, with a ridge on every seam', () => {
+    for (const texture of [{ type: 'flutes' }, { type: 'facets' }, { type: 'facets', facetRandomness: 100 }] as const) {
+      let [low, high] = [0, 0]
+      for (let a = 0; a < 6.28; a += 0.01) for (let z = 1; z < 80; z += 1.5) [low, high] = [Math.min(low, cut(texture, a, z)), Math.max(high, cut(texture, a, z))]
+      expect(high).toBe(0)
+      expect(low).toBeGreaterThanOrEqual(-1)
+      expect(low).toBeLessThan(-0.97)
+    }
+    for (const side of [0, 1, 2]) expect(cut({ type: 'flutes', fluteCount: 15 }, seam + (side * 2 * Math.PI) / 3)).toBeCloseTo(0, 6)
+  })
+
+  it('make flat faces really flat', () => {
+    // Everywhere on one of 12 faces is as far from the axis, measured square to the face.
+    const facing = seam + Math.PI / 12
+    for (const off of [-0.2, -0.1, 0, 0.15, 0.25]) expect((33 + cut({ type: 'flutes', fluteCut: 'flat', fluteCount: 12 }, facing + off)) * Math.cos(off)).toBeCloseTo(33 * Math.cos(Math.PI / 12), 6)
+  })
+
+  it('flat faces let go in every mould with sides, with no seam fade', () => {
+    for (const mouldType of ['three-part', 'four-part', 'five-part'] as const)
+      for (const fluteCount of [6, 8, 12, 20, 40])
+        for (const plainRim of [0, 14]) {
+          const p = textured({ type: 'flutes', fluteCut: 'flat', fluteCount, plainRim, seamFadeAngle: 0 }, undefined, { mouldType })
+          expect(checkRelease(castPot(p).wall, sideCount(mouldType)).locking, `${mouldType} ${fluteCount} ${plainRim}`).toBeNull()
+        }
+  })
+
+  it('let go as they come in a mould with three or four sides', () => {
+    for (const mouldType of ['four-part', 'five-part'] as const)
+      for (const type of ['flutes', 'facets'] as const) expect(buildMould(api, textured({ type, seamFadeAngle: 0, plainRim: 14 }, undefined, { mouldType }), 0.5).warnings, `${mouldType} ${type}`).toEqual([])
+  })
+
+  it('take the seam fade away for flat faces, and put it back', () => {
+    const s = useStore.getState
+    s().newProject()
+    const fade = () => s().project.pot.texture.seamFadeAngle
+    s().setMouldType('three-part')
+    s().setTexture({ type: 'flutes' })
+    expect(fade()).toBe(45)
+    s().setTexture({ fluteCut: 'flat' })
+    expect(fade()).toBe(0)
+    s().setMouldType('four-part')
+    s().setMouldType('three-part')
+    expect(fade()).toBe(0)
+    s().setTexture({ type: 'waves' })
+    expect(fade()).toBe(45)
+    s().setTexture({ seamFadeAngle: 20 })
+    s().setTexture({ type: 'flutes' })
+    expect(fade()).toBe(20)
+    s().newProject()
+  })
+})
+
+describe('smooth bands', () => {
+  it('are left plain by every texture, which still makes a sound mould', () => {
+    for (const type of TYPES) {
+      const t = { ...defaultTexture(), image: picture, type, seamFadeAngle: 0, plainFoot: 12, plainRim: 15, facetRandomness: 100 }
+      let most = 0
+      for (let a = 0; a < 6.28; a += 0.02)
+        for (let z = 0; z <= 80; z += 0.5) {
+          const v = Math.abs(textureOffset(t, { angle: a, twist: 0.3, height: z, radius: 33 }, { height: 80, circumference: 207, sides: 4 }))
+          if (z <= 12 || z >= 65) expect(v, `${type} at ${z}`).toBeLessThan(1e-9)
+          most = Math.max(most, v)
+        }
+      expect(most, type).toBeGreaterThan(0.9)
+      const r = buildMould(api, textured({ ...t }, undefined, { mouldType: 'five-part' }), 0.5)
+      expect(r.sidesMatch, type).toBe(type !== 'image')
+      expect(r.warnings.filter((w) => /valid|one piece\./.test(w)), type).toEqual([])
+      expect(r.warnings.join(), type).not.toContain('steeper than 45')
+    }
+  })
+  it('may leave no room at all', () => {
+    expect(buildMould(api, textured({ type: 'facets', plainFoot: 60, plainRim: 60 }), 0.5).warnings).toEqual([])
   })
 })
 
@@ -157,7 +237,7 @@ describe('a textured mould', () => {
       })
       // Full thickness of plaster beside the furthest the texture reaches.
       const { wall } = castPot(project)
-      expect(wall.outer).toBeGreaterThan(Math.max(...wall.plain.map(([r]) => r)) - 1e-6)
+      if (goesOutward(type)) expect(wall.outer).toBeGreaterThan(Math.max(...wall.plain.map(([r]) => r)) - 1e-6)
       expect(s.pours[0].foot.halfWidth - s.shape.boundingBox().max[0]).toBeGreaterThanOrEqual(project.mould.plasterThickness - 1e-3)
       parts.forEach((m) => m.delete())
       deleteSolids(s)

@@ -2,6 +2,7 @@ import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
 import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RELIEF_CUTS, sideCount } from './defaults'
+import { cutsFlat, goesOutward } from './textures'
 import { castPot, recessDepth } from './pot'
 import { extend, extendWell, footDisc, footPlug, maxRadius, minDraft, revolve, REVOLVE_SEGMENTS, steepest, withGallery, type Profile } from './shape'
 import { checkRelease, wallSolid, type ReleaseCheck } from './wall'
@@ -437,17 +438,18 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
       if (project.mouldType === 'one-piece') warnings.push(`${why}, so its board will need supports.`)
       else warnings.push(`${why}, so the side boards will need supports.`)
     }
-    const { type } = project.pot.texture
+    const { type, plainFoot, plainRim } = project.pot.texture
+    const flat = cutsFlat(project.pot.texture)
     if (project.mouldType !== 'one-piece' && release.locking) {
-      const pattern = type === 'waves' ? 'use fewer waves' : 'make the pattern bigger'
+      const pattern = type === 'waves' ? 'use fewer waves' : type === 'flutes' ? 'use fewer flutes' : 'make the pattern bigger'
       const more = { 'three-part': ' A four-part or five-part mould also lets go more easily.', 'four-part': ' A five-part mould also lets go more easily.', 'five-part': '' }[project.mouldType]
-      warnings.push(`The texture locks into the mould near the seam. Lower the amplitude, ${pattern}, or widen the seam fade.${more}`)
+      warnings.push(`The texture locks into the mould near the seam. ${flat ? 'Use more faces' : `Lower the ${goesOutward(type) ? 'amplitude' : 'depth'}, ${pattern}`}, or widen the seam fade.${more}`)
     }
     if (solids.draftAngle !== null) {
       const plainDraft = minDraft(solids.plain)
       const least = Math.max(0, solids.draftAngle).toFixed(1)
       if (plainDraft < -0.05) warnings.push("This shape gets narrower on the way up, so it won't lift out of a one-piece mould. Change to a three-part mould, or make it widen all the way to the rim.")
-      else if (textured && solids.draftAngle < -0.05) warnings.push(`The texture stops this pot lifting out of a one-piece mould. Change to a three-part mould, or ${type === 'waves' ? 'set the foot and rim fades to 0' : 'use upright waves'}.`)
+      else if (textured && solids.draftAngle < -0.05) warnings.push(`The texture stops this pot lifting out of a one-piece mould. Change to a three-part mould, or ${type === 'waves' || type === 'flutes' ? `set the foot and rim fades${plainFoot + plainRim > 0 ? ' and the smooth bands' : ''} to 0` : 'use upright waves or flutes'}.`)
       else if (solids.draftAngle < MIN_DRAFT - 0.05) warnings.push(`This ${textured ? 'texture leaves a taper of' : 'shape tapers by'} only ${least}° in places, so it may stick in a one-piece mould. Give it at least ${MIN_DRAFT}°, or change to a three-part mould.`)
     }
     if (solids.footRingCut) warnings.push('The foot ring is too big for this foot, so it has been made smaller.')

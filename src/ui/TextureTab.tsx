@@ -1,9 +1,9 @@
 // Adapted from Mud Wire (the Texture tab and AttractorsPanel.tsx there).
-import { Crosshair, ImagePlus, Link, Minus, Plus, Spline, Trash2, Unlink, Waves } from 'lucide-react'
+import { AlignVerticalSpaceAround, Crosshair, ImagePlus, Link, Minus, Plus, Spline, Trash2, Unlink, Waves } from 'lucide-react'
 import { useMemo, useRef } from 'react'
-import { defaultFades, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
+import { defaultFades, FLUTES, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
 import { buildProfile } from '../core/profile'
-import { bubblesAround, TEXTURES, wavesAround } from '../core/textures'
+import { bubblesAround, cutsFlat, flutesAround, goesOutward, textureBand, textureReach, TEXTURES, wavesAround } from '../core/textures'
 import type { Attractor, TextureSettings } from '../core/types'
 import { loadTextureImage, TEXTURE_IMAGE_ACCEPT, textureImageUrl } from '../io/textureImage'
 import { useStore } from '../state/store'
@@ -57,7 +57,9 @@ export function TextureTab() {
         {on && (
           <>
             {t.type === 'image' && <PicturePicker />}
-            <NumberField label="Amplitude" help="texture.amplitude" unit="mm" value={round(t.amplitude)} min={0} max={10} step={0.1} onChange={(v) => setTexture({ amplitude: v })} />
+            {t.type === 'flutes' && <FluteCut t={t} />}
+            {!cutsFlat(t) && <NumberField label={goesOutward(t.type) ? 'Amplitude' : 'Depth'} help="texture.amplitude" unit="mm" value={round(t.amplitude)} min={0} max={10} step={0.1} onChange={(v) => setTexture({ amplitude: v })} />}
+            {t.type === 'flutes' && <FluteCount t={t} sides={sides} />}
             {t.type === 'waves' && (
               <NumberField
                 label="Waves around"
@@ -70,11 +72,15 @@ export function TextureTab() {
                 hint={onePiece ? undefined : perSide(waves, sides)}
               />
             )}
-            {t.type === 'bubbles' && <BubbleSize t={t} sides={sides} />}
+            {(t.type === 'bubbles' || t.type === 'facets') && <BubbleSize t={t} sides={sides} />}
+            {t.type === 'facets' && (
+              <NumberField label="Randomness" help="texture.facets" unit="%" value={t.facetRandomness} min={0} max={100} onChange={(v) => setTexture({ facetRandomness: v })} hint={sides > 0 ? 'Uneven, but the same on every side, so they are still one piece.' : '0 is even rows. More looks hand carved.'} />
+            )}
             {t.type === 'image' && <ImageControls t={t} sides={sides} />}
           </>
         )}
       </Section>
+      {on && <SmoothBands t={t} onePiece={onePiece} />}
       {on && (
         <Section title="Letting go of the mould" icon={<Unlink size={15} />} help="texture.release">
           <NumberField
@@ -85,10 +91,10 @@ export function TextureTab() {
             min={0}
             max={90}
             onChange={(v) => setTexture({ seamFadeAngle: v })}
-            hint={onePiece ? 'Does nothing in a one-piece mould, which has no seam.' : sides === 2 ? 'Smooths the texture away towards the two seams, where it would lock into the plaster.' : `Smooths the texture away towards the ${sides} seams. With this many sides, most textures let go without it.`}
+            hint={onePiece ? 'Does nothing in a one-piece mould, which has no seam.' : cutsFlat(t) ? 'Flat faces let go without it, because a ridge lies on every seam.' : sides === 2 ? 'Smooths the texture away towards the two seams, where it would lock into the plaster.' : `Smooths the texture away towards the ${sides} seams. With this many sides, most textures let go without it.`}
           />
           <NumberField label="Rim fade" help="texture.edgeFade" unit="mm" value={t.rimFadeHeight} min={0} max={50} step={0.5} onChange={(v) => setTexture({ rimFadeHeight: v })} hint={t.rimFadeHeight === 0 ? 'The texture runs right to the rim, which is cut off flat.' : onePiece ? 'Fading out here can lock the pot into a one-piece mould. 0 runs the texture right to the rim.' : 'Smooths the texture away over this height below the rim.'} />
-          <Adv inUse={t.footFadeHeight !== defaultFades(mouldType).footFadeHeight}>
+          <Adv inUse={t.footFadeHeight !== defaultFades(mouldType, t).footFadeHeight}>
             <NumberField label="Foot fade" help="texture.edgeFade" unit="mm" value={Math.max(t.footFadeHeight, leastFoot)} min={leastFoot} max={50} step={0.5} onChange={(v) => setTexture({ footFadeHeight: v })} hint={onePiece ? (t.footFadeHeight > 0 ? 'Fading out here can lock the pot into a one-piece mould. 0 runs the texture right to the foot.' : undefined) : 'At least 1 mm, because the foot part is round.'} />
           </Adv>
         </Section>
@@ -109,9 +115,56 @@ const SEAMS: Record<number, string> = { 2: ' The seams are at 90° and −90°.'
 
 const perSide = (count: number, sides: number) => `${count / sides} on each of the ${sides} sides, so they are all the same piece.`
 
-function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
+function FluteCut({ t }: { t: TextureSettings }) {
+  const { setTexture } = useStore.getState()
+  return (
+    <Row label="Cut" help="texture.flutes">
+      <Segmented<TextureSettings['fluteCut']>
+        size="sm"
+        value={t.fluteCut}
+        // Flat faces are usually wider, so a number you haven't changed goes with the cut.
+        onChange={(fluteCut) => setTexture({ fluteCut, ...(t.fluteCount === FLUTES[t.fluteCut] ? { fluteCount: FLUTES[fluteCut] } : {}) })}
+        options={[
+          { value: 'scooped', label: 'Scooped' },
+          { value: 'flat', label: 'Flat' },
+        ]}
+      />
+    </Row>
+  )
+}
+
+const usePotSize = () => {
   const points = useStore((s) => s.project.pot.points)
-  const around = useMemo(() => bubblesAround(t, { circumference: 2 * Math.PI * buildProfile(points).maxRadius, sides }), [t, points, sides])
+  return useMemo(() => buildProfile(points), [points])
+}
+
+function FluteCount({ t, sides }: { t: TextureSettings; sides: number }) {
+  const { maxRadius } = usePotSize()
+  const each = Math.max(1, sides)
+  const count = flutesAround(t, { sides })
+  const hints = [...(sides > 0 ? [perSide(count, sides)] : []), ...(cutsFlat(t) ? [`Fewer cuts go deeper: these are ${textureReach(t, maxRadius, sides).toFixed(1)} mm deep at the widest part.`] : [])]
+  return <NumberField label="Cuts around" help="texture.flutes" value={count} min={Math.ceil(FLUTES.min / each) * each} max={Math.floor(FLUTES.max / each) * each} step={each} onChange={(v) => useStore.getState().setTexture({ fluteCount: v })} hint={hints.length > 0 ? hints.join(' ') : undefined} />
+}
+
+/** Parts of the pot the texture leaves alone, with a clear edge. */
+function SmoothBands({ t, onePiece }: { t: TextureSettings; onePiece: boolean }) {
+  const { height } = usePotSize()
+  const { setTexture } = useStore.getState()
+  const band = textureBand(t, height)
+  const max = Math.max(1, Math.floor(height))
+  const used = t.plainFoot + t.plainRim > 0
+  const hint = band.to - band.from < 1 ? 'There is no room left for the texture.' : onePiece && used ? 'A texture that stops short usually locks the pot into a one-piece mould.' : 'The texture stops at a clear edge here. 0 runs it to the end.'
+  return (
+    <Section title="Smooth bands" icon={<AlignVerticalSpaceAround size={15} />} help="texture.band">
+      <NumberField label="Smooth below the rim" help="texture.band" unit="mm" value={round(t.plainRim)} min={0} max={max} step={0.5} onChange={(v) => setTexture({ plainRim: v })} />
+      <NumberField label="Smooth above the foot" help="texture.band" unit="mm" value={round(t.plainFoot)} min={0} max={max} step={0.5} onChange={(v) => setTexture({ plainFoot: v })} hint={hint} />
+    </Section>
+  )
+}
+
+function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
+  const name = t.type === 'facets' ? 'Facet' : 'Bubble'
+  const around = bubblesAround(t, { circumference: 2 * Math.PI * usePotSize().maxRadius, sides })
   const locked = useStore((s) => s.lockBubbles)
   const { setTexture, setLockBubbles } = useStore.getState()
   const fit = (v: number) => Math.min(Math.max(round(v), 4), 100)
@@ -124,7 +177,7 @@ function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
   }
   return (
     <>
-      <NumberField label="Bubble width" help="texture.bubbles" unit="mm" value={t.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => (locked ? resize(v, fit(v * ratio)) : setTexture({ bubbleWidth: v }))} hint={`Rounded to ${around} round the pot${sides > 0 ? `: ${perSide(around, sides)}` : '.'}`} />
+      <NumberField label={`${name} width`} help="texture.bubbles" unit="mm" value={t.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => (locked ? resize(v, fit(v * ratio)) : setTexture({ bubbleWidth: v }))} hint={`Rounded to ${around} round the pot${sides > 0 ? `: ${perSide(around, sides)}` : '.'}`} />
       <button
         type="button"
         aria-pressed={locked}
@@ -133,7 +186,7 @@ function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
       >
         {locked ? <Link size={13} /> : <Unlink size={13} />} {locked ? 'Proportions locked' : 'Lock proportions'}
       </button>
-      <NumberField label="Bubble height" help="texture.bubbles" unit="mm" value={t.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => (locked ? resize(fit(v / ratio), v) : setTexture({ bubbleHeight: v }))} />
+      <NumberField label={`${name} height`} help="texture.bubbles" unit="mm" value={t.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => (locked ? resize(fit(v / ratio), v) : setTexture({ bubbleHeight: v }))} />
     </>
   )
 }

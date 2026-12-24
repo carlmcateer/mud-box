@@ -5,27 +5,40 @@ Textures go on pots drawn as a profile. For a design that uses a built-in cup, p
 
 The starting sizes haven't been tested with a real cast yet. Fine detail softens in plaster and under glaze.
 
-<Clip id="texture.type" caption="Waves and bubbles." />
+<Clip id="texture.type" caption="Waves, flutes, facets and bubbles." />
 
 ## Patterns {#patterns}
 
-- **Waves** are upright flutes.
+- **Waves** go softly in and out round the pot.
+- **Flutes** are upright cuts, side by side, with a crisp ridge between them. **Scooped** ones are hollow. **Flat** ones are
+  straight faces: 8 to 12 of them give a faceted pot.
+- **Facets** are shallow scoops in staggered rows that meet at crisp edges. Turn up **Randomness** for a chiselled look.
 - **Bubbles** are rounded bumps in staggered rows.
 - **Image** uses your own picture.
 
 **Amplitude** is how far the pattern stands out. Waves also go in by the same amount.
+Flutes and facets only cut in, so they have a **depth** instead. Flat flutes set their own: the fewer there are, the deeper they go.
 
-**Waves around** sets how many fit round the pot. **Bubble width** and **height** set the size of each bubble.
+**Waves around** sets how many fit round the pot. **Cuts around** does the same for flutes. **Width** and **height**
+set the size of each bubble or facet.
 
 In a mould with sides, the pattern repeats exactly from one side to the next, so **all the sides are the same piece** and one board
-makes them all. To do that, Mud Box rounds the number of waves or bubbles to one that shares out evenly: in steps of two for a
-three-part mould, three for a four-part and four for a five-part. The width you ask for is therefore close, not exact. Twist
-and the Z gradient don't change this.
+makes them all. To do that, Mud Box rounds the number of waves, cuts, bubbles or facets to one that shares out evenly: in steps of two for a
+three-part mould, three for a four-part and four for a five-part. The width you ask for is therefore close, not exact. Twist,
+the Z gradient and random facets don't change this.
 
 Two things can still make the sides differ, and then each side gets its own board: a picture that wraps once round the pot, and
 an [attractor](#attractors) that is stronger on one side.
 
 To turn the pattern round the pot as it rises, use [Twist](./pot#twist) in the Form tab.
+
+## Smooth bands {#bands}
+
+**Smooth below the rim** and **Smooth above the foot** leave part of the pot plain, with a clear edge where the texture stops. Flutes
+end in a round tip there, and bubbles and facets stop at a whole row, so their height is adjusted slightly to fit. Waves and pictures
+get a short slope.
+
+A smooth band usually locks the pot into a one-piece mould. Choose one with sides.
 
 ## Pictures {#image}
 
@@ -47,13 +60,14 @@ There is a warning under **Review**. You can still download the mould.
 
 **Between the sides**, the trouble is near the seams. In a three-part mould the wall there runs almost along the way the
 sides pull. **Seam fade** smooths the texture away there. 45° suits waves up to about 1.5 mm, with 12 round a pot 66 mm wide.
-For bolder patterns, lower the amplitude, use fewer waves, or widen the fade.
+For bolder patterns, lower the amplitude, use fewer waves, or widen the fade. **Flat flutes** need no seam fade: a ridge lies on every
+seam, and each face turns away from it.
 
 A **four-part** or **five-part** mould has more sides, so each one pulls away more squarely. Most textures let go with no seam
 fade at all, and run right round the pot. Mud Box sets the seam fade to 0 when you choose one, unless you have changed it.
 
 **In a one-piece mould** the pot has to slide straight up, so nothing on it may stick out below something narrower. Upright
-**waves** work if the pot itself widens all the way up, like the Tumbler, and both fades below are 0. Other textures nearly
+**waves** and **flutes** work if the pot itself widens all the way up, like the Tumbler, and both fades below and both smooth bands are 0. Other textures nearly
 always lock, and need a mould with sides. The seam fade does nothing here, because there is no seam.
 
 **Rim fade** and **foot fade** smooth the texture away over the height you set.

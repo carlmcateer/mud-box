@@ -42,10 +42,10 @@ export interface FittedRing {
  * The foot ring's curve, in the pot's own mm, as near to the one drawn as the foot has room for. It never widens on the
  * way up, or it would lock into the plaster, and it leaves pot round it and above it.
  */
-export function fitFootRing(pot: Pick<PotDesign, 'footRing' | 'texture'>, table: ProfileTable): FittedRing {
+export function fitFootRing(pot: Pick<PotDesign, 'footRing' | 'texture'>, table: ProfileTable, sides = 0): FittedRing {
   if (!pot.footRing.enabled) return { curve: [], cut: false, straightened: false }
   const foot = table.curve[0][0]
-  const reach = goesInward(pot.texture.type) ? textureReach(pot.texture) : 0
+  const reach = goesInward(pot.texture.type) ? textureReach(pot.texture, foot, sides) : 0
   const cutIn = (z: number) => reach * edgeWeight(pot.texture, z, table.height)
   // Thinner than the ring's least width, it would crumble.
   const shift = Math.max(0, FOOT.minRing + cutIn(0) - pot.footRing.points[0].inset)
@@ -92,7 +92,7 @@ export function castPot(project: Pick<Project, 'mouldType' | 'potSource' | 'pot'
   const table = buildProfile(project.pot.points)
   if (!table.rises) throw new Error(FOLDED)
   const texture = builtTexture(project.pot.texture, project.mouldType)
-  const ring = fitFootRing({ ...project.pot, texture }, table)
+  const ring = fitFootRing({ ...project.pot, texture }, table, sideCount(project.mouldType))
   // Points on top of each other have no direction, so they'd upset the slope checks.
   const cast = (curve: Profile) => thin(distinct(curve).map(([r, z]) => [r * k, z * k]), OUTLINE_TOLERANCE)
   const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, sides: sideCount(project.mouldType) }

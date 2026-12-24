@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import { minDraft, revolve, REVOLVE_SEGMENTS, steepest as steepestOf, type Profile } from './shape'
-import { fromSeam, rowSpacing, sideAngle, sideAt, stepsAround, textureOffset, textureReach, type TexturedPot } from './textures'
+import { busyHeights, fromSeam, hasTexture, rowSpacing, sideAngle, sideAt, stepsAround, textureOffset, type TexturedPot } from './textures'
 import type { MeshArrays, TextureSettings, TwistSettings } from './types'
 
 /**
@@ -47,7 +47,7 @@ export const ease = (easing: TwistSettings['easing'], u: number) =>
 
 /** `detail` below 1 makes a coarser grid, for a quick look while something is being dragged. */
 export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
-  const textured = !!t && textureReach(t.texture) > 0
+  const textured = !!t && hasTexture(t.texture)
   let around = REVOLVE_SEGMENTS
   let outline = plain
   if (textured) {
@@ -56,9 +56,8 @@ export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
     // A twisted pattern moves sideways as it rises, by at most twice its average rate, so it needs closer rows.
     const turnPerMm = (2 * Math.abs(twist.degrees)) / pot.height
     const spacing = Math.min(rowSpacing(texture), turnPerMm > 0 ? (4 * 360) / steps / turnPerMm : Infinity)
-    // The fades at the ends are short, so they get rows of their own.
-    const { footFadeHeight: low, rimFadeHeight: high } = texture
-    const spacingAt = (z: number) => Math.min(spacing, z < low ? low / 8 : spacing, z > pot.height - high ? high / 8 : spacing) * scale
+    const busy = busyHeights(texture, pot)
+    const spacingAt = (z: number) => busy.reduce((least, b) => (z >= b.from && z < b.to ? Math.min(least, b.spacing) : least), spacing) * scale
     const lay = (stretch: number) => {
       const rows: Profile = [plain[0]]
       for (let i = 1; i < plain.length; i++) {

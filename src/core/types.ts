@@ -33,7 +33,7 @@ export interface ControlPoint {
   weight: number
 }
 
-export type TextureType = 'none' | 'waves' | 'bubbles' | 'image'
+export type TextureType = 'none' | 'waves' | 'flutes' | 'facets' | 'bubbles' | 'image'
 
 /** A greyscale picture: one byte per pixel, row by row from the top, as base64. */
 export interface TextureImage {
@@ -67,6 +67,15 @@ export interface TextureSettings {
   amplitude: number
   /** Waves round the pot, as asked for: what is made is shared out evenly between the mould's sides (`wavesAround`). */
   count: number
+  /** Grooves round the pot, shared out the same way, and whether each is hollow or a flat face (whose depth follows from their number). */
+  fluteCount: number
+  fluteCut: 'scooped' | 'flat'
+  /** %: how uneven the facets are. */
+  facetRandomness: number
+  /** Left smooth above the foot and below the rim, mm. */
+  plainFoot: number
+  plainRim: number
+  /** The size of a bubble, or of a facet. */
   bubbleWidth: number
   bubbleHeight: number
   image: TextureImage | null
