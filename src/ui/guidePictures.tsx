@@ -14,7 +14,7 @@ const SHOTS: Record<GuideShot, { step: StepId; at: number; close?: boolean; soli
   walls: { step: 'box', at: 0.3, noClips: true },
   clips: { step: 'box', at: 0.84, solidWalls: true },
   pour: { step: 'pour', at: 0.5 },
-  strip: { step: 'strip', at: 0.72 },
+  strip: { step: 'strip', at: 0.5 },
   lift: { step: 'lift', at: 0.57 },
   close: { step: 'close', at: 0.55 },
   slip: { step: 'slip', at: 0.6 },

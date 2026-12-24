@@ -1,4 +1,5 @@
 import type { Manifold } from 'manifold-3d'
+import { Box3, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { defaultProject, normalizeProject } from '../core/defaults'
 import { buildMould } from '../core/mould'
@@ -17,7 +18,10 @@ const solid = (m: MeshArrays) => new api.Manifold(new api.Mesh({ numProp: 3, ver
 function placed(a: Actor): Manifold {
   const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => a.position.clone().set(v[0], v[1], v[2]).applyQuaternion(a.turn))
   const p = a.position
-  return solid(a.mesh).transform([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, p.x, p.y, p.z, 1])
+  const from = solid(a.mesh)
+  const to = from.transform([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, p.x, p.y, p.z, 1])
+  from.delete()
+  return to
 }
 const overlap = (a: Actor, b: Actor) => placed(a).intersect(placed(b)).volume()
 function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number } = {}) {
@@ -62,6 +66,11 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     const keys = process.at(0).actors.map((a) => a.key)
     expect(new Set(keys).size).toBe(keys.length)
     let last = process.at(0)
+    // What is seen to move is the middle of a thing: a mesh's own origin may be far off to one side of it.
+    const middles = last.actors.map((a) => {
+      const box = new Box3().setFromArray(a.mesh.positions)
+      return box.getCenter(new Vector3())
+    })
     const n = 900
     for (let i = 1; i <= n; i++) {
       const now = process.at(i / n)
@@ -69,7 +78,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
       now.actors.forEach((a, k) => {
         const b = last.actors[k]
         expect(Number.isFinite(a.position.length() + a.opacity)).toBe(true)
-        if (a.opacity > 0.05 && b.opacity > 0.05) expect(a.position.distanceTo(b.position), `${a.key} at ${i / n}`).toBeLessThan(30)
+        if (a.opacity > 0.05 && b.opacity > 0.05) expect(middles[k].clone().applyQuaternion(a.turn).add(a.position).distanceTo(middles[k].clone().applyQuaternion(b.turn).add(b.position)), `${a.key} at ${i / n}`).toBeLessThan(30)
       })
       last = now
     }
@@ -90,6 +99,35 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     // Boxes don't run into each other, even with their walls off to the sides.
     const apart = moment(process, /^Clip/, 0.2).actors.filter((a) => a.what === 'wall')
     apart.forEach((a, i) => apart.slice(i + 1).forEach((b) => a.part !== b.part && expect(overlap(a, b)).toBe(0)))
+  })
+
+  it('parts the walls with a real key in each seam: it fits the slot, and turning it is what moves them', () => {
+    const { result, process } = make(kind, foot)
+    /** Volume two actors share, freeing what it makes: this looks at far more pairs than the others. */
+    const shared = (a: Manifold, b: Manifold) => {
+      const both = a.intersect(b)
+      const volume = both.volume()
+      both.delete()
+      return volume
+    }
+    let [widest, tight] = [0, Infinity]
+    for (const u of [0.05, 0.12, 0.18, 0.25, 0.3, 0.36, 0.43, 0.47, 0.52, 0.6, 0.68, 0.75, 0.8, 0.86, 0.9, 0.95]) {
+      const now = moment(process, /^Part the walls/, u)
+      const all = now.actors.filter((a) => a.opacity > 0.05 && ['clip', 'handle', 'wall', 'plaster', 'board'].includes(a.what)).map((actor) => ({ actor, at: placed(actor) }))
+      for (const { actor, at } of all.filter((x) => x.actor.what === 'clip' || x.actor.what === 'handle')) {
+        expect(at.boundingBox().min[2]).toBeGreaterThan(0)
+        // Nor does it reach into the box behind or in front.
+        for (const x of all) if (x.actor.what === 'wall' || x.actor.part !== actor.part) expect(shared(at, x.at), `${actor.key} in ${x.actor.key} at ${u}`).toBeLessThan(0.5)
+      }
+      const [a, b] = all.filter((x) => x.actor.what === 'wall' && x.actor.part === result.parts[0].name).map((x) => x.at)
+      const handles = all.filter((x) => x.actor.what === 'handle' && x.actor.part === result.parts[0].name).map((x) => x.at)
+      widest = Math.max(widest, a.minGap(b, 20))
+      // Turned as far as it goes, the key is up against both walls.
+      if (u === 0.43) tight = Math.min(...handles.map((h) => Math.max(h.minGap(a, 5), h.minGap(b, 5))))
+      all.forEach((x) => x.at.delete())
+    }
+    expect(widest).toBeGreaterThan(2)
+    expect(tight).toBeLessThan(0.6)
   })
 
   it('swaps the poured plaster for the finished part without moving it', () => {

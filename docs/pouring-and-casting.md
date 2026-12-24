@@ -90,7 +90,7 @@ the plastic goes soft when it is hot.
 2. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
 3. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift.
 4. Lift the plaster off the board. If it grips, use the air release, or flex the board along its relief cuts if it has them.
-<Clip id="make.release" caption="Clips up, walls off sideways, plaster off the board." />
+<Clip id="make.release" caption="Clips up, a key turned in each seam, walls off sideways, plaster off the board." />
 
 5. Sand the raised back down to the edge of the chamfer.
 

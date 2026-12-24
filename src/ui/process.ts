@@ -1,6 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Cast } from '../core/piece'
 import { hull } from '../core/bands'
+import { CLIP, PRY, RAIL } from '../core/defaults'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import { COLORS, explode } from './layout'
 
@@ -40,7 +41,7 @@ export interface Frame {
   width: number
   height: number
 }
-export type StepId = 'box' | 'pour' | 'set' | 'strip' | 'lift' | 'sand' | 'close' | 'band' | 'slip' | 'wait' | 'drain' | 'trim' | 'open' | 'done'
+export type StepId = 'box' | 'pour' | 'set' | 'unclip' | 'pry' | 'strip' | 'lift' | 'sand' | 'close' | 'band' | 'slip' | 'wait' | 'drain' | 'trim' | 'open' | 'done'
 export interface Step {
   id: StepId
   label: string
@@ -185,12 +186,29 @@ export function bandRound(parts: MeshArrays[], thickness = 2.2): MeshArrays {
   return { positions, indices: new Uint32Array(indices) }
 }
 
+/** How far a clip is turned in the pry slots, degrees, and how far it backs out of them. */
+const PRY_TURN = 40
+const PRY_BACK = 14
+/** How far each wall has moved at a seam with the key in it turned this far: what the key's corners need beyond the slot. */
+function spread(degrees: number): number {
+  const a = (degrees * Math.PI) / 180
+  const across = (half: number, thick: number, slot: number) => half * Math.sin(a) + (thick / 2) * Math.cos(a) - slot
+  return Math.max(0, across(PRY.keyWidth / 2, PRY.keyRoot, PRY.mouth), across(PRY.keyWidth / 2 - 1, PRY.keyTip, PRY.inner))
+}
+
 /** One part's box on the bench: what it is made of, where it stands and where its plaster ends up in the mould. */
 interface Box {
   name: PartName
   poured: MeshArrays
   plaster: MeshArrays
-  pieces: { kind: PieceKind; mesh: MeshArrays; side: number }[]
+  /** `side` is which way a piece lies from the middle in x, and `end` in y: the seams are at the two ends. */
+  pieces: { kind: PieceKind; mesh: MeshArrays; side: number; end: number }[]
+  /** The clip at each end with its key in the pry slot, turned `degrees`, for one of its pieces where it stands on the bench. */
+  key: (end: number, degrees: number) => Pose
+  /** The middle of each clip as it stands on the bench, by end. */
+  clipMiddle: (end: number) => Vector3
+  /** y of the walls' rails at the two seams: the front one, then the back. */
+  seams: [number, number]
   /** Takes the poured plaster and the pieces to the bench, board down, and the finished plaster likewise. */
   bench: Pose
   benchPlaster: Pose
@@ -240,6 +258,8 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const cell = [Math.max(...flat.map((f) => f.outer.max.x - f.outer.min.x)) + 2 * slide + 12, Math.max(...flat.map((f) => f.outer.max.y - f.outer.min.y)) + 40]
   const columns = flat.length <= 3 ? flat.length : Math.ceil(flat.length / 2)
   const rows = Math.ceil(flat.length / columns)
+  // Room between two rows for a clip with its key in a seam.
+  if (rows > 1) cell[1] += 24
   const boxes: Box[] = flat.map((f, i) => {
     const row = Math.floor(i / columns)
     const inRow = Math.min(columns, flat.length - row * columns)
@@ -251,11 +271,46 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     const plasterCentre = f.plaster.min.clone().add(f.plaster.max).multiplyScalar(0.5)
     const pPlaster = new Vector3(x - plasterCentre.x, y - plasterCentre.y, p.z + f.block.min.z - f.plaster.min.z)
     const mesh = boundsOf(f.part.plaster)
+    const onBench = (kinds: PieceKind[], end = 0) => {
+      const of = f.all.filter((b, k) => kinds.includes(f.pieces[k].kind) && (!end || Math.sign((b.min.y + b.max.y) / 2 - centre.y) === end))
+      const min = of.reduce((m, b) => m.min(b.min), new Vector3(Infinity, Infinity, Infinity)).add(p)
+      return { min, max: of.reduce((m, b) => m.max(b.max), new Vector3(-Infinity, -Infinity, -Infinity)).add(p) }
+    }
+    const walls = onBench(['wall'])
+    /** Turns a clip over so that the key on its grip points into the seam at that end, and gives where the key's tip was and goes. */
+    const keyed = (end: number) => {
+      const handle = onBench(['handle'], end)
+      // The key makes the grip stick out further on one side of the box's middle.
+      const way = handle.max.x - x > x - handle.min.x ? 1 : -1
+      const tip = new Vector3(way > 0 ? handle.max.x : handle.min.x, (end > 0 ? handle.min.y : handle.max.y) + (end * PRY.keyTip) / 2, handle.max.z - CLIP.gripHeight / 2)
+      // One face of the key is flat and the other slopes, so its middle leans a little.
+      const points = new Vector3(way * PRY.keyLength, (-end * (PRY.keyRoot - PRY.keyTip)) / 2, 0).normalize()
+      const into = new Vector3(0, -end, 0)
+      const from = new Matrix4().makeBasis(points, Z, points.clone().cross(Z))
+      const to = new Matrix4().makeBasis(into, Z.clone().negate(), into.clone().cross(Z.clone().negate()))
+      const over = new Quaternion().setFromRotationMatrix(to.multiply(from.transpose()))
+      const rail = end > 0 ? walls.max.y : walls.min.y
+      const slot = new Vector3(x, rail - end * (RAIL.length - PRY.from - 0.6), walls.max.z - PRY.height / 2)
+      return { tip, over, into, slot }
+    }
+    const keys = { [-1]: keyed(-1), 1: keyed(1) } as Record<number, ReturnType<typeof keyed>>
+    const middles = Object.fromEntries([-1, 1].map((end) => {
+      const b = onBench(['clip', 'handle'], end)
+      return [end, b.min.clone().add(b.max).multiplyScalar(0.5)]
+    })) as Record<number, Vector3>
     return {
       name: f.part.name,
       poured: f.part.poured,
       plaster: f.part.plaster,
-      pieces: f.pieces.map((m, k) => ({ kind: m.kind, mesh: m.mesh, side: Math.sign((f.all[k].min.x + f.all[k].max.x) / 2 - centre.x) })),
+      pieces: f.pieces.map((m, k) => ({ kind: m.kind, mesh: m.mesh, side: Math.sign((f.all[k].min.x + f.all[k].max.x) / 2 - centre.x), end: Math.sign((f.all[k].min.y + f.all[k].max.y) / 2 - centre.y) })),
+      key: (end, degrees) => {
+        const { tip, over, into, slot } = keys[end]
+        // Both lean to the left, so that neither hides its seam from where the camera starts.
+        const turn = turned(into, end * degrees).multiply(over)
+        return { q: turn.clone().multiply(f.q), p: p.clone().sub(tip).applyQuaternion(turn).add(slot) }
+      },
+      clipMiddle: (end) => middles[end],
+      seams: [walls.min.y, walls.max.y],
       bench: { q: f.q, p },
       benchPlaster: { q: f.qPlaster, p: pPlaster },
       closed: home,
@@ -278,7 +333,9 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ['box', 'Clip the plastic parts together', 6],
     ['pour', 'Pour the plaster', 5.5],
     ['set', 'Let it set', 1.5],
-    ['strip', 'Pull the clips up and the walls off', 4],
+    ['unclip', 'Pull the clips up', 2],
+    ['pry', 'Part the walls with the key on each clip', 9],
+    ['strip', 'Pull the walls off', 2.5],
     ['lift', !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air ? 6 : 4],
     ['sand', 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : 'Close the mould', onePiece ? 3 : 5],
@@ -387,10 +444,13 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     open: { center: [0, 0, mouldTop * 0.55], width: mouldHalf * 4.6, height: mouldTop * 1.5 + mouldHalf * 1.6 } as Frame,
     pot: { center: [0, 0, cavity.max.z * 0.42], width: cavity.max.x * 3.4, height: cavity.max.z * 1.7 } as Frame,
   }
+  /** Close in on a seam, the front one and then the back, of the box nearest the middle at the front. */
+  const nearest = boxes.reduce((best, b) => (b.seams[0] < best.seams[0] - 1 && rows > 1 ? b : Math.abs(b.block.min.x + b.block.max.x) < Math.abs(best.block.min.x + best.block.max.x) - 1 && b.block.min.y < best.block.max.y ? b : best))
+  const [prySeam, pryBehind] = nearest.seams.map((y, i): Frame => ({ center: [(nearest.block.min.x + nearest.block.max.x) / 2, y, nearest.block.max.z + 8 * i], width: 125 + 30 * i, height: 110 + 25 * i }))
   const blend = (a: Frame, b: Frame, u: number): Frame => ({ center: [0, 1, 2].map((i) => mix(a.center[i], b.center[i], u)) as Frame['center'], width: mix(a.width, b.width, u), height: mix(a.height, b.height, u) })
 
   const at = (t: number) => {
-    const [box, pour, strip, liftOff, sand, close, banded, fill, wait, drain, trim, open, done] = ['box', 'pour', 'strip', 'lift', 'sand', 'close', 'band', 'slip', 'wait', 'drain', 'trim', 'open', 'done'].map((id) => through(id, t))
+    const [box, pour, unclip, pry, strip, liftOff, sand, close, banded, fill, wait, drain, trim, open, done] = ['box', 'pour', 'unclip', 'pry', 'strip', 'lift', 'sand', 'close', 'band', 'slip', 'wait', 'drain', 'trim', 'open', 'done'].map((id) => through(id, t))
     const actors: Actor[] = []
     const extras: Extra[] = []
     const add = (key: string, mesh: MeshArrays, pose: Pose, color: string, opacity: number, what: Actor['what'], part: PartName | null, more: Partial<Actor> = {}) =>
@@ -408,6 +468,13 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     }
     // Up off the bench with its board, which then drops away, and the plaster is set down.
     const up = rise * (span(liftOff, 0, 0.22) - span(liftOff, 0.8, 1))
+    // One seam and then the other: each clip is turned over, its key pushed into the slot, turned, and pulled out.
+    const prying = (end: number) => {
+      const v = end < 0 ? pry / 0.56 : (pry - 0.42) / 0.58
+      const turn = PRY_TURN * span(v, 0.55, 0.76)
+      return { over: span(v, 0, 0.44), degrees: turn - PRY_TURN * span(v, 0.82, 0.89), back: PRY_BACK * (1 - span(v, 0.44, 0.53) + span(v, 0.89, 0.98)), opened: spread(turn), gone: span(v, 0.9, 1) }
+    }
+    const [front, behind] = [prying(-1), prying(1)]
     boxes.forEach((b) => {
       const blown = b.hasPlug
       const off = span(liftOff, blown ? 0.42 : 0.25, blown ? 0.68 : 0.55)
@@ -415,18 +482,32 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
       const settle = b.block.min.z * span(liftOff, 0.8, 1)
       const gone = 1 - span(liftOff, 0.62, 0.78)
       const seen = 1 - span(strip, 0.75, 1)
+      /** A wall, or its label, `off` mm out sideways and swung by what each seam has been opened. */
+      const wallAt = (side: number, off: number): Pose => {
+        const [y0, y1] = b.seams
+        const swing = new Quaternion().setFromAxisAngle(Z, (side * (front.opened - behind.opened)) / (y1 - y0))
+        const hinge = new Vector3((b.block.min.x + b.block.max.x) / 2, y1, 0)
+        const p = b.bench.p.clone().sub(hinge).applyQuaternion(swing).add(hinge)
+        return { q: swing.multiply(b.bench.q), p: p.add(new Vector3(side * (behind.opened + off), 0, 0)) }
+      }
       for (const [i, x] of b.pieces.entries()) {
         const key = `${b.name}-${x.kind}-${i}`
         if (x.kind === 'board') add(key, x.mesh, along(b.bench, [0, 0, up]), COLORS.board, gone, 'board', b.name)
         else if (x.kind === 'plug') add(key, x.mesh, along(b.bench, [0, 0, up + 70 * (1 - span(box, 0, 0.2)) + 4 * span(liftOff, 0.3, 0.42)]), COLORS.plug, Math.min(gone, span(box, 0, 0.08)), 'plug', b.name)
-        else if (x.kind === 'wall') add(key, x.mesh, along(b.bench, [x.side * slide * (1 - span(box, 0.2, 0.5) + span(strip, 0.45, 0.85)), 0, 0]), COLORS.wall, 0.35 * Math.min(seen, 1), 'wall', b.name)
+        else if (x.kind === 'wall') add(key, x.mesh, wallAt(x.side, slide * (1 - span(box, 0.2, 0.5)) + (slide - behind.opened) * span(strip, 0, 0.85)), COLORS.wall, (0.35 + 0.4 * (span(unclip, 0.5, 1) - span(strip, 0, 0.5))) * seen, 'wall', b.name)
         // A label drops into its holder once the wall is on, and leaves with it.
-        else if (x.kind === 'label') add(key, x.mesh, along(b.bench, [x.side * slide * span(strip, 0.45, 0.85), 0, 45 * (1 - span(box, 0.5, 0.65))]), COLORS.label, Math.min(seen, span(box, 0.5, 0.55)), 'label', b.name)
+        else if (x.kind === 'label') add(key, x.mesh, along(wallAt(x.side, (slide - behind.opened) * span(strip, 0, 0.85)), [0, 0, 45 * (1 - span(box, 0.5, 0.65))]), COLORS.label, Math.min(seen, span(box, 0.5, 0.55)), 'label', b.name)
         else {
           // The handle snaps into its jaw, then the clip slides down the rail. After the pour it comes up the same way.
-          const down = (tall + 25) * (1 - span(box, 0.65, 1) + span(strip, 0, 0.42))
+          const down = (tall + 25) * (1 - span(box, 0.65, 1) + span(unclip, 0, 1))
           const apart = x.kind === 'handle' ? 45 * (1 - span(box, 0.42, 0.62)) : 0
-          add(key, x.mesh, along(b.bench, [0, 0, down + apart]), COLORS[x.kind], Math.min(1 - span(strip, 0.42, 0.6), span(box, 0.02, 0.1)), x.kind, b.name)
+          const { over, degrees, back, gone } = x.end < 0 ? front : behind
+          let pose = along(b.bench, [0, 0, down + apart])
+          if (over > 0) {
+            const middle = b.clipMiddle(x.end).clone().sub(b.bench.p).applyQuaternion(b.bench.q.clone().invert())
+            pose = between(pose, along(b.key(x.end, degrees), [0, x.end * back, 0]), middle, over, 25)
+          }
+          add(key, x.mesh, pose, COLORS[x.kind], Math.min(1 - gone, span(box, 0.02, 0.1)), x.kind, b.name)
         }
       }
       // Wet plaster rises in the box. Later the raised collar is sanded down to the chamfer.
@@ -577,6 +658,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     // Follow the plaster up off its board, and a one-piece block as it turns over.
     const high = up + rise * 0.35 * Math.min(1, up / rise) + (onePiece ? mouldHalf * 0.9 * Math.sin(Math.PI * span(close, 0.1, 0.9)) : 0)
     frame = { center: [frame.center[0], frame.center[1], frame.center[2] + high * 0.6], width: frame.width, height: frame.height + high * 0.7 }
+    if (unclip > 0 && strip < 1) frame = blend(frame, blend(prySeam, pryBehind, span(pry, 0.5, 0.68)), span(unclip, 0.5, 1) - span(strip, 0, 0.7))
     if (fill > 0 || (!onePiece && banded > 0)) frame = blend(onePiece ? frames.mould : frames.open, frames.mould, onePiece ? 1 : span(banded, 0, 1))
     if (drain > 0) frame = blend(frames.mould, frames.tip, span(drain, 0, 0.2) - span(drain, 0.8, 1))
     if (trim > 0) frame = blend(frames.mould, frames.trim, span(trim, 0, 0.24) - span(trim, 0.85, 1))

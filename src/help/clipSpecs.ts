@@ -83,14 +83,14 @@ const onePiece = normalizeProject({ ...drawn('Tumbler'), mouldType: 'one-piece',
 export const PROCESS_CLIPS: ProcessClip[] = [
   { id: 'make.box', project: sided, steps: ['box'], caption: 'Clip the box together', poster: 0.75 },
   { id: 'make.pour', project: sided, steps: ['pour'], caption: 'Pour the plaster' },
-  { id: 'make.release', project: sided, steps: ['strip', 'lift'], caption: 'Take the box apart' },
+  { id: 'make.release', project: sided, steps: ['unclip', 'pry', 'strip', 'lift'], caption: 'Take the box apart' },
   { id: 'make.sand', project: sided, steps: ['sand'], caption: 'Take the back down flat' },
   { id: 'make.close', project: sided, steps: ['close', 'band'], caption: 'Close the mould and strap it' },
   { id: 'make.slip', project: sided, steps: ['slip', 'wait'], caption: 'Fill it with slip and wait' },
   { id: 'make.drain', project: sided, steps: ['drain'], caption: 'Pour out the rest' },
   { id: 'make.trim', project: sided, steps: ['trim'], caption: 'Trim the spare clay' },
   { id: 'make.open', project: sided, steps: ['open', 'done'], caption: 'Take the pot out' },
-  { id: 'make.air', project: onePiece, steps: ['strip', 'lift'], caption: 'Lift it off with air', poster: 0.8 },
+  { id: 'make.air', project: onePiece, steps: ['unclip', 'pry', 'strip', 'lift'], caption: 'Lift it off with air', poster: 0.8 },
 ]
 
 const liftOff = (x: Item, u: number): [number, number, number] => {
