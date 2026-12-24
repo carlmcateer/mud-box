@@ -276,3 +276,6 @@ export function Check({ label, checked, onChange, help }: { label: string; check
     </label>
   )
 }
+
+/** A line of small print under a control. */
+export const Hint = ({ children }: { children: ReactNode }) => <p className="text-[11px] leading-snug text-muted">{children}</p>

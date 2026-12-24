@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
 import { BOX_SIZES, defaultProject, LABEL, LETTERS, normalizeProject } from './defaults'
-import { canWrite, fitLetters } from './lettering'
+import { boxName, canWrite, fitLetters } from './lettering'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount } from './mould'
 import { boxWords, bucketLitres, defaultPlaster, easyWeight, exactMix, formatWeight, mixes, mixFor } from './plaster'
 import type { BlockShape, MeshArrays, MouldType, Project } from './types'
@@ -74,6 +74,49 @@ describe('the words', () => {
     expect(fitLetters(w, 500, 500)!.size).toBe(LETTERS.most)
     expect([at(150, 21), at(150, 14), at(150, 8)]).toEqual([3, 2, undefined])
     expect(at(20, 70)).toBeUndefined()
+  })
+})
+
+describe("the design's name on the box", () => {
+  const long = "Carl's fluted vase & jug #2 (quick test)"
+  it('is in capitals, with no letters it cannot write', () => {
+    expect(boxName('Blue mug')).toBe('BLUE MUG')
+    expect(boxName('  Káva_hrnek  v2.1 ☕️ ')).toBe('KAVA-HRNEK V2.1')
+    expect(boxName('Carl’s jug')).toBe("CARL'S JUG")
+    for (const none of ['', '  ', '!!', '花瓶', defaultProject().name]) expect(boxName(none), none).toBe('')
+    for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -+/#()'!&.:") expect(canWrite(c), c).toBe(true)
+  })
+  it('comes first, is kept longest, and never makes the amounts smaller', () => {
+    const [short, named, none] = ['MUG', boxName(long), ''].map((d) => boxWords('SIDE', 1e6, defaultPlaster(), d))
+    const lines = (h: number) => fitLetters(short, 150, h)?.lines.map((l) => l.split(' ')[0])
+    expect(lines(70)).toEqual(['MUG', 'SIDE', 'PLASTER', 'WATER', '70'])
+    expect([lines(27), lines(21), lines(14), lines(8)]).toEqual([['MUG', 'SIDE', 'PLASTER', 'WATER'], ['MUG', 'PLASTER', 'WATER'], ['PLASTER', 'WATER'], undefined])
+    expect(fitLetters(none, 150, 70)!.lines[0]).toBe('SIDE')
+    for (const width of [50, 80, 150, 300]) {
+      const [a, b] = [fitLetters(short, width, 45)!, fitLetters(named, width, 45)!]
+      expect(b.size).toBe(a.size)
+      expect(b.first).toBeGreaterThanOrEqual(LETTERS.least)
+      expect(boxName(long).startsWith(b.lines[0])).toBe(true)
+      expect(b.lines[0].length).toBeGreaterThan(8)
+    }
+  })
+  it('is on the walls and the labels of every part, prints without supports, and leaves fixed walls alone', () => {
+    const volumes = (name: string, mould: object) => {
+      const s = buildMouldSolids(api, design('three-part', mould, { name }))
+      const print = Object.fromEntries(s.print.map((p) => {
+        expect(p.solid.status()).toBe('NoError')
+        expect(pieceCount(p.solid), p.name).toBe(1)
+        if (/wall|label/.test(p.name)) expect(overhang(toArrays(p.solid)), p.name).toBeLessThan(45.5)
+        return [p.name, p.solid.volume()]
+      }))
+      deleteSolids(s)
+      return print
+    }
+    const [plain, named] = [volumes('', {}), volumes(long, {})]
+    for (const wall of ['side-wall', 'foot-wall']) expect(named[wall], wall).toBeGreaterThan(plain[wall] + 5)
+    const [bare, fixed] = [volumes('', { boxSize: 'medium' }), volumes(long, { boxSize: 'medium' })]
+    expect(fixed['side-wall']).toBe(bare['side-wall'])
+    expect(fixed['side-label']).toBeGreaterThan(bare['side-label'] + 5)
   })
 })
 

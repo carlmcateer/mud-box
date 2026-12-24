@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { boxName } from './core/lettering'
 import { bedWarning } from './core/printBed'
 import { useStore } from './state/store'
 import { DropZone } from './ui/DropZone'
@@ -15,15 +16,29 @@ import { useApplyTheme } from './ui/theme'
 import { useMould } from './ui/useMould'
 import { Welcome } from './ui/Welcome'
 
+/** A value once it has stopped changing for a moment. */
+function useSettled<T>(value: T, wait: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const later = setTimeout(() => setSettled(value), wait)
+    return () => clearTimeout(later)
+  }, [value, wait])
+  return settled
+}
+
 export default function App() {
   useApplyTheme()
   const project = useStore((s) => s.project)
   const view = useStore((s) => s.view)
   const bed = useStore((s) => s.printBed)
-  // The amounts of plaster are written on the walls. The name and the guides don't shape anything, so changing them mustn't rebuild the mould.
+  // The name and the amounts of plaster are written on the walls. The guides don't shape anything, so changing them mustn't rebuild the mould.
   const { mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster } = project
-  const geometry = useMemo(() => ({ name: '', mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster, guides: [] }), [mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster])
-  const { result, busy, error } = useMould(geometry)
+  const wanted = mould.amountsOnWalls ? boxName(project.name) : ''
+  const name = useSettled(wanted, 500)
+  const geometry = useMemo(() => ({ name, mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster, guides: [] }), [name, mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, plaster])
+  const { result, busy: building, error } = useMould(geometry)
+  // While a name is being typed, the walls still have the last one.
+  const busy = building || name !== wanted
   const warnings = useMemo(() => {
     if (!result) return []
     const tooBig = bedWarning(result.pieces, bed, pieceLabel)

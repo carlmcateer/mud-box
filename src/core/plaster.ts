@@ -59,11 +59,11 @@ export const formatRatio = (waterRatio: number) => `${Math.round(waterRatio * 10
 /** Least size of bucket for a batch, litres: twice its water, up to the next half litre. */
 export const bucketLitres = (water: number) => Math.max(0.5, Math.ceil((2 * water) / 500) / 2)
 
-/** The lines that go on the outside of a box. The ratio is water to plaster. */
-export function boxWords(name: string | null, volume: number, settings: PlasterSettings): { name: string | null; amounts: string[]; ratio: string } {
+/** The lines that go on the outside of a box: the design's name if it has one, which part it is, and the mix. The ratio is water to plaster. */
+export function boxWords(name: string | null, volume: number, settings: PlasterSettings, design = ''): { design: string; name: string | null; amounts: string[]; ratio: string } {
   const mix = mixFor(volume, settings)
   const weight = (g: number) => formatWeight(g, settings.units).replace(/lb|oz/g, (x) => x.toUpperCase())
-  return { name, amounts: [`PLASTER ${weight(mix.plaster)}`, `WATER ${weight(mix.water)}`], ratio: formatRatio(settings.waterRatio) }
+  return { design, name, amounts: [`PLASTER ${weight(mix.plaster)}`, `WATER ${weight(mix.water)}`], ratio: formatRatio(settings.waterRatio) }
 }
 
 /** A bucket's size, in quarts for people who weigh in pounds. */

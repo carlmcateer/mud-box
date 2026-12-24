@@ -39,7 +39,7 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 
 | Pour the plaster | Take the box apart |
 | --- | --- |
-| ![Plaster filling the boxes](docs/images/make.pour.gif) | ![Clips up, walls off, plaster off the boards](docs/images/make.release.gif) |
+| ![Plaster filling the boxes](docs/images/make.pour.gif) | ![Clips up, walls off, then the boards flex to free the plaster](docs/images/make.release.gif) |
 | **Fill it with slip** | **Take the pot out** |
 | ![Slip building up a wall inside the mould](docs/images/make.slip.gif) | ![The mould opening round the pot](docs/images/make.open.gif) |
 
@@ -51,8 +51,8 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 - **Textures**: waves, flutes, facets, bubbles or your own picture. Unless the texture has to differ from side to side, one side board makes them all.
 - **Check that it lets go.** Anything that would lock into the plaster turns red before you print it.
 - **Boxes that come apart**: walls that click onto the board, strong clips, relief cuts, and an air valve for a blow gun.
-- **Plaster and water** worked out for each pour, and written on the box.
-- **Watch the whole job** with your own mould, from the box to the finished pot.
+- **Plaster and water** worked out for each pour, and written on the box with your design's name.
+- **Watch the whole job** with your own mould, from the box to the finished pot, and make a video of it to share.
 - **Bambu Studio plates**: one 3MF with every piece laid out. STL files work with any slicer.
 
 ![Playing the whole job step by step](docs/images/tour.steps.gif)
@@ -75,7 +75,7 @@ npm run dev        # http://localhost:5173
 | `npm run build` | Builds the app and the docs into `dist/` |
 | `npm run docs:dev` | Runs the docs on their own |
 
-The app is React and TypeScript, with [Manifold](https://github.com/elalish/manifold) for the solid shapes and three.js for the 3D views. [CLAUDE.md](CLAUDE.md) explains how the code fits together, and [docs/plan.md](docs/plan.md) has the design notes.
+The app is React and TypeScript, with [Manifold](https://github.com/elalish/manifold) for the solid shapes and three.js for the 3D views. Videos are encoded with [Mediabunny](https://mediabunny.dev) (MPL-2.0, unmodified, loaded only when a video is made). [CLAUDE.md](CLAUDE.md) explains how the code fits together, and [docs/plan.md](docs/plan.md) has the design notes.
 
 Pushing `main` publishes the [live site](https://carlmcateer.github.io/mud-box/). Pushing `preview` publishes the [preview](https://carlmcateer.github.io/mud-box/preview/), where new features go first.
 

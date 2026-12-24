@@ -25,21 +25,24 @@ them down, so you need no brim in your slicer. Cut them off flush after printing
 
 <Clip id="parts.brimEars" caption="A clip jaw with ears, and without." />
 
-## Plaster amounts {#amounts}
+## Words on the box {#amounts}
 
-**Write them on the box** puts the weight of plaster and water, and the ratio, in raised letters on the outside of each wall, so
-you have them when you pour. Both walls say the same, because they are the same piece. It is on to begin with. Set the mix and the units
+**Name and plaster amounts** puts your design's name, the weight of plaster and water, and the ratio in raised letters on the outside of
+each wall, so you have them when you pour and can tell one mould's box from another's. Both walls say the same, because they are the same piece. It is on to begin with. Set the mix and the units
 in the **Review** tab, under [Plaster and water](./pouring-and-casting#amounts).
 
-With a [fixed box size](./mould#box-size) the walls are used for more than one design, so the amounts are on a **label** instead. Each pour has
+With a [fixed box size](./mould#box-size) the walls are used for more than one design, so the words are on a **label** instead. Each pour has
 one. It drops into a holder on the outside of a wall, and pulls up again.
 
 <Clip id="parts.amounts" caption="On the wall, or on a label for a fixed box." />
 
-The letters print without supports. On a small wall they shrink, then the ratio is left off, then the name. If there is still no room, the
+The name is the one at the top of the app. It is written in capitals without accents, and an untitled design has none. A long name is written
+smaller, then cut short if it still doesn't fit.
+
+The letters print without supports. On a small wall they shrink, then the ratio is left off, then which part it is, then the design's name. If there is still no room, the
 wall stays plain and Mud Box [tells you](./troubleshooting#no-amounts).
 
-If you change the ratio after printing, the letters are out of date. Go by the Review tab, or print a new label.
+If you change the name or the ratio after printing, the letters are out of date. Go by the Review tab, or print a new label.
 
 ## Air release {#air-release}
 

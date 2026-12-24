@@ -350,7 +350,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** The left wall's outside, where it is flat or gently curved: u runs along z. */
   const face = ((): Face => {
     const R = halfWidth + w
-    const [low, high] = [stout > 0 ? stoutTop : -floor, depth - chamfer]
+    // The thicker part round the board is clear space already, so letters may start 1 mm above it.
+    const [low, high] = [stout > 0 ? stoutTop - LETTERS.margin + 1 : -floor, depth - chamfer]
     if (foot.round) return { width: 1.9 * R, low, high, bent: true, at: (u, v, n) => [-(R + n) * Math.cos(u / R), v, zc + (R + n) * Math.sin(u / R)] }
     if (foot.outline && foot.outline.length > 8) {
       // Round the flats on either side of the middle one, as far as 45°.

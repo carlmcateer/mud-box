@@ -72,7 +72,7 @@ CLIPS.push(
   { id: 'mould.keys', view: 'plaster', designs: [{ project: three(), caption: 'Raised keys fit the hollows' }], el: 14, spin: 30, open: (u) => u, move: only(['plaster']) },
   { id: 'mould.chamfer', view: 'plaster', designs: [2, 6, 12].map((edgeChamfer) => ({ project: one({ mould: { edgeChamfer } }), caption: `Chamfer ${edgeChamfer} mm` })), el: 30, move: only(['plaster']) },
   { id: 'parts.walls', view: 'assembled', designs: [{ project: one(), caption: 'Walls click on from each side' }], el: 28, spin: 20, move: (x, u) => (x.what === 'wall' ? [Math.sign(middle(x)) * 70 * (1 - u), 0, 0] : x.what === 'board' || x.what === 'plug' ? [0, 0, 0] : null) },
-  { id: 'parts.amounts', view: 'assembled', designs: [{ project: one(), caption: 'On the wall' }, { project: one({ mould: { boxSize: 'medium' } }), caption: 'Fixed box: on a label' }], seconds: 7, az: 215, el: 14, spin: -25, move: (x, u) => (x.what === 'label' ? [0, 0, 45 * (1 - u)] : [0, 0, 0]) },
+  { id: 'parts.amounts', view: 'assembled', designs: [{ project: { ...one(), name: 'Tall mug' }, caption: 'On the wall' }, { project: { ...one({ mould: { boxSize: 'medium' } }), name: 'Tall mug' }, caption: 'Fixed box: on a label' }], seconds: 7, az: 215, el: 14, spin: -25, move: (x, u) => (x.what === 'label' ? [0, 0, 45 * (1 - u)] : [0, 0, 0]) },
   { id: 'parts.brimEars', view: 'pieces', designs: [true, false].map((clipBrimEars) => ({ project: one({ mould: { clipBrimEars } }), caption: clipBrimEars ? 'Brim ears on' : 'Brim ears off' })), seconds: 6, el: 30, move: only(['clip']) },
   { id: 'parts.reliefCount', view: 'assembled', designs: [1, 3, 6].map((reliefCutCount) => ({ project: three({ mould: { reliefCutCount, reliefCutWidth: 2 } }), caption: `${reliefCutCount} relief cut${reliefCutCount > 1 ? 's' : ''}` })), el: 50, az: 215, spin: 40, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
 )
@@ -83,7 +83,7 @@ const onePiece = normalizeProject({ ...drawn('Tumbler'), mouldType: 'one-piece',
 export const PROCESS_CLIPS: ProcessClip[] = [
   { id: 'make.box', project: sided, steps: ['box'], caption: 'Clip the box together', poster: 0.75 },
   { id: 'make.pour', project: sided, steps: ['pour'], caption: 'Pour the plaster' },
-  { id: 'make.release', project: sided, steps: ['unclip', 'pry', 'strip', 'lift'], caption: 'Take the box apart' },
+  { id: 'make.release', project: sided, steps: ['unclip', 'pry', 'strip', 'flex', 'lift'], caption: 'Take the box apart' },
   { id: 'make.sand', project: sided, steps: ['sand'], caption: 'Take the back down flat' },
   { id: 'make.close', project: sided, steps: ['close', 'band'], caption: 'Close the mould and strap it' },
   { id: 'make.slip', project: sided, steps: ['slip', 'wait'], caption: 'Fill it with slip and wait' },

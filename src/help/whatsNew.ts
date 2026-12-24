@@ -3,15 +3,13 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.3.0',
+  version: '0.4.0',
   bullets: [
-    'Draw your own pot with exact corners, curves, snapping and guides, or start from a preset.',
-    'Add waves, flutes, facets, bubbles or a picture, with a check that the mould lets go.',
-    'Four-part and five-part moulds, for bolder textures.',
-    'Watch the mould come off the pot in the new Preview, and see what would catch.',
-    'See how much plaster and water to mix, printed on the box and in a PDF guide to your own mould.',
-    'Download every piece laid out on build plates for Bambu Studio.',
-    'Type fired sizes. Mud Box makes the mould bigger for your clay’s shrinkage.',
+    'Make a video of the whole job with your own mould, to download or share. It is in the Review tab.',
+    'Your design’s name is on the box, above the plaster and water.',
+    'Step by step shows the clip keys prying the seams open, and the boards flexing along their relief cuts.',
+    'An inset foot now holds its board as firmly as the sides do. If you printed its board and walls before, print both again.',
+    'The PDF guide recommends a rubber band size for your mould.',
   ],
 }
 

@@ -3,6 +3,7 @@ import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
 import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RELIEF_CUTS, sideCount } from './defaults'
 import { cutsFlat, goesOutward } from './textures'
+import { boxName } from './lettering'
 import { boxWords } from './plaster'
 import { castPot, recessDepth } from './pot'
 import { extend, extendWell, footDisc, footPlug, maxRadius, minDraft, revolve, REVOLVE_SEGMENTS, steepest, withGallery, type Profile } from './shape'
@@ -179,7 +180,7 @@ type Kit = Omit<ReturnType<typeof castingKit>, 'written'> & { label?: Manifold |
 /** A kit with the plaster and water for `volume` mm³ on its walls, or on a label for them. */
 function withAmounts(kit: ReturnType<typeof castingKit>, project: Project, name: string | null, volume: number): Kit {
   if (!project.mould.amountsOnWalls) return kit
-  const { walls, label, print, fits } = kit.written(boxWords(name, volume, project.plaster))
+  const { walls, label, print, fits } = kit.written(boxWords(name, volume, project.plaster, boxName(project.name)))
   return { ...kit, walls, label, labelPrint: print, fits }
 }
 
@@ -502,7 +503,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     })
     const parts = solids.pours.map((p) => {
       check(`${p.name} plaster`, p.plaster)
-      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume() }
+      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume(), reliefCuts: p.reliefCuts }
     })
     return { shape: toArrays(solids.shape), cavity: toArrays(solids.cavity), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, warnings }
   } finally {

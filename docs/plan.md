@@ -136,4 +136,5 @@ All three proposals above were accepted: upload only plus `.mudwire`, 2-part fir
 - **Keys** are the same on both sides: raised on the right and hollow on the left, seen face on. The two sides of a pot that looks the same from front and back are then one piece, made with one board.
 - **One-piece moulds** keep every design tool. A shape or texture that won't release gives a warning that suggests a three-part mould.
 - **Plaster amounts** (from stage 4) are in: 70 : 100 water to plaster by weight, 10% extra, plaster at 2.7 g/cm³. They are raised letters on the walls, or a slide-in label for a fixed box, so that its walls still fit every design. The letter size and the label's 0.2 mm gap are guesses, still to be printed.
+- **Name on the box** (24 December 2026): the design's name is written above the amounts. Still to be printed.
 - **PDF guide**: made in the browser, in our own words, with pictures from the step-by-step animation.

@@ -71,7 +71,8 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
       const box = new Box3().setFromArray(a.mesh.positions)
       return box.getCenter(new Vector3())
     })
-    const n = 900
+    // Every 80 ms or so of playing it.
+    const n = Math.round(process.duration / 80)
     for (let i = 1; i <= n; i++) {
       const now = process.at(i / n)
       expect(now.actors.map((a) => a.key)).toEqual(keys)
@@ -128,6 +129,38 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     }
     expect(widest).toBeGreaterThan(2)
     expect(tight).toBeLessThan(0.6)
+  })
+
+  it('flexes the boards that have relief cuts, in strips that make up the board and move clear of the plaster', () => {
+    const { result, process } = make(kind, foot)
+    // A board with an air valve is blown off instead.
+    const blown = (name: string) => result.assembly.some((x) => x.side === name && x.kind === 'plug')
+    const cut = result.parts.filter((p) => p.reliefCuts.length > 0 && !blown(p.name))
+    expect(process.steps.some((s) => s.id === 'flex')).toBe(cut.length > 0)
+    expect(cut.length).toBe(result.parts.filter((p) => p.name.startsWith('side-')).length)
+    if (cut.length === 0) return
+    const [part] = cut
+    const strips = (u: number) => moment(process, /^Flex/, u).actors.filter((a) => a.key.startsWith(`${part.name}-strip`))
+    // A strip as a solid: what its planes leave of the board.
+    const trimmed = (a: Actor) => a.cuts.reduce((m, { normal, constant }) => m.trimByPlane(normal, -constant), placed(a))
+    expect(strips(0.2).every((a) => a.opacity === 0)).toBe(true)
+    const board = result.assembly.find((x) => x.side === part.name && x.kind === 'board')!
+    const whole = solid(board.mesh).volume()
+    for (const u of [0.4, 0.5, 0.6, 0.78]) {
+      const now = moment(process, /^Flex/, u)
+      const bent = strips(u)
+      expect(bent).toHaveLength(part.reliefCuts.length + 1)
+      expect(bent.every((a) => a.opacity === 1)).toBe(true)
+      expect(seen(now, 'board', part.name)).toHaveLength(bent.length)
+      const solids = bent.map(trimmed)
+      expect(solids.reduce((sum, m) => sum + m.volume(), 0) / whole).toBeCloseTo(1, 3)
+      const [plaster] = seen(now, 'plaster', part.name).map(placed)
+      for (const m of solids) expect(m.intersect(plaster).volume() / whole, `at ${u}`).toBeLessThan(0.0005)
+    }
+    // Its edges bend down evenly on both sides.
+    const [first, last] = [strips(0.5)[0], strips(0.5)[part.reliefCuts.length]].map((a) => trimmed(a).boundingBox().min[2])
+    expect(first).toBeCloseTo(last, 1)
+    expect(first).toBeLessThan(placed(strips(0.25)[0]).boundingBox().min[2] - 2)
   })
 
   it('swaps the poured plaster for the finished part without moving it', () => {

@@ -9,7 +9,7 @@ import { makePrototype } from './usePiece'
 import { fileStamp, pieceFileName, writeBinaryStl } from '../io/stl'
 import { pieceLabel, PART_LABEL, sharingNote } from './labels'
 
-function downloadBlob(blob: Blob, filename: string) {
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

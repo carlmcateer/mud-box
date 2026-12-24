@@ -1,4 +1,4 @@
-import { AlertTriangle, Coffee, BookOpen, Eye, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
+import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
@@ -11,10 +11,11 @@ import type { WeightUnits, BlockShape, BoxSize, FootStyle, Handle, TwistSettings
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
-import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
+import { Adv, Button, Check, Hint, NumberField, Row, Section, Segmented } from './controls'
 import { KindPicker, leastRadius } from './DrawBar'
 import { helpHover, HelpTip } from './HelpCard'
 import { downloadPiece, downloadPlates, downloadPrototype } from './downloads'
+import { VideoPanel } from './VideoPanel'
 import { pickSession, saveEverything, saveGuide, saveSession } from './files'
 import { GuidePreview } from './GuidePreview'
 import { TextureTab } from './TextureTab'
@@ -79,7 +80,6 @@ function TabBar({ warnings }: { warnings: number }) {
   )
 }
 
-const Hint = ({ children }: { children: ReactNode }) => <p className="text-[11px] leading-snug text-muted">{children}</p>
 
 export interface MouldState {
   result: MouldResult | null
@@ -569,8 +569,8 @@ function PartsTab() {
         <NumberField label="Clip clearance" help="parts.clipClearance" unit="mm" value={mould.clipClearance} min={0} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} />
         <Check label="Brim ears" help="parts.brimEars" checked={mould.clipBrimEars} onChange={(v) => setMould({ clipBrimEars: v })} />
       </Section>
-      <Section title="Plaster amounts" icon={<Droplets size={15} />} help="parts.amounts">
-        <Check label="Write them on the box" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />
+      <Section title="Words on the box" icon={<Droplets size={15} />} help="parts.amounts">
+        <Check label="Name and plaster amounts" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />
         <Hint>{mould.boxSize === 'fit' ? 'Raised letters on every wall.' : 'On a label that slides onto the wall, so you can use the walls again for another design.'} Set the mix in the Review tab.</Hint>
       </Section>
       <Section title="Air release" icon={<Wind size={15} />} help="parts.airRelease">
@@ -790,6 +790,9 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
           </Button>
         </div>
         {reading && result && <GuidePreview result={result} onClose={() => setReading(false)} />}
+      </Section>
+      <Section title="Present" icon={<Clapperboard size={15} />} help="review.video">
+        <VideoPanel result={result} ready={ready} />
       </Section>
       <PrototypeSection ready={ready} />
       <Section title="From print to pot" icon={<ListChecks size={15} />} help="review.steps">

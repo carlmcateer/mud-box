@@ -2,6 +2,19 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.4.0 · 24 December 2026 {#v0-4-0}
+
+- **Make a video** of the whole job with your own mould, in the **Review** tab under **Present**. It is a 1080 × 1920 MP4 for Reels, TikTok
+  and Shorts, with your design's name on it. Then **Share** it from your phone, or download it and post the link. See [Video](./review-and-export#video).
+- **Your design's name is on the box**, in raised letters above the plaster and water, so you can tell your moulds apart. Name the design at the
+  top of the app first: an untitled one is left off. See [Words on the box](./parts#amounts).
+- **Step by step shows how the box comes apart.** It moves in close as the key on each clip pries the seams open, then as each side
+  board flexes along its relief cuts to free the plaster.
+- **An inset foot has the same V-groove as the other boards**, 2.5 mm deep instead of 0.8 mm. Its walls are thicker at the bottom to make room.
+  **If the groove in your foot walls is the shallow one, print the foot's board and walls again.**
+  Its clips haven't changed. (Later copies of 0.3.0 already had this.)
+- **Rubber bands**: the [guide](./review-and-export#guide) recommends a diameter for holding your mould closed.
+
 ## 0.3.0 · 24 December 2026 {#v0-3-0}
 
 - **Plaster and water**: the Review tab works out how much of each to weigh for every pour, and in total. Choose the ratio, how much extra to
@@ -9,20 +22,17 @@ What changed in each version of Mud Box, newest first. Your version number is in
 - **Amounts on the box**: the plaster, the water and the ratio are in raised letters on the outside of each wall. A fixed box size has them on a
   label that slides into a holder, so **print its walls again** to get the holder. Turn this off in **Parts**.
 - **Guide (PDF)**: a guide with pictures of your own mould, from putting the box together to casting the first pot. **Preview** it in the app, then download it.
-  It recommends a rubber band diameter for holding the mould closed.
 - **Four-part and five-part moulds**, with three or four matching sides and a foot. They let bolder textures go, and use the
   same walls and clips as a three-part mould.
 - **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
   coming off. A part that would catch turns red.
 - **Step by step**: the Assembled view can play the whole job with your own mould, from clipping the box to the finished pot,
-  with the tools you use on the way. It moves in close to show the key on each clip prying the seams open.
+  with the tools you use on the way.
 - **Bigger edge chamfers** on one-piece moulds, which were held to the size that suits a mould with keys. Making the plaster thin and
   then thick again no longer leaves the chamfer and keys small.
 - **Bambu Lab H2D** is a printer size, with its own 350 × 320 mm bed.
 - **A tighter box**, after the first real print. **Print the whole box again**: new pieces don't fit older ones.
   - The V round the board is much bigger, 5 mm wide and 2.5 mm deep, on a board that is now 6 mm thick.
-  - An inset foot has the same V as the other boards. Its walls are thicker at the bottom to make room, so if you printed its board and
-    walls from an earlier 0.3.0, print both again. Its clips haven't changed.
   - Each wall clicks onto the board.
   - A tongue and groove lines up the two walls at the seam and helps keep plaster in.
   - Clips fit 0.1 mm closer, and the air valve's plug fits closer and grips lightly, so it can't float up.

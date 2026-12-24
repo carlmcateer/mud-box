@@ -126,7 +126,7 @@ test it.
 
 ## Plaster {#plaster}
 
-<Clip id="make.release" caption="How the box comes apart: clips up, a key turned in each seam, walls sideways, plaster off the board." />
+<Clip id="make.release" caption="How the box comes apart: clips up, a key turned in each seam, walls sideways, then flex the boards to free the plaster." />
 
 **Plaster leaks at the seams.** Check that the clips are pushed right down and the board's bead is in its groove. Seal
 small gaps with a little petroleum jelly or soft clay.

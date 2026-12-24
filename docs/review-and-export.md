@@ -18,14 +18,16 @@ In the **Assembled** view, press **Step by step**, then **play**, to watch the w
 <Clip id="tour.steps" caption="Play the whole job, or drag to any moment." wide />
 
 1. The boxes are clipped together, and the plaster is poured.
-2. The clips and walls come off, and the plaster comes off its board. If the board has an [air valve](./parts#air-release), a blow
-   gun lifts it.
-3. A rasp takes the back down flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
-4. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out into a tub.
-5. A potter's rib trims the spare clay out of the slip well, down to the rim of the pot.
-6. The mould opens, and the pot is left. A part that would catch turns red, as in the [Preview](#release).
+2. The clips come off, the key on each one pries a seam open, and the walls come off.
+3. The boards flex along their [relief cuts](./parts#relief-cuts) until the plaster lets go. The bend is drawn bigger than it is, so that you can see it.
+   If a board has an [air valve](./parts#air-release), a blow gun lifts the plaster off instead.
+4. A rasp takes the back down flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
+5. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out into a tub.
+6. A potter's rib trims the spare clay out of the slip well, down to the rim of the pot.
+7. The mould opens, and the pot is left. A part that would catch turns red, as in the [Preview](#release).
 
-Drag the slider to look at any moment, or use the arrows to jump from step to step. Turn and zoom the view at any time.
+Drag the slider to look at any moment, or use the arrows to jump from step to step. Turn and zoom the view at any time. You can also
+[make a video](#video) of it.
 
 The pot has the wall thickness and rim you chose in the [Preview](#finished-piece). Mould release and drying time aren't
 shown.
@@ -94,6 +96,20 @@ opens the guide in a new tab instead. It has pictures of your own mould and step
 - how to put the box together, mix and pour, take the box apart, and cast.
 
 It is A4, and takes a few seconds to make. Make a new one if you change the design.
+
+### Video {#video}
+
+**Make video**, in the Review tab under **Present**, records the [step-by-step](#step-by-step) animation of your own mould as an upright
+1080 × 1920 video for Instagram Reels, TikTok or YouTube Shorts. It plays faster than in the app, so the whole job takes under a minute. It has your design's name and a small "Made with Mud Box" credit.
+
+It is made in your browser, which can take a minute or two: keep the tab in front until it is done. Nothing is uploaded. Then:
+
+- **Download video** saves it.
+- **Share…** opens your phone's or computer's share sheet with the video and a link to Mud Box.
+- Where the browser can't share files, there are links for X, LinkedIn, Facebook and Bluesky instead. They post the link, and the video
+  downloads so that you can attach it.
+
+It needs a browser that can make MP4 video, such as Chrome, Edge or Safari.
 
 ### Bambu Studio plates {#threemf}
 

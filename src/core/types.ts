@@ -274,6 +274,8 @@ export interface MouldPartResult {
   poured: MeshArrays
   /** Plaster to pour for the part, sanding allowance included, mm³. */
   pouredVolume: number
+  /** Where its board's relief cuts are, mm across from its middle. */
+  reliefCuts: number[]
 }
 
 export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'label'
