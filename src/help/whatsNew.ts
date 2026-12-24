@@ -5,7 +5,7 @@
 export const WHATS_NEW = {
   version: '0.3.0',
   bullets: [
-    'Draw your own pot: drag its outline in the new Profile view, or start from a preset.',
+    'Draw your own pot with exact corners, curves, snapping and guides, or start from a preset.',
     'Add waves, flutes, facets, bubbles or a picture, with a check that the mould lets go.',
     'Four-part and five-part moulds, for bolder textures.',
     'Watch the mould come off the pot in the new Preview, and see what would catch.',

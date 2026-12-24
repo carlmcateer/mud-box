@@ -5,6 +5,7 @@ import { useStore } from '../state/store'
 import { defaultFootRing, defaultPot, defaultProject, defaultTexture, normalizeProject, PRESETS, sideCount } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
 import { castPot, fitFootRing, recessDepth } from './pot'
+import { curveShape, insertNode, moveNodes } from './curve'
 import { buildProfile } from './profile'
 import { fromSeam, sideAngle } from './textures'
 import type { MouldSettings, MouldType, PotDesign, Project } from './types'
@@ -238,8 +239,9 @@ describe('the foot ring curve', () => {
   })
 
   it('is kept to what the foot has room for, and never widens on the way up', () => {
-    const fit = (points: { height: number; inset: number }[]) => fitFootRing({ ...defaultPot(), footRing: { enabled: true, points } }, table)
-    const plain = fit(defaultFootRing().points)
+    const ring = (...points: { height: number; inset: number }[]) => ({ enabled: true, points: points.map((p) => ({ ...p, ...curveShape() })) })
+    const fit = (points: { height: number; inset: number }[]) => fitFootRing({ ...defaultPot(), footRing: ring(...points) }, table)
+    const plain = fitFootRing(defaultPot(), table)
     expect(plain).toMatchObject({ cut: false, straightened: false })
     expect(recessDepth(plain.curve)).toBeCloseTo(3, 6)
     const out = fit([{ height: 0, inset: 10 }, { height: 4, inset: 5 }, { height: 6, inset: 12 }])
@@ -248,7 +250,7 @@ describe('the foot ring curve', () => {
     const deep = fit([{ height: 0, inset: 3 }, { height: 40, inset: 4 }])
     expect(deep.cut).toBe(true)
     expect(recessDepth(deep.curve)).toBeLessThanOrEqual(20)
-    const warned = buildMould(api, design('three-part', { footRing: { enabled: true, points: [{ height: 0, inset: 10 }, { height: 4, inset: 5 }, { height: 6, inset: 12 }] } }))
+    const warned = buildMould(api, design('three-part', { footRing: ring({ height: 0, inset: 10 }, { height: 4, inset: 5 }, { height: 6, inset: 12 }) }))
     expect(warned.warnings.join()).toContain('widens on the way up')
     expect(warned.locking).toBeNull()
   }, 30_000)
@@ -258,26 +260,30 @@ describe('the foot ring curve', () => {
     const open = (old: object) => normalizeProject({ ...defaultProject(), pot: { ...pot, ...old } }).pot.footRing
     expect(open({ footRingDepth: 0, footRingWidth: 6 }).enabled).toBe(false)
     const ring = open({ footRingDepth: 5, footRingWidth: 8 })
-    expect(ring.points[0]).toEqual({ height: 0, inset: 8 })
+    expect(ring.points[0]).toMatchObject({ height: 0, inset: 8 })
     expect(ring.points[1].height).toBe(5)
-    const p = design('four-part', { footRing: { enabled: false, points: [{ height: 0, inset: 4 }, { height: 2, inset: 9 }] } })
+    const p = design('four-part', { footRing: { enabled: false, points: [{ height: 0, inset: 4, ...curveShape() }, { height: 2, inset: 9, ...curveShape('sharp') }] } })
     expect(normalizeProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
   })
 
   it('is edited like the outline', () => {
     const s = useStore.getState
     s().newProject()
-    s().moveRingPoint(1, { height: 5, inset: 8.04 })
-    expect(s().project.pot.footRing.points[1]).toEqual({ height: 5, inset: 8 })
-    s().moveRingPoint(0, { height: 5, inset: 5 })
-    expect(s().project.pot.footRing.points[0]).toEqual({ height: 0, inset: 5 })
-    s().addRingPoint({ height: 4, inset: 9 })
-    expect(s().project.pot.footRing.points).toHaveLength(4)
-    expect(s().selectedRingPoint).toBe(2)
-    s().selectPoint(0)
-    expect(s().selectedRingPoint).toBeNull()
-    s().deleteRingPoint(2)
-    expect(s().project.pot.footRing.points).toHaveLength(3)
+    const points = () => s().project.pot.footRing.points
+    // It is moved from the axis, and kept from the edge of the foot.
+    s().editCurve('ring', (n) => moveNodes(n, [1], -1, 2))
+    expect(points()[1]).toMatchObject({ height: 5, inset: 8 })
+    s().editCurve('ring', (n) => moveNodes(n, [0], 1, 5))
+    expect(points()[0]).toMatchObject({ height: 0, inset: 5 })
+    s().editCurve('ring', (n) => insertNode(n, 15.5, 4).nodes, [2])
+    expect(points()).toHaveLength(4)
+    expect(points()[2]).toMatchObject({ height: 4, inset: 9.5 })
+    expect(s()).toMatchObject({ pickedCurve: 'ring', picked: [2] })
+    s().deletePicked()
+    expect(points()).toHaveLength(3)
+    s().pick('ring', [1])
+    s().pick('outline', [0])
+    expect(s()).toMatchObject({ pickedCurve: 'outline', picked: [0] })
     s().newProject()
   })
 })
@@ -295,7 +301,7 @@ it('casts a pot whose texture runs to the rim with the slip well outside it', ()
 }, 30_000)
 
 describe('small and awkward designs', () => {
-  const thin = [0, 30, 60].map((height) => ({ height, radius: 14, weight: 1 }))
+  const thin = [0, 30, 60].map((height) => ({ height, radius: 14, ...curveShape() }))
   it.each(['three-part', 'four-part', 'five-part'] as const)('make a foot board in one piece: %s', (mouldType) => {
     for (const plasterThickness of [15, 17, 20, 25]) expect(buildMould(api, design(mouldType, { points: thin }, { footStyle: 'outside', plasterThickness }), 0.5).warnings.join()).not.toContain('more than one piece')
   })

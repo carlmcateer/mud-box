@@ -50,6 +50,7 @@ export default defineConfig({
       ] },
       { text: 'Designing', items: [
         { text: 'Form: shape and foot', link: '/pot' },
+        { text: 'Drawing the profile', link: '/drawing' },
         { text: 'Texture', link: '/texture' },
         { text: 'Mould: the plaster', link: '/mould' },
         { text: 'Parts: the plastic pieces', link: '/parts' },

@@ -129,6 +129,7 @@ All three proposals above were accepted: upload only plus `.mudwire`, 2-part fir
 - **Shrinkage** was planned for stage 2, after the first pour. It is in now, at 12% for new designs, and still to be tested.
 - **Four- and five-part moulds** have three or four matching sides and a foot. Each side is cast in a V-shaped board, with the walls and clips a three-part mould uses. Still to be tested with a real pour.
 - **3MF export** (from stage 5) is in, as a Bambu Studio project with the pieces laid out on plates.
+- **The drawn line** goes through its points (24 December 2026). It was a curve that its points only pulled on, up to 5.6 mm away from them, so sizes couldn't be exact and there were no corners.
 - **Foot ring**: its own curve, on by default (6 mm wide, 3 mm deep), in every kind of mould.
 - **Textures** must release, and are checked against the pull. In a three-part mould they fade out at the seams (45°). They fade at a round foot part (4 mm) but run right to the rim. The starting sizes (1 mm, 12 round, 10 mm bubbles) are guesses, still to be tested with a real cast.
 - **First real print (24 December 2026):** the box was loose. Clip clearance went from 0.15 to 0.05 mm, the board from 4 to 6 mm with a 2.5 mm bead (was 1 mm), and the walls gained snap ribs and a tongue and groove at the seam. The air plug got closer gaps and grip pips. One-piece boards lost their relief cuts. The new fits are still to be printed.

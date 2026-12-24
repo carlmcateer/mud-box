@@ -65,8 +65,9 @@ The hollow under the pot has to leave clay round it and above it. Make the ring 
 
 *"The outline folds back down on itself. Move the points so that it keeps rising."*
 
-Somewhere the curve goes down before it goes up again, so no mould can be made from it. In the Profile view, move the
-points so that each is higher than the one before, or undo your last change.
+Somewhere the line goes down before it goes up again, so no mould can be made from it. In the Profile view, move the
+points so that each is higher than the one before, or undo your last change. A handle pulled too far can fold it too: select its
+point and press **Auto**.
 
 ### No air release {#no-air-release}
 

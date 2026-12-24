@@ -25,8 +25,13 @@ What changed in each version of Mud Box, newest first. Your version number is in
 - **Plastic prototype**: download the finished pot at its fired size, to print and hold before you make the mould.
 - **Print beds**: the Pieces view can show every copy laid out on beds of your printer size.
 - **Bambu Studio plates**: download one 3MF with every piece laid out on build plates.
-- **Draw your own pot.** Drag the outline in the new **Profile view**, or start from five presets in the **Form** tab, which
-  replaces Pot. A design with a built-in cup keeps it; **Edit as a profile** turns the cup into an outline you can drag.
+- **Draw your own pot** in the new **Profile view**, or start from five presets in the **Form** tab, which replaces Pot. A design with a
+  built-in cup keeps it; **Edit as a profile** turns the cup into an outline you can drag.
+  - The line goes through its points, and each is sharp, rounded to a radius you set, or smooth.
+  - Select with a box, move with arrows, and type exact sizes beside whatever is selected.
+  - Snap to a grid, to other points, and to guides you pull out of the rulers.
+  - Zoom, pan, and hold Alt to adjust corners and curves in place. See [Drawing the profile](./drawing).
+  - Designs from an earlier preview keep their shape, with new points on the line. **Weight** is gone.
 - **A foot ring you can draw**, with its own curve in the Profile view. It is on for new designs, and now works in a one-piece
   mould too.
 - **Textures**: waves, flutes, facets, bubbles or your own picture, with twist, a height gradient and attractors. Everything but a wrapped picture repeats

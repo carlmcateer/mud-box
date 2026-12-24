@@ -1,186 +1,433 @@
 // Adapted from Mud Wire (src/ui/ProfileEditor.tsx there).
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react'
-import { builtTexture, castScale, firedOutline, fitFootRing, fixedBoxOutline } from '../core/pot'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react'
+import { handleOf, headingOn, insertNode, isEnd, moveNodes, nearestOn, pullStretch, sampleCurve, scaleHandles, scaleNodes, setHandle, setKind, splitStretch, stretches, type CurveNode, type Side } from '../core/curve'
 import { sideCount } from '../core/defaults'
+import { crossings, followsEdge, guideLine, guidePosition, guideRefs, snapPlace, type GuideLine, type SnapHint } from '../core/guides'
+import { builtTexture, castScale, firedOutline, fitFootRing, fixedBoxOutline, nodesOf, type CurveId } from '../core/pot'
 import { edgeWeight, goesInward, goesOutward, gradientWeight, textureReach, textureWeight, viewAngle } from '../core/textures'
-import type { Attractor } from '../core/types'
+import type { Attractor, Guide, PointKind } from '../core/types'
 import { useStore } from '../state/store'
-import { helpHover } from './HelpCard'
-import { ATTRACTOR_COLORS } from './TextureTab'
-
-/** Grid spacing of 1, 2 or 5 times a power of ten, for about `target` lines across. */
-function niceStep(range: number, target = 8) {
-  const raw = range / target
-  const pow = 10 ** Math.floor(Math.log10(raw))
-  const n = raw / pow
-  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * pow
-}
-
-interface ViewBox {
-  x: number
-  y: number
-  w: number
-  h: number
-}
+import { AttractorShape, type Part } from './AttractorShape'
+import { DraftingBar, guideLabel, Mini, PickBar } from './DrawBar'
+import { niceStep, Rulers } from './Rulers'
+import { fitTo, RULER, useDrawingView } from './useDrawingView'
 
 /** The foot ring's curve and points, apart from the outline's. */
 const RING_COLOR = '#0d9488'
+const GUIDE_COLOR = '#c026d3'
+/** The gumball's arrows, as in Mud Wire: out from the axis, and up. */
+const OUT_COLOR = '#e5484d'
+const UP_COLOR = '#3e63dd'
 
 const tenth = (v: number) => Math.round(v * 10) / 10
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+type XY = [number, number]
+const CURVES: CurveId[] = ['outline', 'ring']
 
-type Part = 'first' | 'second' | 'all'
+/** What a drag is doing. Points are always moved from where they were when it began, so nothing adds up. */
+type Gesture =
+  | { do: 'move'; curve: CurveId; from: CurveNode[]; picks: number[]; lead: XY; only: 'x' | 'y' | null; click?: () => void }
+  | { do: 'scale'; curve: CurveId; from: CurveNode[]; picks: number[]; about: XY; axis: 'x' | 'y' }
+  | { do: 'handle'; curve: CurveId; from: CurveNode[]; i: number; side: Side }
+  /** The radius of a corner, by how far the pointer is from it, less `spare` px. */
+  | { do: 'corner'; curve: CurveId; from: CurveNode[]; i: number; spare: number; click?: () => void }
+  | { do: 'fullness'; curve: CurveId; from: CurveNode[]; i: number; click?: () => void }
+  | { do: 'bend'; curve: CurveId; from: CurveNode[]; i: number; t: number }
+  | { do: 'box'; add: boolean }
+  | { do: 'pan' }
+  | { do: 'guide'; id: string; from: Guide }
+  | { do: 'new-guide'; kind: 'height' | 'radius' }
+  | { do: 'attractor'; part: Part; from: Attractor }
 
-/** An attractor and how far it reaches: a point with a circle, or a line right across the view with a band each side. */
-function AttractorShape({ a, name, box, px, selected, faint, onGrab }: { a: Attractor; name: string; box: ViewBox; px: number; selected: boolean; faint: boolean; onGrab: (part: Part, e: PointerEvent<SVGElement>) => void }) {
-  const color = ATTRACTOR_COLORS[a.effect]
-  const turned = Math.abs(a.angle % 360) > 0.5
-  const label = `${name}${turned ? ` at ${Math.round(a.angle)}°` : ''}`
-  const dashed = { stroke: color, strokeDasharray: '4 4', vectorEffect: 'non-scaling-stroke', pointerEvents: 'none' } as const
-  const handle = (x: number, z: number, part: Part) => (
-    <g>
-      <rect x={x - 6 * px} y={-z - 6 * px} width={12 * px} height={12 * px} transform={`rotate(45 ${x} ${-z})`} fill={selected ? color : 'var(--panel)'} stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" />
-      <circle cx={x} cy={-z} r={14 * px} fill="transparent" className="cursor-grab active:cursor-grabbing" onPointerDown={(e) => onGrab(part, e)} onDoubleClick={(e) => e.stopPropagation()} />
-    </g>
-  )
-  const text = (x: number, z: number) =>
-    selected && (
-      <text x={x + 12 * px} y={-z - 10 * px} fontSize={11 * px} fill={color} className="font-medium" pointerEvents="none">
-        {label}
-      </text>
-    )
-  const opacity = (faint ? 0.35 : 1) * (turned ? 0.55 : 1)
-  if (a.kind === 'point')
-    return (
-      <g opacity={opacity}>
-        <circle cx={a.distanceFromAxis} cy={-a.height} r={a.reach} fill={color} fillOpacity={0.08} {...dashed} />
-        {handle(a.distanceFromAxis, a.height, 'first')}
-        {text(a.distanceFromAxis, a.height)}
-      </g>
-    )
-  let [across, up] = [a.secondDistanceFromAxis - a.distanceFromAxis, a.secondHeight - a.height]
-  const length = Math.hypot(across, up)
-  ;[across, up] = length < 1e-6 ? [1, 0] : [across / length, up / length]
-  const far = 2 * Math.hypot(box.w, box.h)
-  /** The line moved `by` mm to one side, right across the view. */
-  const beside = (by: number) => {
-    const [x, z] = [a.distanceFromAxis - up * by, a.height + across * by]
-    return { x1: x - across * far, y1: -(z - up * far), x2: x + across * far, y2: -(z + up * far) }
-  }
-  const [high, low] = [beside(a.reach), beside(-a.reach)]
-  return (
-    <g opacity={opacity}>
-      <polygon points={`${high.x1},${high.y1} ${high.x2},${high.y2} ${low.x2},${low.y2} ${low.x1},${low.y1}`} fill={color} fillOpacity={0.07} pointerEvents="none" />
-      <line {...high} {...dashed} />
-      <line {...low} {...dashed} />
-      <line {...beside(0)} stroke={color} strokeWidth={selected ? 2 : 1.25} vectorEffect="non-scaling-stroke" pointerEvents="none" />
-      {/* Grab the line between its ends to move all of it. */}
-      <line x1={a.distanceFromAxis} y1={-a.height} x2={a.secondDistanceFromAxis} y2={-a.secondHeight} stroke="transparent" strokeWidth={16 * px} className="cursor-move" onPointerDown={(e) => onGrab('all', e)} onDoubleClick={(e) => e.stopPropagation()} />
-      {handle(a.distanceFromAxis, a.height, 'first')}
-      {handle(a.secondDistanceFromAxis, a.secondHeight, 'second')}
-      {text(a.secondDistanceFromAxis, a.secondHeight)}
-    </g>
-  )
+/** What a drag shows as it goes: a reading by the pointer, what it snapped to, or the box. */
+interface Live {
+  label?: { at: XY; text: string }
+  hints?: SnapHint[]
+  box?: { x0: number; y0: number; x1: number; y1: number }
 }
 
-/** The pot from the side, cut through its axis, in fired mm. Drag the points on the right to shape it. */
+/** The pot from the side, cut through its axis, in fired mm. The points on the right shape it. */
 export function ProfileEditor() {
   const project = useStore((s) => s.project)
-  const selected = useStore((s) => s.selectedPoint)
-  const selectedRing = useStore((s) => s.selectedRingPoint)
-  const selectedAttractor = useStore((s) => s.selectedAttractor)
-  const { movePoint, selectPoint, addPoint, deletePoint, moveRingPoint, selectRingPoint, addRingPoint, deleteRingPoint, selectAttractor, setAttractor, removeAttractor } = useStore.getState()
-  const { mouldType, potSource, pot, shape, taperedCup, shrinkagePercent, mould } = project
+  const { picked, pickedCurve, pickedStretch, pickedGuide, selectedAttractor, drafting } = useStore()
+  const { pick, pickStretch, pickGuide, clearPicks, editCurve, deletePicked, addGuide, setGuide, removeGuide, selectAttractor, setAttractor } = useStore.getState()
+  const { mouldType, potSource, pot, shape, taperedCup, shrinkagePercent, mould, guides } = project
   const drawn = potSource === 'profile'
-  const points = drawn ? pot.points : []
   const texture = useMemo(() => builtTexture(pot.texture, mouldType), [pot.texture, mouldType])
   const attractors = drawn ? texture.attractors : []
   const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
   const scale = castScale(shrinkagePercent)
   const foot = outline.curve[0][0]
-  /** The hollow as it will be made, and the points that shape it. */
-  const ringPoints = drawn && pot.footRing.enabled ? pot.footRing.points : []
+  /** Both curves as nodes, and how their rounded corners came out. */
+  const nodes = useMemo(() => ({ outline: drawn ? nodesOf(pot, 'outline') : [], ring: drawn && pot.footRing.enabled ? nodesOf(pot, 'ring') : [] }), [drawn, pot])
+  const corners = useMemo(() => ({ outline: outline.corners ?? new Map(), ring: nodes.ring.length > 1 ? sampleCurve(nodes.ring).corners : new Map() }), [outline, nodes])
   const reach = drawn ? textureReach(texture, outline.maxRadius, sideCount(mouldType)) : 0
+  /** The hollow as it will be made. */
   const ring = useMemo(() => (drawn && outline.rises ? fitFootRing({ ...pot, texture }, outline, sideCount(mouldType)) : null), [drawn, pot, texture, outline, mouldType])
   const hollow = ring?.curve ?? []
   const fixedBox = fixedBoxOutline(mouldType, mould, outline.height * scale)
+  const refs = drawn ? guideRefs(pot.points) : { foot, rim: outline.curve[outline.curve.length - 1][0], height: outline.height }
+  const lines = drafting.guidesShown ? guides.map((g) => ({ g, line: guideLine(g, guides, refs) })) : []
 
   const svgRef = useRef<SVGSVGElement>(null)
-  const [size, setSize] = useState({ w: 800, h: 600 })
-  const [drag, setDrag] = useState<number | null>(null)
-  const [ringDrag, setRingDrag] = useState<number | null>(null)
-  /** Close in on the foot, where the ring's points are only a few mm apart. */
-  const [wantsCloseUp, setCloseUp] = useState(false)
-  /** The attractor being dragged: one end, or all of it, from where the drag began. */
-  const [dragged, setDragged] = useState<{ part: Part; x: number; z: number; from: Attractor } | null>(null)
-  /** The view box when a drag began: refitting during it would pull the point away from the pointer. */
-  const frozen = useRef<ViewBox | null>(null)
-
-  useEffect(() => {
-    const el = svgRef.current
-    if (!el) return
-    const watcher = new ResizeObserver(([e]) => {
-      // While hidden it measures 0 by 0, which would make the view box, and so the grid, endless.
-      const { width: w, height: h } = e.contentRect
-      if (w > 0 && h > 0) setSize({ w, h })
-    })
-    watcher.observe(el)
-    return () => watcher.disconnect()
-  }, [])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, select, dialog, [role="dialog"]')) return
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (selected !== null || selectedRing !== null || selectedAttractor !== null)) {
-        e.preventDefault()
-        if (selectedAttractor !== null) removeAttractor(selectedAttractor)
-        else if (selectedRing !== null) deleteRingPoint(selectedRing)
-        else deletePoint(selected!)
-      }
-      if (e.key === 'Escape') selectPoint(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [selected, selectedRing, selectedAttractor, deletePoint, deleteRingPoint, removeAttractor, selectPoint])
+  const bar = useRef<HTMLDivElement>(null)
+  const markers = { x: useRef<HTMLElement>(null), y: useRef<HTMLElement>(null) }
+  const gesture = useRef<{ g: Gesture; x: number; y: number; clientX: number; clientY: number; lastX: number; lastY: number; moved: boolean } | null>(null)
+  const [live, setLive] = useState<Live | null>(null)
+  /** Where a right-click opened the options, px from the view's corner. */
+  const [menu, setMenu] = useState<{ px: number; py: number; x: number; y: number; t: number } | null>(null)
+  /** An arrow of the gumball that was clicked, waiting for a distance. */
+  const [typing, setTyping] = useState<'x' | 'y' | null>(null)
+  const [typeGuide, setTypeGuide] = useState(false)
+  const space = useRef(false)
+  const touches = useRef(new Map<number, XY>())
 
   // Room for the pot, its size in the mould, every handle, and a fixed box.
   const ends = attractors.flatMap((a) => [[a.distanceFromAxis, a.height], ...(a.kind === 'plane' ? [[a.secondDistanceFromAxis, a.secondHeight]] : [])])
-  const top = Math.max(outline.height * scale, fixedBox?.top ?? 0, ...points.map((p) => p.height), ...ends.map(([, z]) => z), 10)
+  const top = Math.max(outline.height * scale, fixedBox?.top ?? 0, ...nodes.outline.map((p) => p.y), ...ends.map(([, z]) => z), 10)
   const below = Math.max(0, -(fixedBox?.bottom ?? 0), ...ends.map(([, z]) => -z))
-  const side = Math.max((outline.maxRadius + reach) * scale, fixedBox?.halfWidth ?? 0, ...points.map((p) => p.radius), ...ends.map(([x]) => Math.abs(x)), 10)
-  const ringTop = Math.max(0, ...ringPoints.map((p) => p.height))
-  // Its button goes with the ring, so without one there would be no way back out.
-  const closeUp = wantsCloseUp && ringPoints.length > 0
-  const liveBox: ViewBox = useMemo(() => {
-    if (closeUp) {
-      // From the axis to just past the foot, with the table near the bottom.
-      const aspect = size.w / Math.max(size.h, 1)
-      const w = Math.max(foot * 1.25, (ringTop + 6) * 1.6 * aspect)
-      return { x: -foot * 0.08, y: -(w / aspect) * 0.75, w, h: w / aspect }
-    }
-    const pad = Math.max(top + below, side * 2) * 0.1
-    const w = (side + pad) * 2
-    const h = top + below + pad * 2
-    // The same proportions as the window, so handles and text keep their size.
-    const aspect = size.w / Math.max(size.h, 1)
-    const [bw, bh] = [Math.max(w, h * aspect), Math.max(h, w / aspect)]
-    return { x: -bw / 2, y: -top - pad - (bh - h) / 2, w: bw, h: bh }
-  }, [top, below, side, size.w, size.h, closeUp, foot, ringTop])
-  const box = ((drag !== null || ringDrag !== null || dragged) && frozen.current) || liveBox
-  /** mm per screen pixel. */
-  const px = box.w / Math.max(size.w, 1)
+  const side = Math.max((outline.maxRadius + reach) * scale, fixedBox?.halfWidth ?? 0, ...nodes.outline.map((p) => p.x), ...ends.map(([x]) => Math.abs(x)), 10)
+  const pad = Math.max(top + below, side * 2) * 0.05
+  const view = useDrawingView(svgRef, (size) => fitTo({ x: -side - pad, y: -top - pad, w: 2 * (side + pad), h: top + below + 2 * pad }, size), gesture.current !== null)
+  const { box, size, px } = view
+  const ringTop = Math.max(0, ...nodes.ring.map((p) => p.y))
 
-  const toPot = (e: { clientX: number; clientY: number }) => {
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svgRef.current!.getScreenCTM()!.inverse())
-    return { radius: Math.abs(p.x), height: -p.y, x: tenth(p.x), z: tenth(-p.y) }
+  const toPot = (e: { clientX: number; clientY: number }): XY => {
+    const r = svgRef.current!.getBoundingClientRect()
+    return [box.x + (e.clientX - r.left) * px, -(box.y + (e.clientY - r.top) * px)]
+  }
+  const inFrame = (e: { clientX: number; clientY: number }): XY => {
+    const r = svgRef.current!.getBoundingClientRect()
+    return [e.clientX - r.left, e.clientY - r.top]
+  }
+  const toFrame = ([x, y]: XY): XY => [(x - box.x) / px, (-y - box.y) / px]
+
+  // --- Snapping ----------------------------------------------------------------------------------------------------
+
+  /** A place as near as the pointer can set it: to 0.1 mm, or finer when zoomed in. */
+  const fine = (v: number) => (px < 0.03 ? Math.round(v * 100) / 100 : tenth(v))
+  /** Snaps a place, unless ⌘ or Ctrl is held. `moving` are the picks of a curve that go with it. */
+  const snapped = (at: XY, e: { metaKey: boolean; ctrlKey: boolean }, moving?: { curve: CurveId; picks: number[] }, options: { grid?: boolean; except?: string; also?: XY[] } = {}) => {
+    if (e.metaKey || e.ctrlKey) return { x: fine(at[0]), y: fine(at[1]), hints: [] as SnapHint[] }
+    const last = nodes.outline.length - 1
+    // A guide measured from an edge that is moving would run away from it.
+    const edges = moving?.curve === 'outline' ? [...(moving.picks.includes(0) ? ['foot'] : []), ...(moving.picks.includes(last) ? ['rim'] : [])] : []
+    const s = snapPlace(at[0], at[1], {
+      near: 7 * px,
+      grid: drafting.grid && options.grid !== false ? drafting.gridSize : 0,
+      guides: lines.filter(({ g }) => g.id !== options.except && !followsEdge(g, guides, edges)).map(({ line }) => line),
+      points: drafting.align ? [...CURVES.flatMap((c) => nodes[c].flatMap((n, i): XY[] => (moving?.curve === c && moving.picks.includes(i) ? [] : [[n.x, n.y]]))), ...(options.also ?? [])] : [],
+    })
+    // Not on anything: no finer than the pointer can be placed.
+    const free = (v: number, was: number) => (v === was ? fine(v) : v)
+    return { x: free(s.x, at[0]), y: free(s.y, at[1]), hints: s.hints }
   }
 
-  const step = niceStep(Math.max(box.w, box.h) / 1.2)
-  const text = 11 * px
-  const grid: ReactElement[] = []
-  for (let v = Math.ceil(box.x / step) * step; v <= box.x + box.w; v += step) grid.push(<line key={`x${v}`} x1={v} x2={v} y1={box.y} y2={box.y + box.h} className="stroke-line" vectorEffect="non-scaling-stroke" />)
-  for (let v = Math.ceil(box.y / step) * step; v <= box.y + box.h; v += step) grid.push(<line key={`y${v}`} x1={box.x} x2={box.x + box.w} y1={v} y2={v} className="stroke-line" vectorEffect="non-scaling-stroke" />)
-  for (let z = 0; z <= -box.y; z += step) grid.push(<text key={`h${z}`} x={box.x + 6 * px} y={-z - 3 * px} fontSize={text} className="fill-muted">{z}</text>)
-  for (let r = step; r <= box.x + box.w; r += step) grid.push(<text key={`r${r}`} x={r + 3 * px} y={14 * px} fontSize={text} className="fill-muted">{r}</text>)
+  // --- Dragging ----------------------------------------------------------------------------------------------------
+
+  const begin = (e: PointerEvent<Element>, g: Gesture) => {
+    e.stopPropagation()
+    svgRef.current!.setPointerCapture(e.pointerId)
+    const [x, y] = toPot(e)
+    gesture.current = { g, x, y, clientX: e.clientX, clientY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false }
+    setLive({})
+  }
+  /** True for a press that should do something here: not the right button, a two-finger touch or a view being moved. */
+  const takes = (e: PointerEvent<Element>) => {
+    // Leave any number field first: that keeps what was typed, and Delete then removes the point.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setMenu(null)
+    setTyping(null)
+    setTypeGuide(false)
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, [e.clientX, e.clientY])
+      if (touches.current.size > 1) {
+        begin(e, { do: 'pan' })
+        return false
+      }
+    }
+    if (e.button === 1 || (e.button === 0 && space.current)) {
+      e.preventDefault()
+      begin(e, { do: 'pan' })
+      return false
+    }
+    return e.button === 0 && !(isMac && e.ctrlKey)
+  }
+
+  const pointDown = (e: PointerEvent<Element>, curve: CurveId, i: number) => {
+    if (!takes(e)) return
+    const from = nodes[curve]
+    if (e.altKey) {
+      pick(curve, [i])
+      const next: Record<PointKind, PointKind> = { sharp: 'rounded', rounded: 'smooth', smooth: 'sharp' }
+      const click = () => !isEnd(from, i) && editCurve(curve, (n) => setKind(n, [i], next[n[i].kind]))
+      return begin(e, from[i].kind === 'smooth' || isEnd(from, i) ? { do: 'fullness', curve, from, i, click } : { do: 'corner', curve, from, i, spare: 0, click })
+    }
+    const mine = pickedCurve === curve ? picked : []
+    const has = mine.includes(i)
+    const picks = has ? mine : e.shiftKey ? [...mine, i] : [i]
+    if (!has) pick(curve, picks)
+    begin(e, { do: 'move', curve, from, picks, lead: [from[i].x, from[i].y], only: null, click: () => has && pick(curve, e.shiftKey ? mine.filter((k) => k !== i) : [i]) })
+  }
+
+  const setLabel = (at: XY, text: string, hints: SnapHint[] = []) => setLive({ label: { at, text }, hints })
+  const reading = (x: number, y: number) => `R ${+x.toFixed(2)} · Z ${+y.toFixed(2)}`
+
+  const cornerAt = (from: CurveNode[], i: number) => {
+    const s = stretches(from)
+    const [a, b] = [headingOn(s[i - 1], 1), headingOn(s[i], 0)]
+    const [bx, by] = [b[0] - a[0], b[1] - a[1]]
+    const l = Math.hypot(bx, by)
+    // The way into the corner, half way between its two sides.
+    return { turn: Math.min(2 * Math.asin(Math.min(l / 2, 1)), 2.97), into: (l < 1e-3 ? [0, 0] : [bx / l, by / l]) as XY }
+  }
+
+  const drag = (e: PointerEvent<Element>) => {
+    const now = gesture.current
+    if (!now) return
+    if (touches.current.has(e.pointerId)) {
+      const before = [...touches.current.values()]
+      touches.current.set(e.pointerId, [e.clientX, e.clientY])
+      const after = [...touches.current.values()]
+      if (before.length === 2) {
+        const [mid, gap] = [(t: XY[]): XY => [(t[0][0] + t[1][0]) / 2, (t[0][1] + t[1][1]) / 2], (t: XY[]) => Math.hypot(t[0][0] - t[1][0], t[0][1] - t[1][1])]
+        view.panBy(mid(after)[0] - mid(before)[0], mid(after)[1] - mid(before)[1])
+        const [cx, cy] = inFrame({ clientX: mid(after)[0], clientY: mid(after)[1] })
+        view.zoomAt(cx, cy, gap(before) / Math.max(gap(after), 1))
+        return
+      }
+    }
+    if (!now.moved && Math.hypot(e.clientX - now.clientX, e.clientY - now.clientY) < 3) return
+    now.moved = true
+    const { g } = now
+    const at = toPot(e)
+    let [dx, dy] = [at[0] - now.x, at[1] - now.y]
+    switch (g.do) {
+      case 'pan':
+        view.panBy(e.clientX - now.lastX, e.clientY - now.lastY)
+        ;[now.lastX, now.lastY] = [e.clientX, e.clientY]
+        return
+      case 'move': {
+        const only = g.only ?? (e.shiftKey ? (Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y') : null)
+        if (only === 'x') dy = 0
+        if (only === 'y') dx = 0
+        const s = snapped([g.lead[0] + dx, g.lead[1] + dy], e, g)
+        ;[dx, dy] = [only === 'y' ? 0 : s.x - g.lead[0], only === 'x' ? 0 : s.y - g.lead[1]]
+        editCurve(g.curve, () => moveNodes(g.from, g.picks, dx, dy))
+        const to: XY = [g.lead[0] + dx, Math.max(0, g.lead[1] + dy)]
+        // Only what it can still move towards counts.
+        const hints = s.hints.filter((h) => !only || 'guide' in h || h.axis === only)
+        return setLabel(to, g.picks.length > 1 ? `${dx < 0 ? '−' : '+'}${+Math.abs(dx).toFixed(2)} out · ${dy < 0 ? '−' : '+'}${+Math.abs(dy).toFixed(2)} up` : reading(...to), hints)
+      }
+      case 'scale': {
+        const k = Math.max(0.05, 1 + (g.axis === 'x' ? e.clientX - now.clientX : now.clientY - e.clientY) / 150)
+        editCurve(g.curve, () => scaleNodes(g.from, g.picks, g.axis === 'x' || e.shiftKey ? k : 1, g.axis === 'y' || e.shiftKey ? k : 1, g.about))
+        return setLabel(at, `${Math.round(k * 100)}%`)
+      }
+      case 'handle': {
+        const n = g.from[g.i]
+        let to = snapped(at, e, undefined, { grid: false, also: [[n.x, n.y]] })
+        if (e.shiftKey) to = Math.abs(at[0] - n.x) > Math.abs(at[1] - n.y) ? { ...to, y: n.y } : { ...to, x: n.x }
+        editCurve(g.curve, () => setHandle(g.from, g.i, g.side, [to.x - n.x, to.y - n.y]))
+        const lean = (Math.atan2(to.x - n.x, to.y - n.y) * 180) / Math.PI
+        return setLabel([to.x, to.y], `${+Math.hypot(to.x - n.x, to.y - n.y).toFixed(1)} mm · ${Math.round(lean)}°`, to.hints)
+      }
+      case 'corner': {
+        const n = g.from[g.i]
+        const { turn, into } = cornerAt(g.from, g.i)
+        if (turn < 0.02) return setLabel([n.x, n.y], 'No corner here yet')
+        const far = g.spare > 0 ? (at[0] - n.x) * into[0] + (at[1] - n.y) * into[1] : Math.hypot(at[0] - n.x, at[1] - n.y)
+        const wanted = Math.max(0, far - g.spare * px) / Math.tan(turn / 2)
+        const step = e.metaKey || e.ctrlKey ? 0.1 : 0.5
+        const with_ = (cornerRadius: number) => g.from.map((q, k): CurveNode => (k === g.i ? { ...q, kind: 'rounded', cornerRadius } : q))
+        // No bigger than fits, so it doesn't run on out of sight.
+        const fits = sampleCurve(with_(200)).corners.get(g.i)?.radius ?? 200
+        const radius = Math.min(Math.round(wanted / step) * step, Math.floor(fits * 10) / 10, 200)
+        editCurve(g.curve, () => (radius < 0.05 ? setKind(g.from, [g.i], 'sharp') : with_(radius)))
+        return setLabel([n.x, n.y], radius < 0.05 ? 'Sharp' : `Corner ${+radius.toFixed(1)} mm`)
+      }
+      case 'fullness': {
+        const k = Math.min(Math.max(Math.exp((e.clientX - now.clientX - (e.clientY - now.clientY)) / 140), 0.1), 4)
+        editCurve(g.curve, () => scaleHandles(g.from, g.i, k))
+        return setLabel([g.from[g.i].x, g.from[g.i].y], `Fullness ${Math.round(k * 100)}%`)
+      }
+      case 'bend':
+        editCurve(g.curve, () => pullStretch(g.from, g.i, g.t, dx, dy))
+        return setLabel(at, 'Bend')
+      case 'box':
+        return setLive({ box: { x0: now.x, y0: now.y, x1: at[0], y1: at[1] } })
+      case 'new-guide': {
+        // It starts once it has left the ruler.
+        const [fx, fy] = inFrame(e)
+        if (g.kind === 'height' ? fy < RULER.top : fx < RULER.left) return
+        const id = addGuide({ kind: g.kind, from: 'base', distance: g.kind === 'height' ? tenth(at[1]) : tenth(Math.max(0, at[0])), degrees: 0, asDiameter: false })
+        if (!id) return
+        useStore.getState().setDrafting({ guidesShown: true })
+        now.g = { do: 'guide', id, from: useStore.getState().project.guides.find((o) => o.id === id)! }
+        return
+      }
+      case 'guide': {
+        const { from } = g
+        const s = snapped(at, e, undefined, { except: g.id })
+        if (from.kind === 'angle') {
+          const lean = Math.tan((from.degrees * Math.PI) / 180)
+          return setGuide(g.id, { distance: tenth(from.distance + dx - dy * lean) })
+        }
+        const origin = guidePosition({ ...from, distance: 0 }, guides, refs)
+        const to = from.kind === 'height' ? s.y : s.x
+        setGuide(g.id, { distance: Math.round((to - origin) * 1000) / 1000 })
+        return setLive({ hints: s.hints.filter((h) => !('guide' in h) && h.axis === (from.kind === 'height' ? 'y' : 'x')) })
+      }
+      case 'attractor': {
+        const { part, from } = g
+        const first = { distanceFromAxis: tenth(from.distanceFromAxis + dx), height: tenth(from.height + dy) }
+        const second = { secondDistanceFromAxis: tenth(from.secondDistanceFromAxis + dx), secondHeight: tenth(from.secondHeight + dy) }
+        return setAttractor(from.id, part === 'first' ? first : part === 'second' ? second : { ...first, ...second })
+      }
+    }
+  }
+
+  const drop = (e: PointerEvent<Element>, finished = true) => {
+    touches.current.delete(e.pointerId)
+    const now = gesture.current
+    gesture.current = null
+    setLive(null)
+    if (!now || !finished) return
+    const { g } = now
+    if (!now.moved) {
+      if ('click' in g) g.click?.()
+      if (g.do === 'move' && g.only) setTyping(g.only)
+      if (g.do === 'box' && !g.add) clearPicks()
+      return
+    }
+    if (g.do === 'guide') {
+      // Back onto its ruler: gone.
+      const [fx, fy] = inFrame(e)
+      if (g.from.kind === 'radius' ? fx < RULER.left : fy < RULER.top) removeGuide(g.id)
+    }
+    if (g.do === 'box') {
+      const [x, y] = toPot(e)
+      const inside = (c: CurveId) => nodes[c].flatMap((n, i) => (n.x >= Math.min(x, now.x) && n.x <= Math.max(x, now.x) && n.y >= Math.min(y, now.y) && n.y <= Math.max(y, now.y) ? [i] : []))
+      // One curve at a time: the outline, unless only the ring's points are in the box.
+      const add = g.add && picked.length > 0
+      const curve = add ? pickedCurve : inside('outline').length > 0 ? 'outline' : 'ring'
+      pick(curve, [...(add ? picked : []), ...inside(curve)])
+    }
+  }
+
+  // --- Clicks and keys ---------------------------------------------------------------------------------------------
+
+  /** Which curve a place is nearer to, and where on it. */
+  const nearest = ([x, y]: XY) => {
+    const o = { curve: 'outline' as CurveId, ...nearestOn(nodes.outline, x, y) }
+    if (nodes.ring.length < 2) return o
+    const r = { curve: 'ring' as CurveId, ...nearestOn(nodes.ring, x, y) }
+    return x < foot && r.distance < o.distance ? r : o
+  }
+  const nearNode = ([x, y]: XY, within: number) => {
+    let best: { curve: CurveId; i: number; d: number } | null = null
+    for (const curve of CURVES) nodes[curve].forEach((n, i) => { const d = Math.hypot(n.x - x, n.y - y); if (d < within && (!best || d < best.d)) best = { curve, i, d } })
+    return best as { curve: CurveId; i: number; d: number } | null
+  }
+
+  const addAt = (e: { clientX: number; clientY: number; metaKey: boolean; ctrlKey: boolean }) => {
+    const [x, y] = toPot(e)
+    if (!drawn || nearNode([x, y], 12 * px)) return
+    const at: XY = [Math.abs(x), y]
+    const n = nearest(at)
+    if (n.distance <= 10 * px) {
+      // On the line: exactly where a guide crosses it, or at a height on the grid, if that is close.
+      const curve = stretches(nodes[n.curve]).flatMap((s) => Array.from({ length: 41 }, (_, i): XY => { const t = i / 40, u = 1 - t; return [0, 1].map((k) => u * u * u * s[0][k] + 3 * u * u * t * s[1][k] + 3 * u * t * t * s[2][k] + t * t * t * s[3][k]) as XY }))
+      const level = (id: string, height: number): GuideLine => ({ id, kind: 'height', y: height })
+      const closest = (to: GuideLine[], within: number) => crossings(curve, to).map((c) => ({ ...c, d: Math.hypot(c.x - at[0], c.y - at[1]) })).filter((c) => c.d <= within).sort((a, b) => a.d - b.d)[0]
+      const free = e.metaKey || e.ctrlKey
+      const found = free ? undefined : (closest(lines.map((l) => l.line), 12 * px) ?? (drafting.grid ? closest([level('grid', Math.round(n.y / drafting.gridSize) * drafting.gridSize)], Math.max(10 * px, drafting.gridSize)) : undefined))
+      const place = found ? nearestOn(nodes[n.curve], found.x, found.y) : n
+      if (place.t <= 1e-3 || place.t >= 1 - 1e-3) return
+      return editCurve(n.curve, (list) => splitStretch(list, place.stretch, place.t), [place.stretch + 1])
+    }
+    if (y <= 0) return
+    const s = snapped(at, e)
+    const added = insertNode(nodes[n.curve], s.x, s.y)
+    editCurve(n.curve, () => added.nodes, [added.at])
+  }
+
+  const openMenu = (e: { clientX: number; clientY: number; preventDefault: () => void }) => {
+    e.preventDefault()
+    if (!drawn) return
+    const at = toPot(e)
+    const node = nearNode(at, 14 * px)
+    const n = nearest(at)
+    const across = (l: GuideLine) => (l.kind === 'height' ? Math.abs(at[1] - l.y) : l.kind === 'radius' ? Math.abs(at[0] - l.x) : Math.abs((at[0] - l.x) * l.dy - (at[1] - l.y) * l.dx))
+    const guide = lines.find(({ line }) => across(line) < 7 * px)
+    if (node) (pickedCurve === node.curve && picked.includes(node.i)) || pick(node.curve, [node.i])
+    else if (n.distance < 9 * px) pickStretch(n.curve, n.stretch)
+    else if (guide) pickGuide(guide.g.id)
+    else clearPicks()
+    const [fx, fy] = inFrame(e)
+    setMenu({ px: fx, py: fy, x: at[0], y: at[1], t: n.t })
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el?.closest?.('input, textarea, select, dialog, [role="dialog"]')) return
+      const s = useStore.getState()
+      if (e.key === ' ' && !el?.closest?.('button, a, summary')) {
+        e.preventDefault()
+        space.current = true
+        return
+      }
+      if (gesture.current) return
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (s.picked.length > 0 || s.pickedGuide !== null || s.selectedAttractor !== null)) {
+        e.preventDefault()
+        deletePicked()
+      }
+      if (e.key === 'Escape') {
+        setMenu(null)
+        setTyping(null)
+        clearPicks()
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a' && nodes.outline.length > 0) {
+        e.preventDefault()
+        const curve = s.pickedCurve === 'ring' && nodes.ring.length > 0 && (s.picked.length > 0 || s.pickedStretch !== null) ? 'ring' : 'outline'
+        pick(curve, nodes[curve].map((_, i) => i))
+      }
+      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
+      if (way && s.picked.length > 0 && !e.metaKey && !e.ctrlKey && !el?.closest?.('[role="tab"], [role="radio"]')) {
+        e.preventDefault()
+        const by = e.shiftKey ? 5 : 0.5
+        editCurve(s.pickedCurve, (n) => moveNodes(n, s.picked, way[0] * by, way[1] * by))
+      }
+    }
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') space.current = false
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onUp)
+    }
+  }, [nodes, editCurve, deletePicked, clearPicks, pick])
+
+  // --- Drawing -----------------------------------------------------------------------------------------------------
+
+  const grid = useMemo(() => {
+    const out: ReactElement[] = []
+    const { x, y, w, h } = box
+    // The grid you snap to, as long as its lines aren't too close to see.
+    const least = 7 * px
+    const small = drafting.grid && drafting.gridSize >= least ? drafting.gridSize : 0
+    const big = Math.max(niceStep(55 * px), small)
+    for (const [step, opacity] of [...(small > 0 && small < big ? [[small, 0.45]] : []), [big, 1]]) {
+      const d: string[] = []
+      for (let i = Math.ceil(x / step); i * step <= x + w; i++) d.push(`M${i * step},${y}V${y + h}`)
+      for (let i = Math.ceil(y / step); i * step <= y + h; i++) d.push(`M${x},${i * step}H${x + w}`)
+      out.push(<path key={step} d={d.join('')} fill="none" className="stroke-line" opacity={opacity} vectorEffect="non-scaling-stroke" />)
+    }
+    return out
+  }, [box.x, box.y, box.w, box.h, px, drafting.grid, drafting.gridSize])
 
   const line = (sign: number, k = 1) => `M${outline.curve.map(([r, z]) => `${sign * r * k},${-z * k}`).join('L')}`
   const around = (k: number, extra: (z: number) => number = () => 0) => {
@@ -202,57 +449,106 @@ export function ProfileEditor() {
     () => (mouldType === 'one-piece' ? outline.curve.flatMap(([r, z], i, all) => (i > 0 && r < all[i - 1][0] - 1e-6 ? [`M${all[i - 1][0]},${-all[i - 1][1]}L${r},${-z}`] : [])).join('') : ''),
     [outline, mouldType],
   )
-
   /** Right along the curve and across its flat middle. */
   const ringLine = (sign: number) => `M${hollow.map(([r, z]) => `${sign * r},${-z}`).join('L')}`
-  /** Whether a place is nearer the foot ring's curve than the outline. */
-  const nearRing = (r: number, z: number) => {
-    const to = (curve: [number, number][]) => curve.reduce((m, [cr, cz]) => Math.min(m, Math.hypot(cr - r, cz - z)), Infinity)
-    return hollow.length > 0 && r < foot && to(hollow) < to(outline.curve)
-  }
+  const mine = nodes[pickedCurve]
+  const picks = picked.filter((i) => mine[i])
+  const colorOf = (curve: CurveId) => (curve === 'ring' ? RING_COLOR : 'var(--accent)')
+  const busy = live !== null
 
-  const endDrag = () => {
-    setDrag(null)
-    setRingDrag(null)
-    setDragged(null)
-    frozen.current = null
-  }
+  /** The middle of what is picked, where the gumball sits. */
+  const pivot: XY | null = useMemo(() => {
+    if (picks.length === 0) return null
+    const [xs, ys] = [picks.map((i) => mine[i].x), picks.map((i) => mine[i].y)]
+    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+  }, [picks, mine])
+
+  /** Handles to drag: for one point, on each side that is a curve. */
+  const single = picks.length === 1 ? picks[0] : null
+  const handles = single === null ? [] : (['in', 'out'] as const).flatMap((side) => {
+    const n = mine[single]
+    const next = side === 'out' ? single : single - 1
+    if (next < 0 || next >= mine.length - 1 || mine[next].straight || (n.kind === 'rounded' && !isEnd(mine, single))) return []
+    const other = mine[side === 'out' ? single + 1 : single - 1]
+    // Between two corners there is only a line, unless a handle has bent it.
+    const bent = n.handleIn || n.handleOut || other.handleIn || other.handleOut || [single, single + (side === 'out' ? 1 : -1)].some((k) => mine[k].kind === 'smooth' && !isEnd(mine, k))
+    const h = bent ? handleOf(mine, single, side) : null
+    return h ? [{ side, at: [n.x + h[0], n.y + h[1]] as XY, set: !!(side === 'in' ? n.handleIn : n.handleOut) }] : []
+  })
+  /** The round handle inside a picked corner. */
+  const inside = (() => {
+    if (single === null || isEnd(mine, single) || mine[single].kind === 'smooth') return null
+    const { turn, into } = cornerAt(mine, single)
+    if (turn < 0.05) return null
+    const far = (corners[pickedCurve].get(single)?.reach ?? 0) + 20 * px
+    return [mine[single].x + into[0] * far, mine[single].y + into[1] * far] as XY
+  })()
+
+  const guideColor = (id: string) => (id === pickedGuide || live?.hints?.some((h) => 'guide' in h && h.guide === id) ? 1 : 0.6)
+  const [leftEdge, topEdge] = [box.x + RULER.left * px, box.y + RULER.top * px]
+
+  // The bar sits beside what is picked, or at a right-click, and always inside the view.
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    let [x, y]: XY = [0, 0]
+    const [w, h] = [el.offsetWidth, el.offsetHeight]
+    let seen = true
+    if (menu) [x, y] = [menu.px + 6, menu.py + 6]
+    else {
+      const guide = lines.find(({ g }) => g.id === pickedGuide)?.line
+      let at: XY[] = picks.map((i) => [mine[i].x, mine[i].y])
+      if (pickedStretch !== null && mine[pickedStretch + 1]) {
+        const s = stretches(mine)[pickedStretch]
+        at = [[(s[0][0] + 3 * s[1][0] + 3 * s[2][0] + s[3][0]) / 8, (s[0][1] + 3 * s[1][1] + 3 * s[2][1] + s[3][1]) / 8]]
+      }
+      if (guide) at = [guide.kind === 'height' ? [box.x + box.w * 0.3, guide.y] : guide.kind === 'radius' ? [guide.x, -(box.y + box.h * 0.25)] : [guide.x, guide.y]]
+      if (at.length === 0) return
+      const spots = at.map(toFrame)
+      const bottom = Math.max(...spots.map((s) => s[1]))
+      // Zoomed in somewhere else, it would only be in the way.
+      seen = !!guide || spots.some((s) => s[0] > RULER.left && s[0] < size.w && s[1] > RULER.top && s[1] < size.h)
+      const right = Math.max(...spots.map((s) => s[0]))
+      const middle = (Math.min(...spots.map((s) => s[1])) + bottom) / 2
+      if (guide || pickedStretch !== null) [x, y] = [right + 14, bottom + 24]
+      // Beside the gumball, where there is nothing but the background; under it if the view is too narrow.
+      else if (right + 104 + w < size.w - 8) [x, y] = [right + 104, middle - h / 2]
+      else {
+        ;[x, y] = [right - w / 2, bottom + 34]
+        if (y + h > size.h - 48) y = Math.min(...spots.map((s) => s[1])) - h - 90
+      }
+    }
+    x = Math.min(Math.max(x, RULER.left + 6), Math.max(size.w - w - 8, RULER.left + 6))
+    y = Math.min(Math.max(y, RULER.top + 6), Math.max(size.h - h - 48, RULER.top + 6))
+    el.style.visibility = seen ? 'visible' : 'hidden'
+    el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+  })
+
+  const near = ([x, y]: XY, dx = 0, dy = 0) => `translate(${x + dx * px} ${-y + dy * px}) scale(${px})`
 
   return (
-    <div className="relative h-full w-full">
+    <div
+      className="relative h-full w-full overflow-hidden"
+      onPointerMove={(e) => {
+        // Straight to the page: redrawing the pot for every move of the pointer would be a waste.
+        const [x, y] = inFrame(e)
+        if (markers.x.current) Object.assign(markers.x.current.style, { transform: `translateX(${x}px)`, opacity: '1' })
+        if (markers.y.current) Object.assign(markers.y.current.style, { transform: `translateY(${y}px)`, opacity: '1' })
+      }}
+      onPointerLeave={() => [markers.x, markers.y].forEach((m) => m.current && (m.current.style.opacity = '0'))}
+    >
       <svg
         ref={svgRef}
         role="group"
         aria-label="Profile of the pot"
         className="h-full w-full touch-none select-none"
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
-        onDoubleClick={(e) => {
-          const at = toPot(e)
-          if (!drawn || at.height <= 0) return
-          if (nearRing(at.radius, at.height)) addRingPoint({ height: at.height, inset: foot - at.radius })
-          else addPoint({ radius: at.radius, height: at.height })
-        }}
-        onPointerDown={(e) => {
-          if (e.target === svgRef.current) selectPoint(null)
-        }}
-        onPointerMove={(e) => {
-          if (dragged) {
-            const { x, z } = toPot(e)
-            const { part, from } = dragged
-            const [dx, dz] = [x - dragged.x, z - dragged.z]
-            const first = { distanceFromAxis: tenth(from.distanceFromAxis + dx), height: tenth(from.height + dz) }
-            const second = { secondDistanceFromAxis: tenth(from.secondDistanceFromAxis + dx), secondHeight: tenth(from.secondHeight + dz) }
-            setAttractor(from.id, part === 'first' ? first : part === 'second' ? second : { ...first, ...second })
-          } else if (ringDrag !== null) {
-            const { radius, height } = toPot(e)
-            moveRingPoint(ringDrag, { inset: foot - radius, height: Math.max(0, height) })
-          } else if (drag !== null) {
-            const { radius, height } = toPot(e)
-            movePoint(drag, { radius, height })
-          }
-        }}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
+        onDoubleClick={addAt}
+        onContextMenu={openMenu}
+        onPointerDown={(e) => takes(e) && begin(e, { do: 'box', add: e.shiftKey })}
+        onPointerMove={drag}
+        onPointerUp={(e) => drop(e)}
+        onPointerCancel={(e) => drop(e, false)}
       >
         <g pointerEvents="none">
           {grid}
@@ -272,70 +568,76 @@ export function ProfileEditor() {
               <path d={ringLine(1)} fill="none" stroke={RING_COLOR} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
             </>
           )}
-          <polyline points={ringPoints.map((p) => `${foot - p.inset},${-p.height}`).join(' ')} fill="none" stroke={RING_COLOR} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" opacity={0.7} />
           <path d={line(-1)} fill="none" className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.7} />
           <path d={line(1)} fill="none" className={outline.rises ? 'stroke-accent' : 'stroke-danger'} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
           {leansIn && <path d={leansIn} fill="none" className="stroke-danger" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
-          <polyline points={points.map((p) => `${p.radius},${-p.height}`).join(' ')} fill="none" className="stroke-muted" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
         </g>
-        {points.map((p, i) => {
-          const isSelected = selected === i
+        {/* The line itself: click to pick a stretch of it, Alt-drag to bend it. */}
+        {CURVES.flatMap((curve) =>
+          nodes[curve].length < 2 ? [] : stretches(nodes[curve]).map((s, i) => {
+            const d = `M${s[0][0]},${-s[0][1]}C${s.slice(1).map(([x, y]) => `${x},${-y}`).join(' ')}`
+            const on = pickedCurve === curve && pickedStretch === i
+            return (
+              <g key={`${curve}-${i}`}>
+                {on && <path d={d} fill="none" stroke={colorOf(curve)} strokeWidth={6} strokeLinecap="round" opacity={0.35} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  vectorEffect="non-scaling-stroke"
+                  className="cursor-pointer"
+                  onPointerDown={(e) => {
+                    if (!takes(e)) return
+                    const from = nodes[curve]
+                    pickStretch(curve, i)
+                    if (e.altKey) return begin(e, { do: 'bend', curve, from, i, t: nearestOn(from, ...toPot(e)).t })
+                    begin(e, { do: 'move', curve, from, picks: [i, i + 1], lead: [from[i].x, from[i].y], only: null })
+                  }}
+                />
+              </g>
+            )
+          }),
+        )}
+        {lines.map(({ g, line }) => {
+          const far = 2 * Math.hypot(box.w, box.h)
+          const [x1, y1, x2, y2] = line.kind === 'height' ? [box.x, -line.y, box.x + box.w, -line.y] : line.kind === 'radius' ? [line.x, box.y, line.x, box.y + box.h] : [line.x - line.dx * far, -(line.y - line.dy * far), line.x + line.dx * far, -(line.y + line.dy * far)]
+          // The label keeps to the edge by the ruler it came from.
+          const t = line.kind === 'angle' ? (Math.min(-topEdge, refs.height * 1.12 + 12 * px) - line.y) / Math.max(line.dy, 0.02) : 0
+          const at: XY = line.kind === 'height' ? [leftEdge, line.y] : line.kind === 'radius' ? [line.x, -topEdge] : [line.x + line.dx * t, line.y + line.dy * t]
+          const down = (e: PointerEvent<Element>) => {
+            if (!takes(e)) return
+            pickGuide(g.id)
+            if (!drafting.guidesLocked) return begin(e, { do: 'guide', id: g.id, from: g })
+            e.stopPropagation()
+          }
+          const words = guideLabel(g, guides)
+          const base = g.id === pickedGuide && g.kind !== 'angle' ? guidePosition({ ...g, distance: 0 }, guides, refs) : null
           return (
-            <g key={i}>
-              {/* The part you grab is bigger than the dot, so it works by touch. */}
-              <circle
-                cx={p.radius}
-                cy={-p.height}
-                r={14 * px}
-                fill="transparent"
-                className="cursor-grab active:cursor-grabbing"
-                onPointerDown={(e) => {
-                  e.stopPropagation()
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  // Leave any number field, so Delete removes the point.
-                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-                  frozen.current = liveBox
-                  setDrag(i)
-                  selectPoint(i)
-                }}
-                onDoubleClick={(e) => e.stopPropagation()}
-              />
-              <circle cx={p.radius} cy={-p.height} r={(isSelected ? 7 : 5.5) * px} pointerEvents="none" className={isSelected ? 'fill-accent stroke-panel' : 'fill-panel stroke-accent'} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-              {isSelected && (
-                <text x={p.radius + 12 * px} y={-p.height - 10 * px} fontSize={text} className="fill-fg font-medium" pointerEvents="none">
-                  R {p.radius.toFixed(1)} · Z {p.height.toFixed(1)}
-                </text>
+            <g key={g.id} opacity={guideColor(g.id)}>
+              <line {...{ x1, y1, x2, y2 }} stroke={GUIDE_COLOR} strokeWidth={g.id === pickedGuide ? 1.75 : 1} strokeDasharray={g.id === pickedGuide ? undefined : '7 3'} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+              <line {...{ x1, y1, x2, y2 }} stroke="transparent" strokeWidth={9} vectorEffect="non-scaling-stroke" className={drafting.guidesLocked ? 'cursor-pointer' : line.kind === 'height' ? 'cursor-ns-resize' : 'cursor-ew-resize'} onPointerDown={down} />
+              {base !== null && (
+                // The dimension itself, from what it is measured from.
+                <g pointerEvents="none">
+                  {line.kind === 'height' ? <path d={`M${leftEdge + 92 * px},${-base}V${-line.y}`} stroke={GUIDE_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" /> : <path d={`M${base},${topEdge + 40 * px}H${x1}`} stroke={GUIDE_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+                  {[base, line.kind === 'height' ? line.y : x1].map((v, k) => <circle key={k} cx={line.kind === 'height' ? leftEdge + 92 * px : v} cy={line.kind === 'height' ? -v : topEdge + 40 * px} r={2.5 * px} fill={GUIDE_COLOR} />)}
+                </g>
               )}
-            </g>
-          )
-        })}
-        {ringPoints.map((p, i) => {
-          const isSelected = selectedRing === i
-          const x = foot - p.inset
-          return (
-            <g key={`ring-${i}`}>
-              <circle
-                cx={x}
-                cy={-p.height}
-                r={11 * px}
-                fill="transparent"
-                className="cursor-grab active:cursor-grabbing"
+              <g
+                transform={near(at, 5, line.kind === 'height' ? -4 : 14)}
+                className="cursor-text"
                 onPointerDown={(e) => {
+                  if (!takes(e)) return
                   e.stopPropagation()
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-                  frozen.current = liveBox
-                  setRingDrag(i)
-                  selectRingPoint(i)
+                  pickGuide(g.id)
                 }}
-                onDoubleClick={(e) => e.stopPropagation()}
-              />
-              <circle cx={x} cy={-p.height} r={(isSelected ? 6.5 : 5) * px} pointerEvents="none" fill={isSelected ? RING_COLOR : 'var(--panel)'} stroke={isSelected ? 'var(--panel)' : RING_COLOR} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-              {isSelected && (
-                <text x={x} y={-p.height - 14 * px} fontSize={text} fill={RING_COLOR} textAnchor="middle" className="font-medium" pointerEvents="none">
-                  {p.inset.toFixed(1)} in · {p.height.toFixed(1)} up
-                </text>
-              )}
+                // After the press, which would take the keyboard away again.
+                onClick={() => setTypeGuide(true)}
+              >
+                <rect x={-3} y={-11} width={words.length * 5.9 + 6} height={15} rx={3} fill="var(--panel)" opacity={0.85} />
+                <text fontSize={10.5} fill={GUIDE_COLOR} className="font-medium">{words}</text>
+              </g>
             </g>
           )
         })}
@@ -349,19 +651,78 @@ export function ProfileEditor() {
             selected={a.id === selectedAttractor}
             faint={reach === 0}
             onGrab={(part, e) => {
-              e.stopPropagation()
-              e.currentTarget.setPointerCapture(e.pointerId)
-              if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-              frozen.current = liveBox
-              const { x, z } = toPot(e)
-              setDragged({ part, x, z, from: a })
+              if (!takes(e)) return
               selectAttractor(a.id)
+              begin(e, { do: 'attractor', part, from: a })
             }}
           />
         ))}
+        {/* What a drag lines up with. */}
+        {live?.hints?.map((h, i) =>
+          'guide' in h ? null : h.axis === 'x' ? (
+            <line key={i} x1={h.at} x2={h.at} y1={box.y} y2={box.y + box.h} className="stroke-warn" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+          ) : (
+            <line key={i} x1={box.x} x2={box.x + box.w} y1={-h.at} y2={-h.at} className="stroke-warn" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+          ),
+        )}
+        {pivot && !busy && (
+          <Gumball
+            transform={near(pivot)}
+            up={picks.some((i) => i > 0)}
+            scales={picks.length > 1}
+            onGrab={(what, e) => {
+              if (!takes(e)) return
+              if (what === 'free' || what === 'x' || what === 'y') begin(e, { do: 'move', curve: pickedCurve, from: mine, picks, lead: single === null ? pivot : [mine[single].x, mine[single].y], only: what === 'free' ? null : what })
+              else begin(e, { do: 'scale', curve: pickedCurve, from: mine, picks, about: pivot, axis: what === 'scale-x' ? 'x' : 'y' })
+            }}
+          />
+        )}
+        {CURVES.flatMap((curve) =>
+          nodes[curve].map((n, i) => {
+            const on = pickedCurve === curve && picks.includes(i)
+            const color = colorOf(curve)
+            const look = { fill: on ? color : 'var(--panel)', stroke: on ? 'var(--panel)' : color, strokeWidth: 2 }
+            const r = (on ? 6.5 : 5) - (curve === 'ring' ? 0.5 : 0)
+            // A corner is square, a rounded one is a square with its corners off, and a smooth point is a dot.
+            const corner = isEnd(nodes[curve], i) || n.kind === 'smooth' ? r : n.kind === 'rounded' ? 2.5 : 0
+            return (
+              <g key={`${curve}-${i}`} transform={near([n.x, n.y])}>
+                {/* The part you grab is bigger than the dot, so it works by touch. */}
+                <circle r={curve === 'ring' ? 11 : 13} fill="transparent" className="cursor-grab active:cursor-grabbing" onPointerDown={(e) => pointDown(e, curve, i)} />
+                <rect x={-r} y={-r} width={2 * r} height={2 * r} rx={corner} {...look} pointerEvents="none" />
+              </g>
+            )
+          }),
+        )}
+        {handles.map(({ side, at, set }) => (
+          <g key={side}>
+            <line x1={mine[single!].x} y1={-mine[single!].y} x2={at[0]} y2={-at[1]} stroke={colorOf(pickedCurve)} strokeWidth={1.25} opacity={set ? 0.9 : 0.5} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+            <g transform={near(at)}>
+              <circle r={11} fill="transparent" className="cursor-crosshair" onPointerDown={(e) => takes(e) && begin(e, { do: 'handle', curve: pickedCurve, from: mine, i: single!, side })} />
+              <rect x={-3.5} y={-3.5} width={7} height={7} transform="rotate(45)" fill={set ? colorOf(pickedCurve) : 'var(--panel)'} stroke={colorOf(pickedCurve)} strokeWidth={1.5} pointerEvents="none" />
+            </g>
+          </g>
+        ))}
+        {inside && (
+          <g transform={near(inside)}>
+            <circle r={12} fill="transparent" className="cursor-pointer" onPointerDown={(e) => takes(e) && begin(e, { do: 'corner', curve: pickedCurve, from: mine, i: single!, spare: 20 })} />
+            <circle r={5} fill="var(--panel)" stroke={colorOf(pickedCurve)} strokeWidth={1.75} pointerEvents="none" />
+            <circle r={1.6} fill={colorOf(pickedCurve)} pointerEvents="none" />
+          </g>
+        )}
+        {live?.box && (
+          <rect x={Math.min(live.box.x0, live.box.x1)} y={-Math.max(live.box.y0, live.box.y1)} width={Math.abs(live.box.x1 - live.box.x0)} height={Math.abs(live.box.y1 - live.box.y0)} className="fill-accent stroke-accent" fillOpacity={0.08} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        )}
+        {live?.label && (
+          <g transform={near(live.label.at, 14, -16)} pointerEvents="none">
+            <rect x={-5} y={-13} width={live.label.text.length * 6.4 + 10} height={18} rx={4} fill="var(--fg)" />
+            <text fontSize={11.5} fill="var(--bg)" className="font-medium">{live.label.text}</text>
+          </g>
+        )}
       </svg>
+      <Rulers box={box} size={size} markers={markers} onPull={(kind, e) => drawn && takes(e) && begin(e, { do: 'new-guide', kind })} />
       {(scale > 1 || fixedBox || leansIn || hollow.length > 0) && (
-        <div className="pointer-events-none absolute left-4 top-4 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
+        <div className="pointer-events-none absolute left-11 top-8 hidden flex-wrap md:flex gap-x-3 gap-y-1 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
           <Key mark="h-2 rounded-sm bg-accent">Fired size</Key>
           {scale > 1 && <Key mark="h-0 border-t border-dashed border-muted">Mould size (+{((scale - 1) * 100).toFixed(0)}%)</Key>}
           {hollow.length > 0 && <Key mark="h-0.5 bg-[#0d9488]">Foot ring</Key>}
@@ -369,26 +730,64 @@ export function ProfileEditor() {
           {leansIn && <Key mark="h-0.5 bg-danger">Leans in: needs a mould with sides</Key>}
         </div>
       )}
-      {ringPoints.length > 0 && (
-        <button
-          type="button"
-          aria-pressed={closeUp}
-          onClick={() => setCloseUp(!closeUp)}
-          {...helpHover('view.closeUp')}
-          className={`absolute bottom-10 right-3 rounded-full border px-3 py-1 text-xs shadow-sm transition md:bottom-3 ${closeUp ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-panel text-muted hover:text-fg'}`}
-        >
-          Foot close-up
-        </button>
+      {drawn && !busy && !typing && <PickBar ref={bar} curve={picks.length > 0 || pickedStretch !== null ? pickedCurve : 'outline'} nodes={picks.length > 0 || pickedStretch !== null ? mine : nodes.outline} corners={corners[pickedCurve]} at={menu} typeGuide={typeGuide} onAdded={() => setMenu(null)} onFit={() => { setMenu(null); view.fit() }} />}
+      {typing && pivot && (
+        <div className="absolute left-0 top-0 z-10 rounded-lg border border-line bg-panel px-2 py-1 shadow-lg" style={{ transform: `translate(${toFrame(pivot)[0] + (typing === 'x' ? 74 : -50)}px, ${toFrame(pivot)[1] + (typing === 'x' ? -14 : -104)}px)` }}>
+          <Mini
+            label={typing === 'x' ? 'Move out' : 'Move up'}
+            unit="mm"
+            focus
+            value={0}
+            onDone={() => setTyping(null)}
+            onChange={(by) => {
+              editCurve(pickedCurve, (n) => moveNodes(n, picks, typing === 'x' ? by : 0, typing === 'y' ? by : 0))
+              setTyping(null)
+            }}
+          />
+        </div>
       )}
-      <div className="pointer-events-none absolute bottom-1 left-1/2 w-max max-w-[92%] -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-0.5 text-center text-[11px] text-muted shadow-sm backdrop-blur md:bottom-3 md:py-1">
-        {drawn ? (
-          <>
-            <span className="md:hidden">Drag points · Double-tap to add</span>
-            <span className="hidden md:inline">Drag points · Double-click to add · Delete to remove · Sizes are fired size (mm)</span>
-          </>
-        ) : 'A built-in cup. To drag its shape, press “Edit as a profile” in the Form tab.'}
-      </div>
+      {drawn ? (
+        <DraftingBar onFit={view.fit} moved={view.moved} onCloseUp={nodes.ring.length > 0 ? () => {
+          // From the axis to just past the foot, with the table near the bottom.
+          const w = Math.max(foot * 1.2, (ringTop + 5) * 1.4)
+          const h = (w * size.h) / size.w
+          view.show({ x: -foot * 0.06, y: -h * 0.72, w, h: h * 0.9 })
+        } : null} />
+      ) : (
+        <div className="pointer-events-none absolute bottom-2 left-1/2 w-max max-w-[88%] -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-1 text-center text-[11px] text-muted shadow-sm">A built-in cup. To drag its shape, press “Edit as a profile” in the Form tab.</div>
+      )}
     </div>
+  )
+}
+
+/** Rhino-style handles at the middle of what is picked: arrows move one way, the square moves freely, boxes scale. */
+function Gumball({ transform, up, scales, onGrab }: { transform: string; up: boolean; scales: boolean; onGrab: (what: 'x' | 'y' | 'free' | 'scale-x' | 'scale-y', e: PointerEvent<Element>) => void }) {
+  const arrow = (what: 'x' | 'y', color: string, turn: number, cursor: string) => (
+    <g transform={`rotate(${turn})`} className={cursor} onPointerDown={(e) => onGrab(what, e)}>
+      <line x1={17} x2={66} y1={0} y2={0} stroke="transparent" strokeWidth={14} />
+      <line x1={17} x2={56} y1={0} y2={0} stroke={color} strokeWidth={2.25} />
+      <path d="M55,-5.5L67,0L55,5.5Z" fill={color} />
+    </g>
+  )
+  const scale = (what: 'scale-x' | 'scale-y', x: number, y: number, color: string, cursor: string) => (
+    <g className={cursor} onPointerDown={(e) => onGrab(what, e)}>
+      <rect x={x - 9} y={y - 9} width={18} height={18} fill="transparent" />
+      <rect x={x - 4.5} y={y - 4.5} width={9} height={9} fill="var(--panel)" stroke={color} strokeWidth={2} />
+    </g>
+  )
+  return (
+    <g transform={transform}>
+      {arrow('x', OUT_COLOR, 0, 'cursor-ew-resize')}
+      {up && arrow('y', UP_COLOR, -90, 'cursor-ns-resize')}
+      {scales && (
+        <>
+          <rect x={14} y={-30} width={15} height={15} rx={2} fill="var(--accent)" fillOpacity={0.3} stroke="var(--accent)" strokeWidth={1.5} className="cursor-move" onPointerDown={(e) => onGrab('free', e)} />
+          {scale('scale-x', 82, 0, OUT_COLOR, 'cursor-ew-resize')}
+          {up && scale('scale-y', 0, -82, UP_COLOR, 'cursor-ns-resize')}
+          <circle r={3} fill="var(--fg)" pointerEvents="none" />
+        </>
+      )}
+    </g>
   )
 }
 

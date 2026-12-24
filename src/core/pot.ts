@@ -1,6 +1,6 @@
+import { curveShape, sampleCurve, scaleNodes, type CurveNode } from './curve'
 import { BOX_SIZES, defaultTexture, FOOT, MIN_ROUND_FADE, POINTS, ringFrom, sideCount } from './defaults'
-import { sampleNurbs } from './nurbs'
-import { buildProfile, fitPoints, radiusAt, thin, type ProfileTable } from './profile'
+import { buildProfile, outlineNodes, outlinePoints, radiusAt, thin, type ProfileTable } from './profile'
 import { cupProfile, footRecess, maxRadius, taperedProfile, type Profile } from './shape'
 import { edgeWeight, goesInward, textureReach } from './textures'
 import { makeWall, type Wall } from './wall'
@@ -31,6 +31,30 @@ export const FOLDED = 'The outline folds back down on itself. Move the points so
 export const builtTexture = (t: TextureSettings, mouldType: MouldType): TextureSettings =>
   sideCount(mouldType) > 0 && t.footFadeHeight < MIN_ROUND_FADE ? { ...t, footFadeHeight: MIN_ROUND_FADE } : t
 
+/** The foot ring's points as nodes, with x inwards from the edge of the foot. */
+export const ringNodes = (points: FootRingPoint[]): CurveNode[] => points.map(({ inset, height, ...shape }) => ({ x: inset, y: height, ...shape }))
+
+/** The outline, or the hollow under the foot. */
+export type CurveId = 'outline' | 'ring'
+/** Either curve's points as nodes in the Profile view, measured from the axis. */
+export const nodesOf = (pot: Pick<PotDesign, 'points' | 'footRing'>, curve: CurveId): CurveNode[] => (curve === 'outline' ? outlineNodes(pot.points) : flip(ringNodes(pot.footRing.points), pot.points[0].radius))
+
+/** The pot with one curve's nodes changed. Rounded to a thousandth of a mm, so sums leave no crumbs. */
+export function withNodes(pot: PotDesign, curve: CurveId, nodes: CurveNode[]): PotDesign {
+  const tidy = (v: number) => Math.round(v * 1000) / 1000
+  const round = (n: CurveNode): CurveNode => {
+    const h = (v: CurveNode['handleIn']) => v && { across: tidy(v.across), up: tidy(v.up) }
+    return { ...n, x: tidy(n.x), y: tidy(n.y), handleIn: h(n.handleIn), handleOut: h(n.handleOut) }
+  }
+  if (curve === 'outline') return { ...pot, points: outlinePoints(nodes.map(round)) }
+  return { ...pot, footRing: { ...pot.footRing, points: flip(nodes, pot.points[0].radius).map(round).map(({ x, y, ...shape }) => ({ height: y, inset: x, ...shape })) } }
+}
+/** Measured in from the foot's edge instead of out from the axis, or back. */
+const flip = (nodes: CurveNode[], foot: number) => {
+  const h = (v: CurveNode['handleIn']) => v && { across: 0 - v.across, up: v.up }
+  return nodes.map((n) => ({ ...n, x: foot - n.x, handleIn: h(n.handleIn), handleOut: h(n.handleOut) }))
+}
+
 export interface FittedRing {
   /** From the ring's inner edge up to the flat middle, (radius, height). Empty for none. */
   curve: Profile
@@ -50,7 +74,7 @@ export function fitFootRing(pot: Pick<PotDesign, 'footRing' | 'texture'>, table:
   // Thinner than the ring's least width, it would crumble.
   const shift = Math.max(0, FOOT.minRing + cutIn(0) - pot.footRing.points[0].inset)
   let [narrowest, straightened, squeezed] = [Infinity, false, shift > 0.05]
-  const drawn = sampleNurbs(pot.footRing.points.map((p) => ({ x: p.inset, y: p.height, w: 1 })), 80).map(([inset, z]): [number, number] => {
+  const drawn = sampleCurve(ringNodes(pot.footRing.points)).points.map(([inset, z]): [number, number] => {
     const r = foot - inset - shift
     if (r > narrowest + 0.05) straightened = true
     if (r < 1 && foot - inset >= 1) squeezed = true
@@ -71,8 +95,8 @@ export function fitFootRing(pot: Pick<PotDesign, 'footRing' | 'texture'>, table:
 /** How deep a hollow goes, and the height of its flat middle. */
 export const recessDepth = (recess: Profile) => recess.reduce((m, [, z]) => Math.max(m, z), 0)
 
-/** How deep a drawn foot ring's curve goes, fired mm: less than its highest point, which only pulls on it. */
-export const ringDepth = (points: FootRingPoint[]) => recessDepth(sampleNurbs(points.map((p) => ({ x: p.inset, y: p.height, w: 1 })), 80))
+/** How deep a drawn foot ring's curve goes, fired mm. */
+export const ringDepth = (points: FootRingPoint[]) => recessDepth(sampleCurve(ringNodes(points)).points)
 
 const distinct = (curve: Profile) => curve.filter(([r, z], i, all) => i === 0 || Math.hypot(r - all[i - 1][0], z - all[i - 1][1]) > 1e-6)
 
@@ -126,39 +150,46 @@ export const POT_SIZE = { minHeight: 20, maxHeight: 300, minDiameter: 20, maxDia
 
 /**
  * Scales the points to a new height or widest diameter, or both together with `locked`. It stops short of a size that
- * would pinch the foot or rim, or go past the limits, rather than bend the shape.
+ * would pinch the foot or rim, or go past the limits, rather than bend the shape. Rounded corners keep their radius
+ * unless everything scales together.
  */
 export function resizePoints(points: ControlPoint[], to: { height: number } | { diameter: number }, locked: boolean): ControlPoint[] {
   const { height, maxRadius: widest } = buildProfile(points)
-  const wanted = 'height' in to ? to.height / height : to.diameter / 2 / widest
+  const byHeight = 'height' in to
   const tallK = [POT_SIZE.minHeight / height, POT_SIZE.maxHeight / height]
   const wideK = [Math.max(POT_SIZE.minDiameter / 2 / widest, POINTS.endRadius / Math.min(points[0].radius, points[points.length - 1].radius)), POT_SIZE.maxDiameter / 2 / widest]
-  const limits = locked ? [tallK, wideK] : ['height' in to ? tallK : wideK]
-  const k = Math.min(Math.max(wanted, ...limits.map((l) => l[0])), ...limits.map((l) => l[1]))
-  const [up, out] = [locked || 'height' in to ? k : 1, locked || 'diameter' in to ? k : 1]
-  return points.map((p) => ({ ...p, height: p.height * up, radius: p.radius * out }))
+  const limits = locked ? [tallK, wideK] : [byHeight ? tallK : wideK]
+  const within = (k: number) => Math.min(Math.max(k, ...limits.map((l) => l[0])), ...limits.map((l) => l[1]))
+  const scale = (k: number) =>
+    outlinePoints(scaleNodes(outlineNodes(points), null, locked || !byHeight ? k : 1, locked || byHeight ? k : 1)).map((p) => (locked ? { ...p, cornerRadius: p.cornerRadius * k } : p))
+  let k = within(byHeight ? to.height / height : to.diameter / 2 / widest)
+  // A curve that is stretched one way only bulges a little differently, so home in on the size.
+  for (let i = 0; i < 40 && !locked; i++) {
+    const now = buildProfile(scale(k))
+    const miss = byHeight ? to.height / now.height : to.diameter / 2 / now.maxRadius
+    if (Math.abs(miss - 1) < 1e-12 || within(k * miss) === k) break
+    k = within(k * miss)
+  }
+  return scale(k)
 }
 
-/** The tapered cup is a rounded corner and a straight wall: a point on the corner, and the rest in line up the wall. */
+/** The tapered cup exactly: a rounded corner between its flat foot and its straight wall. */
 function taperedPoints(cup: TaperedCupParams): ControlPoint[] {
-  const [foot, rim] = [cup.footDiameter / 2, cup.rimDiameter / 2]
-  const wall = (height: number) => ({ height, radius: foot + ((rim - foot) * height) / cup.height, weight: 1 })
-  const near = Math.min(cup.footRadius, cup.height / 8)
-  return [{ height: 0, radius: taperedProfile(cup)[0][0], weight: 1 }, wall(0), wall(near * 1.5), wall(near * 4), wall((near * 4 + cup.height) / 2), wall(cup.height)]
+  return [
+    { height: 0, radius: taperedProfile(cup)[0][0], ...curveShape('smooth', { straight: true }) },
+    { height: 0, radius: cup.footDiameter / 2, ...curveShape('rounded', { straight: true, cornerRadius: cup.footRadius }) },
+    { height: cup.height, radius: cup.rimDiameter / 2, ...curveShape() },
+  ]
 }
+
+/** The other cup, through its foot, belly and rim. */
+const cupPoints = (cup: TestCupParams): ControlPoint[] => [[0, cup.footDiameter], [cup.bellyHeight, cup.bellyDiameter], [cup.height, cup.rimDiameter]].map(([height, diameter]) => ({ height, radius: diameter / 2, ...curveShape() }))
 
 /** A drawn pot close to the built-in cup in use. */
 export function cupAsPot(project: Pick<Project, 'mouldType' | 'shape' | 'taperedCup'>): PotDesign {
-  const round = (v: number) => Math.round(v * 10) / 10
-  const points = (project.mouldType === 'one-piece' ? taperedPoints(project.taperedCup) : fitPoints(cupProfile(project.shape), 7)).map((p) => ({ height: Math.max(0, round(p.height)), radius: round(p.radius), weight: 1 }))
+  const points = project.mouldType === 'one-piece' ? taperedPoints(project.taperedCup) : cupPoints(project.shape)
   const ring = ringFrom(project.shape.footRingDepth, project.shape.footRingWidth)
   // The tapered cup's foot is flat.
   const footRing = project.mouldType === 'one-piece' ? { ...ring, enabled: false } : ring
   return { points, footRing, texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
-}
-
-/** Where a new foot ring point goes: before the first one further in, but never before the ring's edge. */
-export function insertRingAt(points: FootRingPoint[], inset: number): number {
-  const i = points.findIndex((p, at) => at > 0 && p.inset > inset)
-  return i < 0 ? points.length : i
 }

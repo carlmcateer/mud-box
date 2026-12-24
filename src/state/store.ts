@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { insertAt, longestGap } from '../core/profile'
-import { cupAsPot, insertRingAt, resizePoints } from '../core/pot'
-import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import type { CurveNode } from '../core/curve'
+import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
+import { cupAsPot, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
+import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { Attractor, ControlPoint, FootRing, FootRingPoint, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
+import type { Attractor, ControlPoint, FootRing, Guide, MouldSettings, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
@@ -57,6 +58,23 @@ export type PreviewMode = (typeof PREVIEW_MODES)[number]
 /** The Assembled view: the filled boxes pulled apart, or the whole job as an animation. */
 export type AssembledMode = 'boxes' | 'process'
 
+/** The Profile view's drawing aids. */
+export interface Drafting {
+  /** Snap to a grid of this many mm. */
+  grid: boolean
+  gridSize: number
+  /** Catch where a point lines up with another, level or upright. */
+  align: boolean
+  guidesShown: boolean
+  guidesLocked: boolean
+}
+export const GRID_SIZES = [0.5, 1, 2, 5]
+const DEFAULT_DRAFTING: Drafting = { grid: true, gridSize: 1, align: true, guidesShown: true, guidesLocked: false }
+function sanitizeDrafting(raw: Partial<Drafting> | undefined): Drafting {
+  const d = { ...DEFAULT_DRAFTING, ...raw }
+  return { grid: d.grid !== false, gridSize: GRID_SIZES.includes(d.gridSize) ? d.gridSize : 1, align: d.align !== false, guidesShown: d.guidesShown !== false, guidesLocked: d.guidesLocked === true }
+}
+
 interface State {
   project: Project
   theme: ThemeMode
@@ -92,14 +110,20 @@ interface State {
   /** The printer a 3MF is set up for: an id from SLICER_PRINTERS. */
   slicerPrinter: string
   setSlicerPrinter: (id: string) => void
-  /** Not saved: the attractor being edited. Never at the same time as a point. */
+  /** Not saved: what is picked in the Profile view. Only one of these at a time: points of one curve, the stretch after a point, a guide or an attractor. */
+  pickedCurve: CurveId
+  picked: number[]
+  pickedStretch: number | null
+  pickedGuide: string | null
   selectedAttractor: string | null
+  pick: (curve: CurveId, points: number[]) => void
+  pickStretch: (curve: CurveId, after: number) => void
+  pickGuide: (id: string | null) => void
   selectAttractor: (id: string | null) => void
-  /** Not saved: the control point being edited, on the outline or on the foot ring's curve. Only one is ever selected. */
-  selectedPoint: number | null
-  selectPoint: (i: number | null) => void
-  selectedRingPoint: number | null
-  selectRingPoint: (i: number | null) => void
+  clearPicks: () => void
+  /** How the Profile view helps you draw. Never changes the pot. */
+  drafting: Drafting
+  setDrafting: (patch: Partial<Drafting>) => void
   /** Not saved: the welcome screen is open; the message on show. */
   welcomeOpen: boolean
   notice: Notice | null
@@ -126,15 +150,16 @@ interface State {
   removeAttractor: (id: string) => void
   /** Scales the drawn pot to a fired height or widest diameter. */
   resizePot: (to: { height: number } | { diameter: number }) => void
-  /** Moves a point (rounded to 0.1 mm) or changes its weight. */
-  movePoint: (i: number, patch: Partial<ControlPoint>) => void
-  /** Adds a point there, or half way along the longest gap, and selects it. */
-  addPoint: (at?: { height: number; radius: number }) => void
-  deletePoint: (i: number) => void
+  /** Changes one of the two curves, as nodes measured from the axis, and picks other points if given. */
+  editCurve: (curve: CurveId, change: (nodes: CurveNode[]) => CurveNode[], picks?: number[]) => void
+  /** Deletes what is picked: points (down to two), a guide or an attractor. */
+  deletePicked: () => void
   setFootRing: (patch: Partial<FootRing>) => void
-  moveRingPoint: (i: number, patch: Partial<FootRingPoint>) => void
-  addRingPoint: (at?: FootRingPoint) => void
-  deleteRingPoint: (i: number) => void
+  /** Adds a guide and picks it. Gives back its id, or null when there are too many. */
+  addGuide: (g: Omit<Guide, 'id'>) => string | null
+  setGuide: (id: string, patch: Partial<Guide>) => void
+  removeGuide: (id: string) => void
+  clearGuides: () => void
   /** Turns the built-in cup in use into a drawn pot. */
   editAsProfile: () => void
   setTaperedCup: (patch: Partial<TaperedCupParams>) => void
@@ -147,10 +172,10 @@ interface State {
   setView: (v: ViewMode) => void
 }
 
-const tenth = (v: number) => Math.round(v * 10) / 10
 const withPoints = (project: Project, points: ControlPoint[]) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, points }) } })
 
-const NOTHING_SELECTED = { selectedPoint: null, selectedRingPoint: null, selectedAttractor: null }
+const NOTHING_SELECTED: Pick<State, 'picked' | 'pickedStretch' | 'pickedGuide' | 'selectedAttractor'> = { picked: [], pickedStretch: null, pickedGuide: null, selectedAttractor: null }
+const withGuides = (project: Project, guides: Guide[]) => ({ project: { ...project, guides: sanitizeGuides(guides) } })
 const withRing = (project: Project, footRing: FootRing) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, footRing }) } })
 const withTexture = (project: Project, patch: Partial<TextureSettings>) => ({ project: { ...project, pot: { ...project.pot, texture: sanitizeTexture({ ...project.pot.texture, ...patch }) } } })
 
@@ -179,7 +204,7 @@ function same(a: unknown, b: unknown): boolean {
 
 export const useStore = create<State>()(
   persist(
-    (put) => {
+    (put): State => {
       // A change that changes nothing keeps the project it had, so it is not an undo step and nothing is rebuilt.
       const set = (change: Partial<State> | ((s: State) => Partial<State>)) =>
         put((s) => {
@@ -192,10 +217,14 @@ export const useStore = create<State>()(
       view: 'profile',
       lockProportions: false,
       setLockProportions: (lockProportions) => set({ lockProportions }),
-      selectedPoint: null,
-      selectPoint: (selectedPoint) => set({ ...NOTHING_SELECTED, selectedPoint }),
-      selectedRingPoint: null,
-      selectRingPoint: (selectedRingPoint) => set({ ...NOTHING_SELECTED, selectedRingPoint }),
+      ...NOTHING_SELECTED,
+      pickedCurve: 'outline',
+      pick: (pickedCurve, points) => set({ ...NOTHING_SELECTED, pickedCurve, picked: [...new Set(points)].sort((a, b) => a - b) }),
+      pickStretch: (pickedCurve, pickedStretch) => set({ ...NOTHING_SELECTED, pickedCurve, pickedStretch }),
+      pickGuide: (pickedGuide) => set({ ...NOTHING_SELECTED, pickedGuide }),
+      clearPicks: () => set(NOTHING_SELECTED),
+      drafting: DEFAULT_DRAFTING,
+      setDrafting: (patch) => set((s) => ({ drafting: sanitizeDrafting({ ...s.drafting, ...patch }) })),
       previewMode: 'piece',
       setPreviewMode: (previewMode) => set({ previewMode }),
       assembledMode: 'boxes',
@@ -208,7 +237,6 @@ export const useStore = create<State>()(
       setOnBeds: (onBeds) => set({ onBeds }),
       slicerPrinter: '',
       setSlicerPrinter: (slicerPrinter) => set({ slicerPrinter }),
-      selectedAttractor: null,
       selectAttractor: (selectedAttractor) => set({ ...NOTHING_SELECTED, selectedAttractor }),
       lockBubbles: true,
       setLockBubbles: (lockBubbles) => set({ lockBubbles }),
@@ -221,7 +249,18 @@ export const useStore = create<State>()(
       welcomeOpen: !NO_WELCOME,
       notice: null,
       setName: (name) => set((s) => ({ project: { ...s.project, name: name.slice(0, 80) } })),
-      restoreProject: (project) => set((s) => ({ project, selectedRingPoint: null, selectedAttractor: project.pot.texture.attractors.some((a) => a.id === s.selectedAttractor) ? s.selectedAttractor : null, selectedPoint: s.selectedPoint !== null && s.selectedPoint < project.pot.points.length ? s.selectedPoint : null })),
+      // What was picked stays picked if it is still there.
+      restoreProject: (project) =>
+        set((s) => {
+          const count = s.pickedCurve === 'outline' ? project.pot.points.length : project.pot.footRing.enabled ? project.pot.footRing.points.length : 0
+          return {
+            project,
+            picked: s.picked.filter((i) => i < count),
+            pickedStretch: s.pickedStretch !== null && s.pickedStretch < count - 1 ? s.pickedStretch : null,
+            pickedGuide: project.guides.some((g) => g.id === s.pickedGuide) ? s.pickedGuide : null,
+            selectedAttractor: project.pot.texture.attractors.some((a) => a.id === s.selectedAttractor) ? s.selectedAttractor : null,
+          }
+        }),
       loadProject: (p) => set({ project: normalizeProject(p), ...NOTHING_SELECTED }),
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setUiMode: (uiMode) => set({ uiMode }),
@@ -242,7 +281,7 @@ export const useStore = create<State>()(
           const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
           return withTexture({ ...s.project, mouldType, mould: changeMould(s.project, { airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
-      setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
+      setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, ...(patch.points ? NOTHING_SELECTED : {}) })),
       // Flat cuts let go without a seam fade, so it follows the pattern too, unless you have set it yourself.
       setTexture: (patch) =>
         set((s) => {
@@ -261,44 +300,31 @@ export const useStore = create<State>()(
       setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
       resizePot: (to) => set((s) => withPoints(s.project, resizePoints(s.project.pot.points, to, s.lockProportions))),
-      movePoint: (i, patch) =>
+      editCurve: (curve, change, picks) =>
         set((s) => {
-          const moved = { ...patch, ...(patch.height === undefined ? {} : { height: tenth(patch.height) }), ...(patch.radius === undefined ? {} : { radius: tenth(patch.radius) }) }
-          return withPoints(s.project, s.project.pot.points.map((p, at) => (at === i ? { ...p, ...moved } : p)))
+          const nodes = change(nodesOf(s.project.pot, curve))
+          const limits = curve === 'outline' ? POINTS : RING_POINTS
+          if (nodes.length < limits.min || nodes.length > limits.max) return s
+          return { project: { ...s.project, pot: sanitizePot(withNodes(s.project.pot, curve, nodes)) }, ...(picks ? { ...NOTHING_SELECTED, pickedCurve: curve, picked: picks } : {}) }
         }),
-      addPoint: (at) =>
-        set((s) => {
-          const { points } = s.project.pot
-          if (points.length >= POINTS.max) return s
-          const { height, radius } = at ?? longestGap(points)
-          const i = insertAt(points, height)
-          return { ...withPoints(s.project, [...points.slice(0, i), { height: tenth(height), radius: tenth(radius), weight: 1 }, ...points.slice(i)]), ...NOTHING_SELECTED, selectedPoint: i }
-        }),
-      deletePoint: (i) =>
-        set((s) => (s.project.pot.points.length <= POINTS.min ? s : { ...withPoints(s.project, s.project.pot.points.filter((_, at) => at !== i)), selectedPoint: null })),
-      setFootRing: (patch) => set((s) => ({ ...withRing(s.project, { ...s.project.pot.footRing, ...patch }), ...(patch.enabled === false ? { selectedRingPoint: null } : {}) })),
-      moveRingPoint: (i, patch) =>
-        set((s) => {
-          const { footRing } = s.project.pot
-          const moved = Object.fromEntries(Object.entries(patch).map(([key, mm]) => [key, tenth(mm)]))
-          return withRing(s.project, { ...footRing, points: footRing.points.map((p, at) => (at === i ? { ...p, ...moved } : p)) })
-        }),
-      addRingPoint: (at) =>
-        set((s) => {
-          const { footRing } = s.project.pot
-          const { points } = footRing
-          if (points.length >= RING_POINTS.max) return s
-          const gap = longestGap(points.map((p) => ({ height: p.height, radius: p.inset, weight: 1 })))
-          const { height, inset } = at ?? { height: gap.height, inset: gap.radius }
-          const i = insertRingAt(points, inset)
-          return { ...withRing(s.project, { ...footRing, points: [...points.slice(0, i), { height: tenth(height), inset: tenth(inset) }, ...points.slice(i)] }), ...NOTHING_SELECTED, selectedRingPoint: i }
-        }),
-      deleteRingPoint: (i) =>
-        set((s) => {
-          const { footRing } = s.project.pot
-          return footRing.points.length <= RING_POINTS.min ? s : { ...withRing(s.project, { ...footRing, points: footRing.points.filter((_, at) => at !== i) }), selectedRingPoint: null }
-        }),
-      editAsProfile: () => set((s) => ({ project: { ...s.project, potSource: 'profile', pot: sanitizePot(cupAsPot(s.project)) }, view: 'profile', selectedPoint: null })),
+      deletePicked: () => {
+        const s = useStore.getState()
+        if (s.pickedGuide !== null) s.removeGuide(s.pickedGuide)
+        else if (s.selectedAttractor !== null) s.removeAttractor(s.selectedAttractor)
+        else if (s.picked.length > 0) s.editCurve(s.pickedCurve, (nodes) => nodes.filter((_, i) => !s.picked.includes(i)), [])
+      },
+      setFootRing: (patch) => set((s) => ({ ...withRing(s.project, { ...s.project.pot.footRing, ...patch }), ...(patch.enabled === false && s.pickedCurve === 'ring' ? NOTHING_SELECTED : {}) })),
+      addGuide: (g) => {
+        const { guides } = useStore.getState().project
+        if (guides.length >= MAX_GUIDES) return null
+        const id = `guide-${Date.now().toString(36)}-${guides.length}`
+        set((s) => ({ ...withGuides(s.project, [...s.project.guides, { ...g, id }]), ...NOTHING_SELECTED, pickedGuide: id }))
+        return id
+      },
+      setGuide: (id, patch) => set((s) => withGuides(s.project, s.project.guides.map((g) => (g.id === id ? { ...g, ...patch } : g)))),
+      removeGuide: (id) => set((s) => ({ ...withGuides(s.project, withoutGuide(id, s.project.guides, guideRefs(s.project.pot.points))), pickedGuide: null })),
+      clearGuides: () => set((s) => ({ ...withGuides(s.project, []), pickedGuide: null })),
+      editAsProfile: () => set((s) => ({ project: { ...s.project, potSource: 'profile', pot: sanitizePot(cupAsPot(s.project)) }, view: 'profile', ...NOTHING_SELECTED })),
       setTaperedCup: (patch) =>
         set((s) => ({ project: { ...s.project, taperedCup: sanitizeTaperedCup({ ...s.project.taperedCup, ...patch }) } })),
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
@@ -326,7 +352,7 @@ export const useStore = create<State>()(
         if (mould) for (const [key, was] of old) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, assembledMode: s.assembledMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, assembledMode: s.assembledMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, drafting: s.drafting, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system'
@@ -352,6 +378,7 @@ export const useStore = create<State>()(
           pieceRim: within(PIECE_RIM, p.pieceRim),
           onBeds: p.onBeds === true,
           slicerPrinter: typeof p.slicerPrinter === 'string' ? p.slicerPrinter : '',
+          drafting: sanitizeDrafting(p.drafting),
           welcomeSnoozeUntil,
           welcomeOpen: !NO_WELCOME && welcomeSnoozeUntil === 0,
         }

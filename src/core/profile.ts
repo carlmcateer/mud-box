@@ -1,4 +1,4 @@
-import { sampleNurbs, clampedKnots, evalNurbs } from './nurbs'
+import { sampleCurve, type Corner, type CurveNode } from './curve'
 import type { Profile } from './shape'
 import type { ControlPoint } from './types'
 
@@ -10,12 +10,15 @@ export interface ProfileTable {
   maxRadius: number
   /** False if the curve comes back down on itself, so it has no single radius at some heights. */
   rises: boolean
+  /** How each rounded corner came out, by point. */
+  corners?: Map<number, Corner>
 }
 
-export const PROFILE_SAMPLES = 800
+export const outlineNodes = (points: ControlPoint[]): CurveNode[] => points.map(({ radius, height, ...shape }) => ({ x: radius, y: height, ...shape }))
+export const outlinePoints = (nodes: CurveNode[]): ControlPoint[] => nodes.map(({ x, y, ...shape }) => ({ height: y, radius: x, ...shape }))
 
-export function buildProfile(points: ControlPoint[], samples = PROFILE_SAMPLES): ProfileTable {
-  const curve = sampleNurbs(points.map((p) => ({ x: p.radius, y: p.height, w: p.weight })), samples)
+export function buildProfile(points: ControlPoint[]): ProfileTable {
+  const { points: curve, corners } = sampleCurve(outlineNodes(points))
   let rises = true
   for (let i = 1; i < curve.length; i++) if (curve[i][1] - curve[i - 1][1] < -1e-6) rises = false
   return {
@@ -23,6 +26,7 @@ export function buildProfile(points: ControlPoint[], samples = PROFILE_SAMPLES):
     height: curve.reduce((m, [, z]) => Math.max(m, z), 0),
     maxRadius: curve.reduce((m, [r]) => Math.max(m, r), 0),
     rises,
+    corners,
   }
 }
 
@@ -62,51 +66,4 @@ export function thin(profile: Profile, tolerance: number): Profile {
     spans.push([a, at], [at, b])
   }
   return profile.filter((_, i) => keep[i])
-}
-
-/** Where a new point goes in the list: before the first one higher than it, but never before the foot. */
-export function insertAt(points: ControlPoint[], height: number): number {
-  const i = points.findIndex((p, at) => at > 0 && p.height > height)
-  return i < 0 ? points.length : i
-}
-
-/** Half way along the longest gap between two neighbouring points. */
-export function longestGap(points: ControlPoint[]): { height: number; radius: number } {
-  let [best, at] = [-1, 1]
-  for (let i = 1; i < points.length; i++) {
-    const d = Math.hypot(points[i].height - points[i - 1].height, points[i].radius - points[i - 1].radius)
-    if (d > best) [best, at] = [d, i]
-  }
-  const [a, b] = [points[at - 1], points[at]]
-  return { height: (a.height + b.height) / 2, radius: (a.radius + b.radius) / 2 }
-}
-
-/**
- * Control points whose curve follows an outline closely: `count` places along it are matched, by moving each point by
- * how far the curve misses its place, over and over.
- */
-export function fitPoints(outline: Profile, count: number): ControlPoint[] {
-  const along = [0]
-  for (let i = 1; i < outline.length; i++) along.push(along[i - 1] + Math.hypot(outline[i][0] - outline[i - 1][0], outline[i][1] - outline[i - 1][1]))
-  const total = along[along.length - 1]
-  const at = (share: number): [number, number] => {
-    const d = share * total
-    const i = Math.max(1, along.findIndex((x) => x >= d - 1e-9))
-    const t = (d - along[i - 1]) / Math.max(along[i] - along[i - 1], 1e-9)
-    return [outline[i - 1][0] + t * (outline[i][0] - outline[i - 1][0]), outline[i - 1][1] + t * (outline[i][1] - outline[i - 1][1])]
-  }
-  const degree = Math.min(3, count - 1)
-  const knots = clampedKnots(count, degree)
-  // The place along the curve that each control point pulls on most.
-  const shares = Array.from({ length: count }, (_, i) => knots.slice(i + 1, i + degree + 1).reduce((a, b) => a + b, 0) / degree)
-  const goals = shares.map(at)
-  const p = goals.map(([x, y]) => ({ x, y, w: 1 }))
-  for (let pass = 0; pass < 60; pass++) {
-    const now = shares.map((u) => evalNurbs(p, degree, knots, u))
-    p.forEach((q, i) => {
-      q.x += goals[i][0] - now[i][0]
-      q.y += goals[i][1] - now[i][1]
-    })
-  }
-  return p.map((q) => ({ height: q.y, radius: q.x, weight: 1 }))
 }

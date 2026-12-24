@@ -4,6 +4,7 @@ import { loadManifold, type ManifoldApi } from '../geom/manifold'
 import { useStore } from '../state/store'
 import { defaultProject, defaultTexture, normalizeProject, PRESETS, sanitizeTexture, sideCount } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup } from './mould'
+import { curveShape } from './curve'
 import { castPot } from './pot'
 import { attractorWeight, goesOutward, sharedOut, textureOffset, TEXTURES } from './textures'
 import { checkRelease } from './wall'
@@ -20,7 +21,7 @@ const textured = (texture: Partial<TextureSettings>, points = PRESETS[0].points,
   const d = defaultProject()
   return { ...d, ...patch, pot: { ...d.pot, points, twist, texture: { ...defaultTexture(), image: picture, ...texture } } }
 }
-const cylinder: ControlPoint[] = [0, 40, 80].map((height) => ({ height, radius: 33, weight: 1 }))
+const cylinder: ControlPoint[] = [0, 40, 80].map((height) => ({ height, radius: 33, ...curveShape() }))
 /** Makes side A different from the others. */
 const oneSide: Attractor = { id: 'a', kind: 'point', distanceFromAxis: 33, height: 40, secondDistanceFromAxis: 0, secondHeight: 0, angle: 0, reach: 40, effect: 'fade', strength: 100 }
 const TYPES = TEXTURES.map((t) => t.id).filter((t) => t !== 'none')
@@ -162,7 +163,7 @@ describe('at the ends', () => {
   })
 
   it('the air valve keeps inside the troughs at a narrow foot', () => {
-    const narrow = [[0, 12], [40, 20], [80, 30]].map(([height, radius]) => ({ height, radius, weight: 1 }))
+    const narrow = [[0, 12], [40, 20], [80, 30]].map(([height, radius]) => ({ height, radius, ...curveShape() }))
     for (const amplitude of [2, 3, 4]) {
       const p = textured({ type: 'waves', count: 8, amplitude, footFadeHeight: 0 }, narrow, { mouldType: 'one-piece' })
       const s = buildMouldSolids(api, { ...p, mould: { ...p.mould, airRelease: true }, pot: { ...p.pot, footRing: { ...p.pot.footRing, enabled: false } } })
@@ -315,11 +316,11 @@ describe('attractors', () => {
   it('are never selected along with a point', () => {
     const s = useStore.getState
     s().newProject()
-    s().selectPoint(1)
+    s().pick('outline', [1])
     s().addAttractor(point)
-    expect(s().selectedPoint).toBeNull()
+    expect(s().picked).toEqual([])
     expect(s().selectedAttractor).toBe(s().project.pot.texture.attractors[0].id)
-    s().selectPoint(1)
+    s().pick('outline', [1])
     expect(s().selectedAttractor).toBeNull()
     s().newProject()
   })

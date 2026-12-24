@@ -1,4 +1,6 @@
-import type { FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
+import { curveShape, fromControlPoints, MAX_CORNER, type CurveNode } from './curve'
+import { GUIDE_FROM, MAX_GUIDES } from './guides'
+import type { CurveShape, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -229,15 +231,15 @@ export const DEFAULT_NAME = 'Untitled mould'
 /** Shrinkage a new design starts with, % (docs/plan.md, section 3; still to be tested with a real cast). */
 export const DEFAULT_SHRINKAGE = 12
 
-const points = (...at: [height: number, radius: number][]): ControlPoint[] => at.map(([height, radius]) => ({ height, radius, weight: 1 }))
+const points = (...at: [height: number, radius: number][]): ControlPoint[] => at.map(([height, radius]) => ({ height, radius, ...curveShape() }))
 
 /** Starting shapes, fired mm. Tumbler and Bowl widen all the way up, so they suit a one-piece mould. */
 export const PRESETS: { name: string; suits: 'any mould' | 'a three-part mould'; points: ControlPoint[] }[] = [
-  { name: 'Cup', suits: 'a three-part mould', points: points([0, 25], [25, 35], [55, 33], [80, 30]) },
+  { name: 'Cup', suits: 'a three-part mould', points: points([0, 25], [20, 30.5], [45, 32.5], [80, 30]) },
   { name: 'Tumbler', suits: 'any mould', points: points([0, 30], [40, 35], [80, 40]) },
-  { name: 'Bowl', suits: 'any mould', points: points([0, 25], [10, 42], [35, 56], [60, 62]) },
-  { name: 'Vase', suits: 'a three-part mould', points: points([0, 28], [25, 40], [60, 39], [85, 23], [105, 21], [120, 29]) },
-  { name: 'Bottle', suits: 'a three-part mould', points: points([0, 30], [70, 33], [95, 15], [125, 11], [140, 13]) },
+  { name: 'Bowl', suits: 'any mould', points: points([0, 25], [8, 35], [24, 47.5], [60, 62]) },
+  { name: 'Vase', suits: 'a three-part mould', points: points([0, 28], [40, 38.5], [70, 32], [98, 22.5], [120, 29]) },
+  { name: 'Bottle', suits: 'a three-part mould', points: points([0, 30], [50, 30], [96, 18.5], [128, 12], [140, 13]) },
 ]
 
 export function defaultPot(): PotDesign {
@@ -245,11 +247,11 @@ export function defaultPot(): PotDesign {
 }
 
 /** 6 mm wide and 3 mm deep, curving over to a flat middle with room for the air valve. */
-export const defaultFootRing = (): FootRing => ({ enabled: true, points: [{ height: 0, inset: 6 }, { height: 3, inset: 7 }, { height: 3, inset: 11 }] })
+export const defaultFootRing = (): FootRing => ({ enabled: true, points: [{ height: 0, inset: 6, ...curveShape() }, { height: 3, inset: 7, ...curveShape('rounded', { cornerRadius: 2.5 }) }, { height: 3, inset: 11, ...curveShape() }] })
 
 /** A straight-sided foot ring, as the built-in cup's is. */
 export const ringFrom = (depth: number, width: number): FootRing =>
-  depth < 0.1 ? { ...defaultFootRing(), enabled: false } : { enabled: true, points: [{ height: 0, inset: width }, { height: depth, inset: width + depth * Math.tan(FOOT.recessDraft) }] }
+  depth < 0.1 ? { ...defaultFootRing(), enabled: false } : { enabled: true, points: [{ height: 0, inset: width, ...curveShape() }, { height: depth, inset: width + depth * Math.tan(FOOT.recessDraft), ...curveShape() }] }
 
 /** How many sides a mould pulls apart into, besides its foot. */
 export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'three-part': 2, 'four-part': 3, 'five-part': 4 })[t]
@@ -296,7 +298,7 @@ export function defaultTexture(): TextureSettings {
 }
 
 export function defaultProject(): Project {
-  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
+  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), guides: [] }
 }
 
 /** Relief cuts in a board, and the least plastic left between two, mm. */
@@ -335,17 +337,37 @@ export function sanitizeShape(raw: Partial<TestCupParams> | undefined): TestCupP
 }
 
 /** Fewest and most control points, and the least radius of the foot and rim, which the mould's own parts need. */
-export const POINTS = { min: 2, max: 100, endRadius: 5 }
+export const POINTS = { min: 2, max: 200, endRadius: 5 }
+
+type OldPoint = { height?: unknown; radius?: unknown; inset?: unknown; weight?: unknown }
+/** Saved when points only pulled on the curve: none of them says what kind it is. */
+const isOld = (list: object[]) => list.every((p) => !('kind' in p))
+
+function sanitizeShapeOf(raw: Partial<CurveShape>): CurveShape {
+  const handle = (h: unknown) => {
+    const { across, up } = object<{ across: number; up: number }>(h)
+    return typeof across === 'number' && typeof up === 'number' && Number.isFinite(across) && Number.isFinite(up) ? { across: num(across, 0, -400, 400), up: num(up, 0, -400, 400) } : null
+  }
+  return { kind: oneOf(raw.kind, ['sharp', 'rounded', 'smooth'], 'smooth'), cornerRadius: num(raw.cornerRadius, 2, 0, MAX_CORNER), straight: raw.straight === true, handleIn: handle(raw.handleIn), handleOut: handle(raw.handleOut) }
+}
+
+/** Saved to a thousandth of a mm, which is as good as exact. */
+const tidy = (v: number) => Math.round(v * 1000) / 1000
+const tidyNode = ({ x, y, ...shape }: CurveNode) => {
+  const h = (v: CurveShape['handleIn']) => v && { across: tidy(v.across), up: tidy(v.up) }
+  return { x: tidy(x), y: tidy(y), shape: { ...shape, handleIn: h(shape.handleIn), handleOut: h(shape.handleOut) } }
+}
 
 export function sanitizePoints(raw: unknown): ControlPoint[] {
   const list = (Array.isArray(raw) ? raw : []).filter((p) => p && typeof p === 'object').slice(0, POINTS.max) as Partial<ControlPoint>[]
   if (list.length < POINTS.min) return defaultPot().points
   const last = list.length - 1
-  return list.map((p, i) => ({
-    height: i === 0 ? 0 : num(p.height, 0, i === last ? 20 : 0, 300),
-    radius: num(p.radius, 30, i === 0 || i === last ? POINTS.endRadius : 0.5, 200),
-    weight: num(p.weight, 1, 0.05, 20),
-  }))
+  const place = (p: { height?: unknown; radius?: unknown }, i: number, end: number) => ({ height: i === 0 ? 0 : num(p.height, 0, i === end ? 20 : 0, 300), radius: num(p.radius, 30, i === 0 || i === end ? POINTS.endRadius : 0.5, 200) })
+  if (isOld(list)) {
+    const old = list.map((p, i) => ({ ...place(p, i, last), w: num((p as OldPoint).weight, 1, 0.05, 20) })).map(({ height, radius, w }) => ({ x: radius, y: height, w }))
+    return fromControlPoints(old).map(tidyNode).map(({ x, y, shape }) => ({ height: y, radius: x, ...shape }))
+  }
+  return list.map((p, i) => ({ ...place(p, i, last), ...sanitizeShapeOf(p) }))
 }
 
 export const MAX_ATTRACTORS = 12
@@ -416,7 +438,7 @@ export function sanitizeTwist(raw: unknown): TwistSettings {
   return { degrees: num(t.degrees, 0, -720, 720), easing: oneOf(t.easing, ['linear', 'easeIn', 'easeOut', 'easeInOut'], 'linear') }
 }
 
-export const RING_POINTS = { min: 2, max: 20 }
+export const RING_POINTS = { min: 2, max: 40 }
 
 /** `old` is how the foot ring was saved before it had a curve. */
 function sanitizeFootRing(raw: unknown, old: { footRingDepth?: unknown; footRingWidth?: unknown }): FootRing {
@@ -427,8 +449,14 @@ function sanitizeFootRing(raw: unknown, old: { footRingDepth?: unknown; footRing
   }
   const r = object<FootRing>(raw)
   const list = (Array.isArray(r.points) ? r.points : []).filter((p) => p && typeof p === 'object').slice(0, RING_POINTS.max) as Partial<FootRingPoint>[]
-  const points = list.length < RING_POINTS.min ? d.points : list.map((p, i) => ({ height: i === 0 ? 0 : num(p.height, 0, 0, 40), inset: num(p.inset, 6, FOOT.minRing, 200) }))
-  return { enabled: bool(r.enabled, true), points }
+  const enabled = bool(r.enabled, true)
+  if (list.length < RING_POINTS.min) return { enabled, points: d.points }
+  const place = (p: { height?: unknown; inset?: unknown }, i: number) => ({ height: i === 0 ? 0 : num(p.height, 0, 0, 40), inset: num(p.inset, 6, FOOT.minRing, 200) })
+  if (isOld(list)) {
+    const nodes = fromControlPoints(list.map(place).map(({ height, inset }) => ({ x: inset, y: height, w: 1 })))
+    return { enabled, points: nodes.map(tidyNode).map(({ x, y, shape }) => ({ height: y, inset: x, ...shape })) }
+  }
+  return { enabled, points: list.map((p, i) => ({ ...place(p, i), ...sanitizeShapeOf(p) })) }
 }
 
 export function sanitizePot(raw: Partial<PotDesign> | undefined): PotDesign {
@@ -496,6 +524,16 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
   }
 }
 
+export function sanitizeGuides(raw: unknown): Guide[] {
+  const list = (Array.isArray(raw) ? raw : []).filter((g) => g && typeof g === 'object').slice(0, MAX_GUIDES) as Partial<Guide>[]
+  const guides = list.map((g, i): Guide => {
+    const kind = oneOf<Guide['kind']>(g.kind, ['height', 'radius', 'angle'], 'height')
+    return { id: typeof g.id === 'string' && g.id ? g.id.slice(0, 60) : `guide-${i}`, kind, from: typeof g.from === 'string' ? g.from : '', distance: num(g.distance, 0, -500, 500), degrees: num(g.degrees, 0, -89, 89), asDiameter: g.asDiameter === true }
+  })
+  // Each is measured from an edge, or from an earlier or later guide of its kind.
+  return guides.map((g) => (GUIDE_FROM[g.kind].includes(g.from) || (g.kind !== 'angle' && guides.some((o) => o.id === g.from && o.kind === g.kind && o.id !== g.id)) ? g : { ...g, from: GUIDE_FROM[g.kind][0] }))
+}
+
 /** Clamp every field of anything loaded (storage, files) into a valid project. */
 export function normalizeProject(raw: unknown): Project {
   // Nothing saved is a new design. A saved one is old if fields are missing, and must still build the same mould.
@@ -515,5 +553,6 @@ export function normalizeProject(raw: unknown): Project {
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould, mouldType),
+    guides: sanitizeGuides(r.guides),
   }
 }

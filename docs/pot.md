@@ -22,19 +22,10 @@ of mould. **Cup**, **Vase** and **Bottle** need a mould with sides.
 
 ## Profile view {#profile}
 
-The **Profile** view shows the pot from the side, cut down the middle. The points on the right shape the curve. It starts
-on the first point, at the foot, and ends on the last, at the rim. The points between pull it towards them.
+The **Profile** view is where you draw the pot. Select a point there, and the Form tab shows its exact height, radius and
+kind. **+** adds a point in the middle of the longest stretch.
 
-- **Drag** a point to move it, or select it and type its height and radius in the Form tab.
-- **Double-click** an empty spot to add a point. **+** in the Form tab adds one in the longest gap.
-- **Delete** or the bin removes the selected point.
-- The teal points underneath shape the [foot ring](#foot-ring).
-- **Weight** (Advanced) sets how hard a point pulls. Above 1 brings the curve closer to it.
-
-Everything is drawn at its fired size. The dashed grey outline is the pot's size in the mould. If you chose a fixed box
-size, the dashed red line is its plaster block.
-
-The curve has to keep rising. If it folds back down on itself it turns red, and no mould is made until you move the points.
+[Drawing the profile](./drawing) explains points, corners, snapping and guides.
 
 ## Shrinkage {#shrinkage}
 
@@ -50,8 +41,6 @@ you would a pot, and measure the line again. If it is 88 mm long, your shrinkage
 New designs start at 12 %. A design saved before Mud Box had this setting opens at 0 %, so its mould stays the same. If
 you made it bigger yourself to allow for shrinkage, leave it at 0 %.
 
-If the mould is one-piece, any part of the curve that leans in is red: the plaster would hold the pot there.
-
 ## Twist {#twist}
 
 **Total twist** turns the [texture](./texture) round the pot as it rises. A plain round pot looks the same however far it
@@ -61,7 +50,7 @@ start, the end or both.
 ## Built-in cups {#edit}
 
 Designs made before the Profile view use one of two built-in cups, and keep their own settings. **Edit as a profile**
-turns the cup into a curve you can drag. The shape may change slightly. **Belly** and **foot edge radius** below are
+turns the cup into a line you can drag. The shape may change slightly. **Belly** and **foot edge radius** below are
 only for these cups.
 
 ## Belly {#belly}
@@ -85,12 +74,12 @@ off for a flat underside.
 
 <Clip id="pot.footRing" caption="The underside of the cup, with a deeper foot ring." />
 
-The hollow has its own curve, in teal in the [Profile view](#profile). **Foot close-up** zooms in on it.
+The hollow has its own line, in teal in the [Profile view](./drawing). You draw it with the same tools as the outline.
+**Foot** in the bottom bar zooms in on it.
 
 - The first point is the inner edge of the ring, on the table. The last is where the flat middle starts.
-- **Drag** the points, or select one and type its height and how far in from the edge of the foot it is.
-- **Double-click** near the curve to add a point. **Delete** removes the selected one.
-- **Depth** and **width** change the whole curve at once.
+- In the Form tab, a point's position is measured in from the edge of the foot.
+- **Depth** and **width** change the whole line at once.
 
 The points move with the edge of the foot, so the ring stays the same width when you change the pot. It is kept at least
 3 mm wide. The hollow can't widen on the way up, because it would lock into the plaster.

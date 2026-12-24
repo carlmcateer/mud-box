@@ -4,12 +4,14 @@ import { RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, 
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
-import { castScale, firedOutline, POT_SIZE, ringDepth } from '../core/pot'
-import type { BlockShape, BoxSize, FootStyle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
+import { isEnd, longestStretch, splitStretch, type CurveNode } from '../core/curve'
+import { castScale, firedOutline, nodesOf, POT_SIZE, ringDepth, type CurveId } from '../core/pot'
+import type { BlockShape, BoxSize, FootStyle, Handle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
+import { KindPicker, leastRadius } from './DrawBar'
 import { helpHover, HelpTip } from './HelpCard'
 import { downloadEverything, downloadPiece, downloadPlates, downloadPrototype } from './downloads'
 import { pickSession, saveSession } from './files'
@@ -18,6 +20,7 @@ import { PART_LABEL, pieceLabel, sharingNote } from './labels'
 
 const fmt = (n: number) => n.toFixed(0)
 const round = (n: number) => Math.round(n * 10) / 10
+const hundredth = (n: number) => Math.round(n * 100) / 100
 
 const TABS: { id: SidebarTab; label: string; icon: ReactNode }[] = [
   { id: 'start', label: 'Start', icon: <Flag size={16} /> },
@@ -217,12 +220,83 @@ function SizeSection({ draftAngle }: { draftAngle: number | null }) {
   )
 }
 
-/** Presets and the control points of a drawn pot. */
+const taller = (h: Handle | null, k: number) => h && { ...h, up: h.up * k }
+
+/** The points of the outline, or of the foot ring's curve: exact sizes for the one that is picked. */
+function PointsCard({ curve }: { curve: CurveId }) {
+  const pot = useStore((s) => s.project.pot)
+  const { picked, pickedCurve } = useStore()
+  const { editCurve, pick, clearPicks, deletePicked, setView } = useStore.getState()
+  const ring = curve === 'ring'
+  const nodes = useMemo(() => nodesOf(pot, curve), [pot, curve])
+  const picks = pickedCurve === curve ? picked.filter((i) => nodes[i]) : []
+  const i = picks.length === 1 ? picks[0] : null
+  const point = i === null ? undefined : nodes[i]
+  const limits = ring ? RING_POINTS : POINTS
+  const foot = pot.points[0].radius
+  const set = (patch: Partial<CurveNode>) => editCurve(curve, (n) => n.map((q, k) => (k === i ? { ...q, ...patch } : q)))
+  const name = ring ? 'Foot ring point' : 'Point'
+  return (
+    <div className="rounded-lg border border-line bg-panel-2/60 p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <HelpTip id={ring ? 'form.footRingCurve' : 'form.points'}>
+          <span className="text-xs font-semibold">{point ? `${name} ${i! + 1} of ${nodes.length}` : picks.length > 1 ? `${picks.length} of ${nodes.length} points` : ring ? `Foot ring curve: ${nodes.length} points` : `${nodes.length} points`}</span>
+        </HelpTip>
+        <div className="flex">
+          <Button
+            variant="ghost"
+            title={ring ? 'Add a foot ring point' : 'Add a point'}
+            disabled={nodes.length >= limits.max}
+            onClick={() => {
+              const at = longestStretch(nodes)
+              editCurve(curve, (n) => splitStretch(n, at, 0.5), [at + 1])
+            }}
+          >
+            <Plus size={14} />
+          </Button>
+          <Button variant="ghost" title="Delete what is selected" disabled={picks.length === 0 || nodes.length - picks.length < limits.min} onClick={deletePicked}>
+            <Trash2 size={14} />
+          </Button>
+        </div>
+      </div>
+      {picks.length > 0 ? (
+        <div key={picks.join()} className="space-y-2.5">
+          <KindPicker curve={curve} nodes={nodes} picks={picks} labels />
+          {point && (
+            <>
+              {point.kind === 'rounded' && !isEnd(nodes, i!) && <NumberField label="Corner radius" help="draw.corner" slider={false} unit="mm" value={hundredth(point.cornerRadius)} min={0} max={200} step={0.5} onChange={(cornerRadius) => set({ cornerRadius })} />}
+              <NumberField label="Height" slider={false} unit="mm" value={hundredth(point.y)} min={0} max={ring ? 40 : 300} step={0.5} disabled={i === 0} onChange={(y) => set({ y })} hint={i === 0 ? (ring ? 'The first point is the ring’s inner edge, so it stays at 0.' : 'The first point is the foot, so it stays at 0.') : undefined} />
+              {ring ? (
+                <NumberField label="In from the edge" slider={false} unit="mm" value={hundredth(foot - point.x)} min={FOOT.minRing} max={Math.max(round(foot - 1), FOOT.minRing)} step={0.5} onChange={(v) => set({ x: foot - v })} />
+              ) : (
+                <NumberField label="Radius" slider={false} unit="mm" value={hundredth(point.x)} min={leastRadius(curve, nodes, i!)} max={200} step={0.5} onChange={(x) => set({ x })} />
+              )}
+            </>
+          )}
+          <Button className="w-full" onClick={clearPicks}>
+            Deselect
+          </Button>
+        </div>
+      ) : (
+        <Hint>
+          {ring ? 'Drag the teal points under the pot in the ' : 'Drag the points in the '}
+          <button type="button" className="underline hover:text-fg" onClick={() => setView('profile')}>
+            Profile view
+          </button>
+          , or{' '}
+          <button type="button" className="underline hover:text-fg" onClick={() => (setView('profile'), pick(curve, nodes.map((_, k) => k)))}>
+            select them all
+          </button>
+          .{!ring && ' Double-click there to add one.'}
+        </Hint>
+      )}
+    </div>
+  )
+}
+
+/** Presets and the points of a drawn pot. */
 function ShapeSection() {
-  const points = useStore((s) => s.project.pot.points)
-  const selected = useStore((s) => s.selectedPoint)
-  const { setPot, movePoint, addPoint, deletePoint, selectPoint, setView } = useStore.getState()
-  const point = selected === null ? undefined : points[selected]
+  const { setPot } = useStore.getState()
   return (
     <Section title="Shape" icon={<Spline size={15} />}>
       <div>
@@ -237,41 +311,7 @@ function ShapeSection() {
           ))}
         </div>
       </div>
-      <div className="rounded-lg border border-line bg-panel-2/60 p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <HelpTip id="form.points">
-            <span className="text-xs font-semibold">{point ? `Control point ${selected! + 1} of ${points.length}` : `${points.length} control points`}</span>
-          </HelpTip>
-          <div className="flex">
-            <Button variant="ghost" title="Add a control point" disabled={points.length >= POINTS.max} onClick={() => addPoint()}>
-              <Plus size={14} />
-            </Button>
-            <Button variant="ghost" title="Delete this control point" disabled={!point || points.length <= POINTS.min} onClick={() => deletePoint(selected!)}>
-              <Trash2 size={14} />
-            </Button>
-          </div>
-        </div>
-        {point ? (
-          <div key={selected} className="space-y-2.5">
-            <NumberField label="Height" slider={false} unit="mm" value={round(point.height)} min={0} max={300} step={0.5} disabled={selected === 0} onChange={(v) => movePoint(selected!, { height: v })} hint={selected === 0 ? 'The first point is the foot, so it stays at 0.' : undefined} />
-            <NumberField label="Radius" slider={false} unit="mm" value={round(point.radius)} min={selected === 0 || selected === points.length - 1 ? POINTS.endRadius : 0.5} max={200} step={0.5} onChange={(v) => movePoint(selected!, { radius: v })} />
-            <Adv inUse={point.weight !== 1}>
-              <NumberField label="Weight" help="form.weight" value={point.weight} min={0.1} max={5} step={0.1} onChange={(v) => movePoint(selected!, { weight: v })} />
-            </Adv>
-            <Button className="w-full" onClick={() => selectPoint(null)}>
-              Deselect
-            </Button>
-          </div>
-        ) : (
-          <Hint>
-            Drag the points in the{' '}
-            <button type="button" className="underline hover:text-fg" onClick={() => setView('profile')}>
-              Profile view
-            </button>
-            . Double-click there to add one.
-          </Hint>
-        )}
-      </div>
+      <PointsCard curve="outline" />
     </Section>
   )
 }
@@ -354,9 +394,7 @@ function CupSection({ draftAngle }: { draftAngle: number | null }) {
 function DrawnFootRing() {
   const { enabled, points } = useStore((s) => s.project.pot.footRing)
   const footRadius = useStore((s) => s.project.pot.points[0].radius)
-  const selected = useStore((s) => s.selectedRingPoint)
-  const { setFootRing, moveRingPoint, addRingPoint, deleteRingPoint, selectRingPoint, setView } = useStore.getState()
-  const point = selected === null ? undefined : points[selected]
+  const { setFootRing } = useStore.getState()
   const deepest = useMemo(() => ringDepth(points), [points])
   const most = Math.max(round(footRadius - 1), FOOT.minRing)
   return (
@@ -364,40 +402,9 @@ function DrawnFootRing() {
       <Check label="Foot ring" help="pot.footRing" checked={enabled} onChange={(v) => setFootRing({ enabled: v })} />
       {enabled && (
         <>
-          <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(deepest)} min={0.5} max={15} step={0.5} onChange={(v) => setFootRing({ points: deepest > 0 ? points.map((p) => ({ ...p, height: round((p.height * v) / deepest) })) : points.map((p, i) => ({ ...p, height: i === 0 ? 0 : v })) })} />
+          <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(deepest)} min={0.5} max={15} step={0.5} onChange={(v) => setFootRing({ points: deepest > 0 ? points.map((p) => ({ ...p, height: (p.height * v) / deepest, cornerRadius: (p.cornerRadius * v) / deepest, handleIn: taller(p.handleIn, v / deepest), handleOut: taller(p.handleOut, v / deepest) })) : points.map((p, i) => ({ ...p, height: i === 0 ? 0 : v })) })} />
           <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(points[0].inset)} min={FOOT.minRing} max={most} step={0.5} onChange={(v) => setFootRing({ points: points.map((p) => ({ ...p, inset: round(p.inset + v - points[0].inset) })) })} />
-          <div className="rounded-lg border border-line bg-panel-2/60 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <HelpTip id="form.footRingCurve">
-                <span className="text-xs font-semibold">{point ? `Foot ring point ${selected! + 1} of ${points.length}` : `Foot ring curve: ${points.length} points`}</span>
-              </HelpTip>
-              <div className="flex">
-                <Button variant="ghost" title="Add a foot ring point" disabled={points.length >= RING_POINTS.max} onClick={() => addRingPoint()}>
-                  <Plus size={14} />
-                </Button>
-                <Button variant="ghost" title="Delete this foot ring point" disabled={!point || points.length <= RING_POINTS.min} onClick={() => deleteRingPoint(selected!)}>
-                  <Trash2 size={14} />
-                </Button>
-              </div>
-            </div>
-            {point ? (
-              <div key={selected} className="space-y-2.5">
-                <NumberField label="Height" slider={false} unit="mm" value={round(point.height)} min={0} max={40} step={0.5} disabled={selected === 0} onChange={(v) => moveRingPoint(selected!, { height: v })} hint={selected === 0 ? 'The first point is the ring’s inner edge, so it stays at 0.' : undefined} />
-                <NumberField label="In from the edge" slider={false} unit="mm" value={round(point.inset)} min={FOOT.minRing} max={most} step={0.5} onChange={(v) => moveRingPoint(selected!, { inset: v })} />
-                <Button className="w-full" onClick={() => selectRingPoint(null)}>
-                  Deselect
-                </Button>
-              </div>
-            ) : (
-              <Hint>
-                Drag the teal points under the pot in the{' '}
-                <button type="button" className="underline hover:text-fg" onClick={() => setView('profile')}>
-                  Profile view
-                </button>
-                .
-              </Hint>
-            )}
-          </div>
+          <PointsCard curve="ring" />
         </>
       )}
     </>

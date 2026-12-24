@@ -26,11 +26,49 @@ export interface TaperedCupParams {
   footRadius: number
 }
 
-/** A point that shapes the pot's outline curve. Fired mm; a weight of 1 is a plain curve, and more pulls it closer. */
-export interface ControlPoint {
+/** Which way, and how strongly, a curve leaves a point: an offset from it, fired mm. */
+export interface Handle {
+  across: number
+  up: number
+}
+
+export type PointKind = 'sharp' | 'rounded' | 'smooth'
+
+/** How a curve goes through one of its points (src/core/curve.ts). */
+export interface CurveShape {
+  /** The first and last points of a curve are ends, whatever kind they are. */
+  kind: PointKind
+  /** For a rounded corner, mm. Smaller where there isn't room for it. */
+  cornerRadius: number
+  /** The stretch from here to the next point is a straight line. */
+  straight: boolean
+  /** Towards the point before and the point after. Null is automatic. */
+  handleIn: Handle | null
+  handleOut: Handle | null
+}
+
+/** A point on the pot's outline. Fired mm. */
+export interface ControlPoint extends CurveShape {
   height: number
   radius: number
-  weight: number
+}
+
+/** A line to measure and snap to in the Profile view. It never shapes the mould. Fired mm. */
+export interface Guide {
+  id: string
+  /** Level, at a height; upright, at a distance from the axis; or leaning. */
+  kind: 'height' | 'radius' | 'angle'
+  /**
+   * What `distance` is measured from: 'base' is the table or the axis, 'foot' and 'rim' the pot's own edges, and anything
+   * else is the id of another guide of the same kind. An angled guide goes through the edge of the foot or rim.
+   */
+  from: string
+  /** Up, or away from the axis. */
+  distance: number
+  /** Lean from upright, outwards on the way up. For an angled guide. */
+  degrees: number
+  /** Shown as a diameter. For a radius from the axis. */
+  asDiameter: boolean
 }
 
 export type TextureType = 'none' | 'waves' | 'flutes' | 'facets' | 'bubbles' | 'image'
@@ -107,8 +145,8 @@ export interface TwistSettings {
   easing: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
 }
 
-/** A point that shapes the hollow under the foot. Fired mm. */
-export interface FootRingPoint {
+/** A point on the curve of the hollow under the foot. Fired mm. `across` in its handles is inwards, as `inset` is. */
+export interface FootRingPoint extends CurveShape {
   height: number
   /** In from the edge of the foot, so the ring keeps its width when the pot changes. */
   inset: number
@@ -202,6 +240,8 @@ export interface Project {
   /** The built-in cup for the one-piece mould. */
   taperedCup: TaperedCupParams
   mould: MouldSettings
+  /** Lines to draw by in the Profile view. */
+  guides: Guide[]
 }
 
 /** Indexed triangles, x y z per vertex, mm. */

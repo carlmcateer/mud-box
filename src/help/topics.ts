@@ -14,7 +14,7 @@ export interface HelpTopic {
 
 export const HELP = {
   // Top bar
-  'view.profile': { title: 'Profile view', body: 'The pot from the side, at its fired size. Drag the points to shape it. The dashed outline is the bigger size it has in the mould.', docs: 'pot#profile' },
+  'view.profile': { title: 'Profile view', body: 'The pot from the side, at its fired size. Drag its points, corners and curves to shape it. The dashed outline is the bigger size it has in the mould.', docs: 'drawing' },
   'view.preview': { title: 'Preview', body: 'The finished pot, the plaster mould on its own, or the mould coming off the pot, step by step.', clip: true, docs: 'review-and-export#preview' },
   'preview.piece': { title: 'Finished piece', body: 'The pot at its fired size, hollow, with the wall thickness you set.', docs: 'review-and-export#finished-piece' },
   'preview.wall': { title: 'Wall thickness', body: 'How thick the pot is in the preview, after firing. Slip builds up evenly on the plaster, so the inside follows the outside. It never changes the mould. In real life it depends on how long you leave the slip in.', docs: 'review-and-export#finished-piece' },
@@ -40,9 +40,14 @@ export const HELP = {
   'form.diameter': { title: 'Max diameter', body: 'How wide the finished pot is at its widest, after firing. Changing it scales the whole shape sideways.', docs: 'pot#size' },
   'form.lock': { title: 'Lock proportions', body: 'With this on, changing the height or the diameter scales both together, so the shape stays the same.', docs: 'pot#size' },
   'form.presets': { title: 'Presets', body: 'Ready-made shapes to start from. Each replaces the points you have now. Tumbler and Bowl widen all the way up, so they also suit a one-piece mould.', clip: true, docs: 'pot#presets' },
-  'form.points': { title: 'Control points', body: 'The points pull the curve into shape. It starts at the first one, on the foot, ends at the last one, on the rim, and is drawn towards the ones between.', docs: 'pot#profile' },
+  'form.points': { title: 'Points', body: 'The curve goes through every point, from the foot to the rim. Pick one to set its exact height and radius, or whether it is a corner or part of a smooth curve.', docs: 'drawing#points' },
+  'draw.kind': { title: 'Sharp, rounded or smooth', body: 'Sharp is a hard corner, and two in a row make a straight wall. Rounded cuts the corner with a radius you set. Smooth flows through the point. Alt-click a point to go through all three.', docs: 'drawing#points' },
+  'draw.corner': { title: 'Corner radius', body: 'The radius of the arc across a rounded corner. If there is no room for it, the biggest that fits is used. You can also drag the round handle inside the corner.', docs: 'drawing#curvature' },
+  'draw.grid': { title: 'Grid', body: 'Points you drag land on whole steps of this size. Hold ⌘ or Ctrl while dragging to place one freely.', docs: 'drawing#snapping' },
+  'draw.align': { title: 'Align', body: 'Points you drag catch when they are level with another point, or straight above or below one. A dashed line shows which. Shift keeps a drag level or upright.', docs: 'drawing#snapping' },
+  'draw.guides': { title: 'Rulers and guides', body: 'Drag a guide out of a ruler: from the top for a height, from the left for a radius. Click its label to type an exact distance, and choose what it is measured from. Points snap to guides. Drag one back onto the ruler to delete it.', docs: 'drawing#guides' },
+  'draw.zoom': { title: 'Zoom', body: 'Scroll or pinch to zoom in where the pointer is, and hold Space and drag to move about. Fit shows the whole pot again.', docs: 'drawing#view' },
   'form.footRingCurve': { title: 'Foot ring curve', body: 'The points shape the hollow under the foot, from the inner edge of the ring up to a flat middle. They move with the edge of the foot, so the ring keeps its width.', docs: 'pot#foot-ring' },
-  'form.weight': { title: 'Weight', body: 'How hard a point pulls on the curve. Above 1 brings the curve closer to the point; below 1 lets it run straighter past.', docs: 'pot#profile' },
   'form.twist': { title: 'Twist', body: 'Turns the texture round the pot as it rises. A minus number turns it the other way. The fades at the seams stay where they are.', docs: 'pot#twist' },
   'form.twistBuildUp': { title: 'Build-up', body: 'Even turns at the same rate all the way up. In starts slowly, Out ends slowly, and In-out does both.', docs: 'pot#twist' },
   'form.edit': { title: 'Edit as a profile', body: 'Turns this built-in cup into a curve with points you can drag. The curve follows the cup closely, but the shape may change slightly.', docs: 'pot#edit' },
