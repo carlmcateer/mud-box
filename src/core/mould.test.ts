@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
-import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAT } from './defaults'
+import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAM, SEAT } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, reliefCutPositions, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
@@ -224,7 +224,8 @@ describe.each([
   it('fit together with no clashes, and leave the plaster clear', () => {
     for (const s of get().pours) {
       const all = [s.board, ...(s.plug ? [s.plug] : []), ...s.walls, ...s.clips, ...s.handles, s.poured]
-      all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(0.01)))
+      // The plug's pips press lightly into its channel.
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(a === s.board && b === s.plug ? 1 : 0.01)))
     }
   })
 
@@ -427,12 +428,36 @@ describe.each([
     }
   })
 
+  it('each wall clicks onto the board: ribs that sit free in their notches and must spring to leave them', () => {
+    for (const s of get().pours)
+      for (const [i, wall] of s.walls.entries()) {
+        expect(overlap(wall, s.board)).toBeLessThan(0.001)
+        expect(moved(wall, [(i === 0 ? -1 : 1) * 1, 0, 0], (m) => overlap(m, s.board))).toBeGreaterThan(0.2)
+        // No plaster gets into a notch: the board's top edge is whole.
+        const top = using(s.board.trimByPlane([0, 1, 0], -0.05), (m) => m.boundingBox())
+        const below = using(s.board.trimByPlane([0, -1, 0], 0.05), (m) => m.boundingBox())
+        expect(top.max[2]).toBeLessThanOrEqual(below.max[2] + 1e-6)
+      }
+  })
+
+  it('the walls key into each other along the seam: a tongue in a groove, all the way up', () => {
+    for (const s of get().pours) {
+      const [a, b] = s.walls
+      expect(a.boundingBox().max[0]).toBeCloseTo(SEAM.height, 3)
+      expect(b.boundingBox().min[0]).toBeCloseTo(-SEAM.height, 3)
+      for (const d of [-0.5, 0.5]) expect(moved(a, [0, 0, d], (m) => overlap(m, b))).toBeGreaterThan(1)
+    }
+  })
+
   it('come apart after the pour: walls slide off sideways, then the plaster lifts off the board', () => {
     for (const s of get().pours) {
-      const rest = api.Manifold.union([s.board, s.poured])
       for (const [i, wall] of s.walls.entries())
-        for (const d of [0.1, 1, 3, 10, 30, 80]) expect(moved(wall, [(i === 0 ? -1 : 1) * d, 0, 0], (m) => overlap(m, rest))).toBeLessThan(0.01)
-      rest.delete()
+        for (const d of [0.1, 1, 3, 10, 30, 80]) {
+          const by = (from: Manifold) => moved(wall, [(i === 0 ? -1 : 1) * d, 0, 0], (m) => overlap(m, from))
+          expect(by(s.poured)).toBeLessThan(0.01)
+          // The snap ribs rub along the edge until they are past it.
+          expect(by(s.board)).toBeLessThan(d === 80 ? 0.01 : 0.5 * s.floorThickness)
+        }
       for (const d of [0.1, 1, 5, 20, 60]) expect(moved(s.poured, [0, d, 0], (m) => overlap(m, s.board))).toBeLessThan(0.01)
     }
   })
@@ -509,6 +534,8 @@ describe('the number of relief cuts', () => {
     expect(normalizeProject({ mould: { reliefCutCount: 99 } }).mould.reliefCutCount).toBe(9)
     expect(normalizeProject({ mould: { reliefCutCount: 2.4 } }).mould.reliefCutCount).toBe(2)
     expect(normalizeProject({ mould: {} }).mould.reliefCutCount).toBe(3)
+    expect(normalizeProject({ mouldType: 'one-piece', mould: {} }).mould.reliefCutCount).toBe(0)
+    expect(at(0)).toEqual([])
   })
   it.each([
     ['one-piece', 1], ['one-piece', 2], ['one-piece', 9], ['three-part', 2], ['three-part', 4], ['three-part', 9], ['four-part', 2], ['four-part', 6], ['five-part', 3], ['five-part', 9],
@@ -722,7 +749,10 @@ describe.each([
     // Pressed down it meets its seat at once; sideways too; lifting it is free.
     expect(moved(plug, [0, -0.2, 0], (m) => overlap(m, p.board))).toBeGreaterThan(1)
     expect(moved(plug, [0.3, 0, 0], (m) => overlap(m, p.board))).toBeGreaterThan(0.1)
-    for (const d of [0.1, 1, 3, 20]) expect(moved(plug, [0, d, 0], (m) => overlap(m, p.board))).toBeLessThan(0.01)
+    // Its pips grip the channel, so it can't float, and that is all that holds it.
+    expect(overlap(plug, p.board)).toBeGreaterThan(0.001)
+    for (const d of [0, 0.1, 1, 3]) expect(moved(plug, [0, d, 0], (m) => overlap(m, p.board))).toBeLessThan(1)
+    expect(moved(plug, [0, 20, 0], (m) => overlap(m, p.board))).toBeLessThan(0.01)
     // Plaster covers it all, so nothing but the plug is in the way of the air.
     expect(moved(plug, [0, 0.1, 0], (m) => overlap(m, p.poured))).toBeGreaterThan(0.1 * Math.PI * (AIR.radius - 1) ** 2)
   })
@@ -861,7 +891,7 @@ describe('shrinkage', () => {
   it('leaves designs saved before it was added as they were', () => {
     for (const { raw, built } of old) {
       // Every kind of mould started with an air valve then, and saved it.
-      const p = normalizeProject({ ...raw, mould: { airRelease: true, ...(raw as { mould?: object }).mould } })
+      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, reliefCutCount: 3, ...(raw as { mould?: object }).mould } })
       expect(p.shrinkagePercent).toBe(0)
       const s = buildMouldSolids(api, p)
       // Recorded to 0.1 mm³. The keys have moved, so what carries them may differ by rounding: a few mm³ in a litre.
@@ -870,10 +900,10 @@ describe('shrinkage', () => {
       near(s.cavity.volume(), built.cavity)
       // The keys have moved since, but each pair of sides still has as many bumps as hollows.
       near(sides.reduce((sum, x) => sum + x.plaster.volume(), 0), built.plaster, 10)
-      // The relief cuts are spaced differently now, which changes the back of the board only.
+      // The relief cuts, the bead, the snaps and the seam have changed since, which the plaster never sees.
       near(sides.reduce((sum, x) => sum + x.board.volume(), 0) / built.boards, 1, 0.05)
-      if (built.foot.length) [s.pours[2].plaster, s.pours[2].board].forEach((x, i) => near(x.volume(), built.foot[i]))
-      s.print.filter((x) => x.kind !== 'board').forEach((x, i) => near(x.solid.volume(), built.walls[i]))
+      if (built.foot.length) [s.pours[2].plaster, s.pours[2].board].forEach((x, i) => near(x.volume() / built.foot[i], 1, i === 0 ? 0.0001 : 0.05))
+      s.print.filter((x) => x.kind !== 'board').forEach((x, i) => near(x.solid.volume() / built.walls[i], 1, 0.05))
       deleteSolids(s)
     }
   }, 30_000)

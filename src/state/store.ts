@@ -219,9 +219,11 @@ export const useStore = create<State>()(
           const { texture } = s.project.pot
           const [was, now] = [defaultFades(s.project.mouldType), defaultFades(mouldType)]
           const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
-          const { airRelease } = s.project.mould
-          const air = airRelease === defaultMould(s.project.mouldType).airRelease ? defaultMould(mouldType).airRelease : airRelease
-          return withTexture({ ...s.project, mouldType, mould: sanitizeMould({ ...s.project.mould, airRelease: air }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+          // What starts differently for a one-piece mould follows the kind, unless you changed it.
+          const [mould, before, after] = [s.project.mould, defaultMould(s.project.mouldType), defaultMould(mouldType)]
+          const airRelease = mould.airRelease === before.airRelease ? after.airRelease : mould.airRelease
+          const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
+          return withTexture({ ...s.project, mouldType, mould: sanitizeMould({ ...mould, airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
       setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
       setTexture: (patch) => set((s) => withTexture(s.project, patch)),
@@ -285,14 +287,19 @@ export const useStore = create<State>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 3,
+      version: 4,
       // Anyone still on an old default moves to the current one: the wall since version 1, the board and keys since 2,
-      // and the air valve, which was on for every kind of mould, since 3.
+      // the air valve, which was on for every kind of mould, since 3, and the board and clips (loose in a real print) and
+      // the relief cuts of a one-piece mould since 4.
       migrate: (saved, version) => {
         const p = saved as { project?: { mouldType?: string; mould?: Record<string, number | boolean> } } | undefined
         const mould = p?.project?.mould
-        const old = { ...(version < 1 ? { boxWallThickness: 1.2 } : {}), ...(version < 2 ? { boxFloorThickness: 3, keyDepth: 3 } : {}), ...(p?.project?.mouldType === 'one-piece' ? {} : { airRelease: true }) }
-        if (mould) for (const [key, was] of Object.entries(old)) if (mould[key] === was) delete mould[key]
+        const old: [string, number | boolean][] = [['boxFloorThickness', 4], ['clipClearance', 0.15]]
+        if (p?.project?.mouldType === 'one-piece') old.push(['reliefCutCount', 3])
+        if (version < 1) old.push(['boxWallThickness', 1.2])
+        if (version < 2) old.push(['boxFloorThickness', 3], ['keyDepth', 3])
+        if (version < 3 && p?.project?.mouldType !== 'one-piece') old.push(['airRelease', true])
+        if (mould) for (const [key, was] of old) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
       partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, assembledMode: s.assembledMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),

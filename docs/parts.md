@@ -13,7 +13,7 @@ Each clip is two pieces, printed different ways up so that each is strong where 
 - the **handle** prints flat. Push it down through the jaw until it snaps.
 
 **Clip clearance** is the gap between a clip and its rail. Printers differ: raise it if the clips are hard to slide on,
-lower it if they are loose.
+lower it if they are loose. It starts at 0.05 mm, a snug fit.
 
 The end of each handle is also a **key**. Push it into the slots in the seam between the walls and turn it gently, like a
 screwdriver, to spread them.
@@ -27,6 +27,9 @@ them down, so you need no brim in your slicer. Cut them off flush after printing
 
 Wet plaster can grip the board by suction. The air valve is a loose plug in the foot of the cup, held shut by the weight
 of the plaster. Blow air in from under the board and it lifts, and the air spreads between the plaster and the plastic.
+
+Small pips on the plug's stem grip the hole lightly, so it doesn't float up while you pour. It should push in with a finger.
+If it is stiff, sand the pips.
 
 It is on to begin with for a one-piece mould, and off for a mould with sides.
 
@@ -42,13 +45,21 @@ Read [Using the air release](./pouring-and-casting#air) before you try it.
 ## Board and walls {#board-and-walls}
 
 *Advanced.* **Wall thickness**: thicker walls bow less under wet plaster, thinner ones print faster and flex off more
-easily. **Board thickness**: some boards come out thicker than this, to hold the foot or the keys.
+easily. **Board thickness**: some boards come out thicker than this, to hold the foot or the keys. A thinner board has a smaller bead
+round its edge.
+
+The pieces locate each other:
+
+- a V-shaped **bead** round the board sits in a groove in the walls;
+- a small **rib** near each end of a wall clicks into a notch in the board's edge;
+- a **tongue** up one end of each wall fits a groove in the other, which lines the seam up and helps keep plaster in.
 
 ## Relief cuts {#relief-cuts}
 
-Slots in the back of the board, so you can flex it off the set plaster. A foot board has none.
+Slots in the back of the board, so you can flex it off the set plaster. A foot board has none, and nor does a one-piece mould to
+begin with: its air valve does the job.
 
-**Number of cuts** is 1 to 9, and 3 to start with. They are evenly spaced across the board: one is in the middle, two are each a
+**Number of cuts** is 0 to 9, and 3 to start with in a mould with sides. They are evenly spaced across the board: one is in the middle, two are each a
 third of the way in from the edge, three are at the quarters, and so on. More cuts bend more easily, but the board is less stiff
 under wet plaster. A narrow board gets fewer if there is no room for them all.
 

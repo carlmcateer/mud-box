@@ -551,7 +551,7 @@ function PartsTab() {
   return (
     <>
       <Section title="Clips" icon={<Paperclip size={15} />} help="parts.clips">
-        <NumberField label="Clip clearance" help="parts.clipClearance" unit="mm" value={mould.clipClearance} min={0.05} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} />
+        <NumberField label="Clip clearance" help="parts.clipClearance" unit="mm" value={mould.clipClearance} min={0} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} />
         <Check label="Brim ears" help="parts.brimEars" checked={mould.clipBrimEars} onChange={(v) => setMould({ clipBrimEars: v })} />
       </Section>
       <Section title="Air release" icon={<Wind size={15} />} help="parts.airRelease">
@@ -581,7 +581,7 @@ function PartsTab() {
         <Adv inUse={changed(mould, 'reliefSkin')}>
           <NumberField label="Skin" help="parts.relief" unit="mm" value={round(mould.reliefSkin)} min={0.4} max={round(mould.boxFloorThickness - 0.5)} step={0.1} onChange={(v) => setMould({ reliefSkin: v })} />
         </Adv>
-        <Hint>Evenly spaced across each {onePiece ? 'board' : 'side board'}{onePiece ? '' : '. The foot board has none'}.</Hint>
+        <Hint>{mould.reliefCutCount === 0 ? 'None, so the board stays stiff.' : `Evenly spaced across each ${onePiece ? 'board.' : 'side board. The foot board has none.'}`}</Hint>
       </Section>
     </>
   )

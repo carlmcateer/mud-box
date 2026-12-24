@@ -106,6 +106,9 @@ Part of that piece isn't joined to the rest. Usually two settings are fighting e
 
 ## Printing {#printing}
 
+**A wall won't click onto the board.** Clean any strings or blobs out of the notches in the board's edge and the groove in the wall.
+A light rub with sandpaper on the wall's small ribs makes it easier.
+
 **The clips won't slide on, or are loose.** Change the [clip clearance](./parts#clips) by 0.05 mm and print one jaw to
 test it.
 
@@ -116,7 +119,8 @@ test it.
 **Plaster leaks at the seams.** Check that the clips are pushed right down and the board's bead is in its groove. Seal
 small gaps with a little petroleum jelly or soft clay.
 
-**The plaster won't come off.** Pull the walls sideways, not up. Flex the board along its relief cuts. Next time, use more
+**The plaster won't come off.** Pull the walls sideways, not up. Use the [air release](./parts#air-release), or flex the board along its relief cuts. A one-piece mould has no
+[relief cuts](./parts#relief-cuts) unless you add them. Next time, use more
 mould release.
 
 **The sides won't close.** Look for plaster crumbs in the key hollows. If they are clean, raise the

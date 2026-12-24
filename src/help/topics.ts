@@ -89,7 +89,7 @@ export const HELP = {
   // Parts
   'parts.walls': { title: 'Wall thickness', body: 'Thickness of the plastic walls that hold the plaster. Thicker walls bow less; thinner ones print faster and flex off more easily.', docs: 'parts#board-and-walls' },
   'parts.board': { title: 'Board thickness', body: 'Thickness of the plastic board that carries the shape of the cup. Some boards come out thicker, to hold the foot or the keys.', docs: 'parts#board-and-walls' },
-  'parts.reliefCount': { title: 'Number of relief cuts', body: 'Slots in the back of each board, evenly spaced: one is in the middle, two are a third of the way in from each side, and so on. More of them make the board easier to flex, but less stiff under wet plaster.', docs: 'parts#relief-cuts' },
+  'parts.reliefCount': { title: 'Number of relief cuts', body: 'Slots in the back of each board, evenly spaced: one is in the middle, two are a third of the way in from each side, and so on. More of them make the board easier to flex, but less stiff under wet plaster. 0 leaves them out.', docs: 'parts#relief-cuts' },
   'parts.relief': { title: 'Relief cuts', body: 'Slots in the back of the board, so you can flex it off the set plaster. The skin is the plastic left over each cut: thinner bends more easily, but may leak.', docs: 'parts#relief-cuts' },
   'parts.clips': { title: 'Clips', body: 'Each clip slides down a rail to hold the walls together. Once the plaster has set, pull them up by their handles.', clip: true, docs: 'parts#clips' },
   'parts.clipClearance': { title: 'Clip clearance', body: 'The gap between a clip and its rail. Printers differ: raise it if the clips are hard to slide on, lower it if they are loose.', docs: 'parts#clips' },

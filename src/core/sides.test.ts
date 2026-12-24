@@ -91,7 +91,8 @@ describe.each(SIDED)('a %s mould', (mouldType) => {
           expect(low.position[1] - top.position[1], `x ${at.toFixed(1)}, z ${z.toFixed(1)}`).toBeLessThan(0.05)
         }
       // The walls slide off sideways, then the plaster lifts straight off its board.
-      expect(after(side.walls[0], [-3, 0, 0], side.board)).toBeLessThan(1)
+      // Only their snap ribs rub along the board's edge.
+      expect(after(side.walls[0], [-3, 0, 0], side.board)).toBeLessThan(3)
       for (const up of [0.5, 5, 40]) expect(after(side.plaster, [0, up, 0], side.board)).toBeLessThan(1)
       kit.delete()
       deleteSolids(s)

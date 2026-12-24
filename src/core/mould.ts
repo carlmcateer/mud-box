@@ -99,7 +99,7 @@ export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, 
  */
 export function reliefCutPositions(half: number, { reliefCutCount, reliefCutWidth }: Pick<Project['mould'], 'reliefCutCount' | 'reliefCutWidth'>): number[] {
   const room = Math.floor((2 * half) / (reliefCutWidth + RELIEF_CUTS.between)) - 1
-  const count = Math.max(1, Math.min(reliefCutCount, room))
+  const count = Math.min(reliefCutCount, Math.max(1, room))
   return Array.from({ length: count }, (_, i) => half * ((2 * (i + 1)) / (count + 1) - 1))
 }
 

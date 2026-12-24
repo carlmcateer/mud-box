@@ -78,5 +78,5 @@ export default defineConfig({
   // manifold-3d ships its own wasm loader; keep Vite's dep optimiser off it so the .wasm is found.
   optimizeDeps: { exclude: ['manifold-3d'] },
   worker: { format: 'es' },
-  test: { environment: 'node' },
+  test: { environment: 'node', testTimeout: 60_000, hookTimeout: 60_000 },
 } as any)

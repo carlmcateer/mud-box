@@ -1,6 +1,6 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { AIR, CLIP, PRY, RAIL, SEAT } from './defaults'
+import { AIR, CLIP, PRY, RAIL, SEAM, SEAT, SNAP } from './defaults'
 import { revolve, REVOLVE_SEGMENTS, type Profile } from './shape'
 import type { BlockShape, MouldSettings } from './types'
 
@@ -180,12 +180,43 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
 
   // --- Board -----------------------------------------------------------------------------------------------------
   /** How far the bead stands out, held to what the walls have room for. */
-  const bead = Math.min(SEAT.bead, (bottom + w) / 3)
+  const bead = Math.max(0.3, Math.min(SEAT.bead, floor / 2 - SEAT.land, bottom + w - SEAT.behind))
   /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead. */
   const boardEdge = (gap: number, y0: number, y1: number) => {
     const at = (inset: number, y: number) => outlineAt(bottom + gap + inset, y, squareEnds)
     const edge = tmp(loft(at(0, y0), at(0, y1)).add(loft(at(0, -floor / 2 - bead), at(-bead, -floor / 2), at(0, -floor / 2 + bead))))
     return squareEnds && gap > 0 ? tmp(edge.intersect(box([-halfWidth, y0 - 1, zMin + gap], [halfWidth, y1 + 1, zMax - gap]))) : edge
+  }
+
+  /**
+   * The ribs that click the walls onto the board, or with `gap` the notches they go into: one near each end of each
+   * wall. They follow the edge, bead and all, and end just under the board's top so no plaster gets in.
+   */
+  const snaps = (gap: number, sides: number[]) => {
+    const [d, top, mid] = [Math.min(SNAP.at, halfWidth * SNAP.share), -SNAP.below, (zMin + zMax) / 2]
+    const over = 0.3
+    /** Where the wall's inside is at the high-z end, at x and y. */
+    const face = (x: number, y: number) => {
+      const ring = blockOutline(foot, chamfer, bottom - Math.max(0, bead - Math.abs(y + floor / 2)), squareEnds)
+      let z = -Infinity
+      ring.forEach(([x0, z0], i) => {
+        const [x1, z1] = ring[(i + 1) % ring.length]
+        if (x0 !== x1 && Math.min(x0, x1) <= x && x <= Math.max(x0, x1)) z = Math.max(z, z0 + ((z1 - z0) * (x - x0)) / (x1 - x0))
+      })
+      return z
+    }
+    const low = -floor - (gap > 0 ? OVERCUT : 0)
+    const heights = [low, -floor / 2 - bead, -floor / 2, -floor / 2 + bead, top - SNAP.height, top + over].filter((y) => y <= top + over).sort((a, b) => a - b)
+    const ring = (x: number, y: number): Vec3[] => {
+      const h = Math.min(SNAP.height, top - y)
+      const t = h + over
+      return [[x - t, y, face(x - t, y) + over - gap], [x + t, y, face(x + t, y) + over - gap], [x, y, face(x, y) - h - gap]]
+    }
+    return sides.flatMap((side) => {
+      const x = side * d
+      const high = tmp(Manifold.union(heights.slice(1).flatMap((y, i) => (y - heights[i] > 1e-6 ? [loft(ring(x, heights[i]), ring(x, y))] : []))))
+      return [high, tmp(tmp(tmp(high.translate([0, 0, -mid])).mirror([0, 0, 1])).translate([0, 0, mid]))]
+    })
   }
 
   /**
@@ -210,7 +241,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     if (air || dips.length > 0) reach = tmp(Manifold.difference([reach, ...(air ? [air.column] : []), ...dips]))
     const c = m.reliefCutWidth / 2
     const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
-    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(air ? [air.bore] : [])]))
+    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...snaps(SNAP.gap, [-1, 1]), ...(air ? [air.bore] : [])]))
   }
 
   /**
@@ -248,7 +279,14 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const half = AIR.finThickness / 2
     const fins = [box([-reachIn, stemLow, -half], [reachIn, seatLow + 0.5, half]), box([-half, stemLow, -reachIn], [half, seatLow + 0.5, reachIn])]
     const wide = Math.max(radius, mouth) + AIR.surround
-    return { bore, plug: tmp(Manifold.union([head, ...fins])), column: turned([[wide, -floor - 2], [wide, face + 2]]) }
+    // Four small pips on the fins press on the channel, so the plug stays put until the air pushes it out.
+    const pipAt = (stemLow + channelTop) / 2
+    const [grip, run] = [c + AIR.grip, Math.min(1.5, (channelTop - stemLow) / 2 - 0.2)]
+    const pips = [box([-grip, pipAt - 0.4, -half], [grip, pipAt + 0.4, half]), box([-half, pipAt - 0.4, -grip], [half, pipAt + 0.4, grip])].map((pip, i) => {
+      const tip = (y: number): Vec3[] => [-1, 1].flatMap((a) => [-half, half].map((b): Vec3 => (i === 0 ? [a * (reachIn - 0.01), y, b] : [b, y, a * (reachIn - 0.01)])))
+      return tmp(Manifold.hull([pip, loft(tip(pipAt - run), tip(pipAt + run))]))
+    })
+    return { bore, plug: tmp(Manifold.union([head, ...fins, ...pips])), column: turned([[wide, -floor - 2], [wide, face + 2]]) }
   }
 
   // --- Walls -----------------------------------------------------------------------------------------------------
@@ -279,9 +317,20 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const flip = (x: Manifold) => tmp(tmp(x.translate([0, 0, -zc])).mirror([0, 0, 1])).translate([0, 0, zc])
   const railLow = tmp(flip(railHigh))
   const pourCut = inside(-floor - 1, full + 1)
-  const wallLeftA = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow])), pourCut, boardEdge(0, -floor - 1, 0)]))
-  // The right wall is its mirror image, which is the same piece turned round: the block is symmetrical end to end.
-  const wallRightA = tmp(wallLeftA.mirror([1, 0, 0]))
+  /** The V at the seam, reaching `h` past it from the left wall, up the whole wall and `past` its ends. */
+  const seamV = (h: number, past: number) => {
+    const [y0, y1, at] = [-floor - past, full + past, zMax + w + SEAM.at]
+    // It starts inside the flange, so the two are one piece.
+    const ring = (y: number): Vec3[] => [[-0.5, y, at - h], [-0.5, y, at + h], [0, y, at - h], [0, y, at + h], [h, y, at]]
+    return loft(ring(y0), ring(y1))
+  }
+  const tongue = seamV(SEAM.height, 0)
+  // The other wall's tongue, turned round: it comes in from the right at the low-z end.
+  const grooveCut = tmp(flip(tmp(seamV(SEAM.height + SEAM.gap, OVERCUT).mirror([1, 0, 0]))))
+  const shell = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow])), pourCut, boardEdge(0, -floor - 1, 0), grooveCut]))
+  const wallLeftA = tmp(Manifold.union([shell, tongue, ...snaps(0, [-1])]))
+  // The right wall is the same piece turned round: the block is symmetrical end to end.
+  const wallRightA = tmp(tmp(tmp(wallLeftA.translate([0, 0, -zc])).rotate([0, 180, 0])).translate([0, 0, zc]))
 
   // --- Clips -----------------------------------------------------------------------------------------------------
   // Clip space: x across the joint, y up the rail, z out from the wall.

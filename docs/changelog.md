@@ -13,7 +13,12 @@ What changed in each version of Mud Box, newest first. Your version number is in
 - **Bigger edge chamfers** on one-piece moulds, which were held to the size that suits a mould with keys. Making the plaster thin and
   then thick again no longer leaves the chamfer and keys small.
 - **Bambu Lab H2D** is a printer size, with its own 350 × 320 mm bed.
-- **Relief cuts**: choose how many each side board has, from 1 to 9, evenly spaced.
+- **A tighter box**, after the first real print. **Print the whole box again**: new pieces don't fit older ones.
+  - The V round the board is much bigger, 5 mm wide and 2.5 mm deep, on a board that is now 6 mm thick.
+  - Each wall clicks onto the board.
+  - A tongue and groove lines up the two walls at the seam and helps keep plaster in.
+  - Clips fit 0.1 mm closer, and the air valve's plug fits closer and grips lightly, so it can't float up.
+- **Relief cuts**: choose how many each side board has, up to 9, evenly spaced. One-piece moulds start with none.
 - **The air valve is off to begin with** for a mould with sides. Turn it on in **Parts**. One-piece moulds keep it. If you had it on for
   a mould with sides, check it: this update turned it off.
 - **Plastic prototype**: download the finished pot at its fired size, to print and hold before you make the mould.

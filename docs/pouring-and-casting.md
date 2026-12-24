@@ -8,9 +8,11 @@ will grip the plastic.
 ## Put the box together {#assemble}
 
 1. Push a handle down through each clip jaw until it snaps. Cut off any brim ears.
-2. Close the two walls round the board. The bead round the edge of the board sits in the groove in the walls.
+2. Push the two walls onto the board from either side, until each one clicks. The bead round the board sits in the groove in the
+   walls, and the tongue on the end of each wall goes into the groove in the other.
 3. Slide a clip down each rail.
-4. If the board has an air valve, smear the plug and its seat with petroleum jelly and press it in flush.
+4. If the board has an air valve, smear the plug and its seat with petroleum jelly and press it in flush. It should stay put when you tip
+   the board.
 5. Apply the mould release.
 
 ## Mix and pour {#mixing}
@@ -31,7 +33,7 @@ Wait until the plaster has set hard and cooled.
 1. Pull the clips up by their handles.
 2. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
 3. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift.
-4. Lift the plaster off the board. If it grips, flex the board along its relief cuts, or use the air release.
+4. Lift the plaster off the board. If it grips, use the air release, or flex the board along its relief cuts if it has them.
 5. Sand the raised back down to the edge of the chamfer.
 
 Let the plaster dry fully before you cast. A damp mould won't draw water out of the slip.

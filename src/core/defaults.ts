@@ -22,15 +22,18 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     boxSize: 'fit',
     // 2 mm: about what reference moulds that come apart well use.
     boxWallThickness: 2,
-    boxFloorThickness: 4,
+    // 6 mm leaves room for a V round its edge that holds: at 4 mm the first real print was loose.
+    boxFloorThickness: 6,
     keyRadius: 6,
     keyDepth: 2.4,
     keyClearance: 0.3,
     keyInset: 15,
-    clipClearance: 0.15,
+    // 0.15 was loose on the first real print.
+    clipClearance: 0.05,
     clipBrimEars: true,
     reliefCutWidth: 1,
-    reliefCutCount: 3,
+    // A one-piece block comes off with its air valve.
+    reliefCutCount: mouldType === 'one-piece' ? 0 : 3,
     reliefSkin: 1.2,
     edgeChamfer: 5,
     sandingAllowance: 5,
@@ -129,9 +132,22 @@ export const EARS = { radius: 9, thickness: 0.4, out: 3, overlap: 0.5 }
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
  * groove in them, so it can't drop out, lift or shift once the walls are clipped. Either wall still slides straight
- * off sideways. `fit` is the gap all round and `bead` how far the bead stands out.
+ * off sideways. `fit` is the gap all round and `bead` how far the bead stands out, at most: it leaves `land` of straight
+ * edge above and below it, and `behind` of wall.
  */
-export const SEAT = { fit: 0.2, bead: 1 }
+export const SEAT = { fit: 0.2, bead: 2.5, land: 0.5, behind: 1.2 }
+
+/**
+ * What clicks each wall home on the board: an upright rib inside each of its ends, `height` high with 45° flanks, that
+ * springs into a notch in the board's edge. `at` is how far from the seam it is, or this share of a small block's half width.
+ */
+export const SNAP = { height: 0.7, gap: 0.3, at: 10, share: 0.25, below: 0.4 }
+
+/**
+ * The V where the two walls meet: a tongue up one end of each wall and a groove up the other, so both are the same
+ * piece. `at` is its middle, out from the wall's outside, short of the pry slots; `gap` is how much deeper the groove is.
+ */
+export const SEAM = { at: 1, height: 1.6, gap: 0.2 }
 
 const degrees = Math.PI / 180
 
@@ -168,7 +184,7 @@ export const AIR = {
   margin: 2,
   /** Straight edge at the plug's face and the gap round it, then the height of the sloping seat and its gap. */
   land: 0.6,
-  landGap: 0.2,
+  landGap: 0.1,
   seat: 3,
   seatGap: 0.05,
   /** Chamber under the plug, so the air pushes on all of it. */
@@ -177,7 +193,12 @@ export const AIR = {
   channelRadius: 3,
   minChannel: 3,
   stem: 12,
-  stemGap: 0.3,
+  stemGap: 0.15,
+  /**
+   * How far the pips on the fins press into the channel. Only just: it stops the plug floating up in wet plaster, but
+   * 5 psi of air pushes on it with no more than 15 N.
+   */
+  grip: 0.02,
   finThickness: 1.6,
   /** Solid PLA kept round the valve, where the relief cuts stop. */
   surround: 4,
@@ -273,7 +294,7 @@ export function defaultProject(): Project {
 }
 
 /** Relief cuts in a board, and the least plastic left between two, mm. */
-export const RELIEF_CUTS = { min: 1, max: 9, between: 3 }
+export const RELIEF_CUTS = { min: 0, max: 9, between: 3 }
 
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
 export const KEY_MARGIN = 2
@@ -444,7 +465,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     boxSize: oneOf<BoxSize>(m.boxSize, ['fit', 'small', 'medium', 'large'], d.boxSize),
     boxWallThickness: num(m.boxWallThickness, d.boxWallThickness, 0.8, 5),
     boxFloorThickness,
-    clipClearance: num(m.clipClearance, d.clipClearance, 0.05, 0.5),
+    clipClearance: num(m.clipClearance, d.clipClearance, 0, 0.5),
     clipBrimEars: typeof m.clipBrimEars === 'boolean' ? m.clipBrimEars : d.clipBrimEars,
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),
     reliefCutCount: Math.round(num(m.reliefCutCount, d.reliefCutCount, RELIEF_CUTS.min, RELIEF_CUTS.max)),
