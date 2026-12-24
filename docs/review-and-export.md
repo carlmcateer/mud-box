@@ -89,7 +89,7 @@ opens the guide in a new tab instead. It has pictures of your own mould and step
 
 <Clip id="tour.guide" caption="Preview the guide, then download it." wide />
 
-- what to print, and what else you need;
+- what to print, and what else you need, with the size of rubber band that fits your mould;
 - how much [plaster and water](./pouring-and-casting#amounts) to weigh out;
 - how to put the box together, mix and pour, take the box apart, and cast.
 

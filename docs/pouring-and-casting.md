@@ -116,7 +116,9 @@ spreads under the plaster. If it doesn't move at 15 psi, stop and flex or tap it
 - **Outside foot**: stand the sides on the foot part.
 - **Inset foot**: close the sides round the foot, so their ridge sits in its groove.
 
-Then strap the mould tightly.
+Then strap the mould tightly, with a strong rubber band near the top, the middle and the bottom. The
+[guide](./review-and-export#guide) says what **diameter** of band suits your mould: one that stretches to about 1¾ times its size. Bands are
+often sold by their length laid flat instead, so it gives that too.
 
 <Clip id="make.close" caption="Close the sides round an inset foot, then add the bands." />
 

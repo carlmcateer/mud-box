@@ -1,4 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+import { BAND_COUNT, rubberBands } from '../core/bands'
 import { sideCount } from '../core/defaults'
 import { bucketLitres, formatBucket, formatWeight, mixes } from '../core/plaster'
 import { castScale, firedOutline } from '../core/pot'
@@ -222,6 +223,8 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   const degrees = (c: number, f: number) => (units === 'lb' ? `${f} °F` : `${c} °C`)
   const litres = (l: number) => formatBucket(l, units)
   const name = project.name.trim() || 'Untitled mould'
+  const bands = rubberBands(result)
+  const length = (mm: number) => (units === 'lb' ? `${(mm / 25.4).toFixed(1)} in` : `${mm.toFixed(0)} mm`)
   const outline = firedOutline(project)
   const k = castScale(shrinkagePercent)
   const size = (by: number) => `${(2 * outline.maxRadius * by).toFixed(0)} mm wide, ${(outline.height * by).toFixed(0)} mm tall`
@@ -250,7 +253,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'A stick blender, or a drill with a mixing paddle',
     'A dust mask and gloves',
     'A rasp or coarse sandpaper',
-    ...(onePiece ? [] : ['Strong rubber bands or straps']),
+    ...(bands ? [`${BAND_COUNT} strong rubber bands, diameter ${length(bands.diameter)} before stretching. Anything from ${length(bands.range[0])} to ${length(bands.range[1])} will do. If they are sold by length, look for ${length(Math.round((bands.diameter * Math.PI) / 10) * 5)}, laid flat`] : []),
     'Casting slip',
   ])
 
@@ -308,7 +311,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.steps([
     ...(onePiece
       ? ['Turn the mould over.|The opening goes at the top.']
-      : [inset ? `Close the mould.|Close the ${many} sides round the foot, so that their ridge sits in its groove. The raised keys fit the hollows in the next side.` : `Close the mould.|Stand the ${many} sides on the foot. The raised keys fit the hollows in the next side.`, 'Strap it tightly.|Use rubber bands or straps near the top, the middle and the bottom.']),
+      : [inset ? `Close the mould.|Close the ${many} sides round the foot, so that their ridge sits in its groove. The raised keys fit the hollows in the next side.` : `Close the mould.|Stand the ${many} sides on the foot. The raised keys fit the hollows in the next side.`, `Strap it tightly.|Put a rubber band${bands ? ` (diameter ${length(bands.diameter)})` : ''} round it near the top, the middle and the bottom.`]),
     'Pour in the slip.|Fill the mould without stopping, past the rim and into the slip well.',
     'Wait for the wall to build up.|Look at the edge of the slip to see how thick it is. Top it up if the level drops near the rim.',
     'Pour the slip out.|Tip it slowly, then leave the mould upside down to drain.',

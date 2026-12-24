@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Cast } from '../core/piece'
+import { hull } from '../core/bands'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import { COLORS, explode } from './layout'
 
@@ -154,24 +155,6 @@ function crossing(m: MeshArrays, side: Vector3): [number, number][] {
       out.push([mix(p[a * 3] * side.x + p[a * 3 + 1] * side.y, p[b * 3] * side.x + p[b * 3 + 1] * side.y, w), mix(p[a * 3 + 2], p[b * 3 + 2], w)])
     }
   return out
-}
-
-/** The convex outline of some points, anticlockwise. */
-function hull(points: [number, number][]): [number, number][] {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  const half = (list: [number, number][]) => {
-    const out: [number, number][] = []
-    for (const p of list) {
-      while (out.length > 1) {
-        const [a, b] = out.slice(-2)
-        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 1e-3) break
-        out.pop()
-      }
-      out.push(p)
-    }
-    return out.slice(0, -1)
-  }
-  return [...half(sorted), ...half([...sorted].reverse())]
 }
 
 /** A rubber band, stretched round the outside of these parts at z = 0. */

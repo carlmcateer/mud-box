@@ -9,6 +9,7 @@ What changed in each version of Mud Box, newest first. Your version number is in
 - **Amounts on the box**: the plaster, the water and the ratio are in raised letters on the outside of each wall. A fixed box size has them on a
   label that slides into a holder, so **print its walls again** to get the holder. Turn this off in **Parts**.
 - **Guide (PDF)**: a guide with pictures of your own mould, from putting the box together to casting the first pot. **Preview** it in the app, then download it.
+  It recommends a rubber band diameter for holding the mould closed.
 - **Four-part and five-part moulds**, with three or four matching sides and a foot. They let bolder textures go, and use the
   same walls and clips as a three-part mould.
 - **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
