@@ -1,3 +1,4 @@
+import { bedOf, fitsBed, type BedSize } from './printBed'
 import type { PieceResult } from './types'
 
 /**
@@ -25,7 +26,7 @@ export const BED_MARGIN = 4
 export const PIECE_GAP = 4
 /** Bambu's X1 and P1 printers wipe the nozzle in this corner of their 256 mm bed, so nothing may stand there. */
 export const KEEP_CLEAR = { bed: 256, x: 18, y: 28 }
-export const keepsClear = (bed: number) => bed === KEEP_CLEAR.bed
+export const keepsClear = (bed: BedSize) => bed === KEEP_CLEAR.bed
 
 interface Footprint {
   w: number
@@ -87,9 +88,14 @@ function grow({ w, h, solid }: { w: number; h: number; solid: Uint8Array }): Foo
   return { w, h, solid, grown }
 }
 
-export function packPlates(pieces: PieceResult[], bed: number): Plate[] {
-  const n = Math.floor((bed - 2 * BED_MARGIN) / CELL + 1e-6)
-  const margin = (bed - n * CELL) / 2
+export function packPlates(pieces: PieceResult[], bed: BedSize): Plate[] {
+  const { layout, most } = bedOf(bed)
+  /** Cells along one side of the area to fill, and where they start. */
+  const along = ([from, to]: [number, number]): [number, number] => {
+    const cells = Math.floor((to - from - 2 * BED_MARGIN) / CELL + 1e-6)
+    return [cells, (from + to - cells * CELL) / 2]
+  }
+  const [[n, left], [rows, front]] = [along(layout.x), along(layout.y)]
   const shapes = pieces.map((p) => {
     const cells = cellsOf(p)
     const turns = [{ w: cells.w, h: cells.h, solid: cells.solid }]
@@ -112,20 +118,20 @@ export function packPlates(pieces: PieceResult[], bed: number): Plate[] {
   }
   const open: Open[] = []
   const alone: Plate[] = []
-  const blocked = (x: number, y: number) => keepsClear(bed) && margin + x * CELL < KEEP_CLEAR.x && margin + y * CELL < KEEP_CLEAR.y
+  const blocked = (x: number, y: number) => keepsClear(bed) && left + x * CELL < KEEP_CLEAR.x && front + y * CELL < KEEP_CLEAR.y
   const start = (): Open => {
-    const taken = new Uint8Array(n * n)
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (blocked(x, y)) taken[y * n + x] = 1
+    const taken = new Uint8Array(n * rows)
+    for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) if (blocked(x, y)) taken[y * n + x] = 1
     return { taken, cells: [], full: new Set() }
   }
   /** The place nearest the front of the bed, then nearest the left. */
   const place = (plate: Open, piece: number) => {
     let best: { turn: number; x: number; y: number; far: number } | null = null
     shapes[piece].turns.forEach(({ w, h, grown }, turn) => {
-      for (let y = 0; y + h <= n && (!best || y + h <= best.far); y++)
+      for (let y = 0; y + h <= rows && (!best || y + h <= best.far); y++)
         for (let x = 0; x + w <= n; x++) {
           if (best && y + h === best.far && x >= best.x) break
-          if (grown.some(([u, v]) => x + u >= 0 && x + u < n && y + v >= 0 && y + v < n && plate.taken[(y + v) * n + x + u])) continue
+          if (grown.some(([u, v]) => x + u >= 0 && x + u < n && y + v >= 0 && y + v < rows && plate.taken[(y + v) * n + x + u])) continue
           best = { turn, x, y, far: y + h }
           break
         }
@@ -150,7 +156,12 @@ export function packPlates(pieces: PieceResult[], bed: number): Plate[] {
         done = true
       }
       // Too big for the margins: a bed of its own, in the middle.
-      if (!done) alone.push({ items: [{ piece, copy, ...origin(piece, 0, bed / 2, bed / 2) }], tooBig: Math.max(...pieces[piece].size) > bed })
+      if (!done) {
+        const [x, y] = pieces[piece].size
+        const [w, d] = [most.x[1] - most.x[0], most.y[1] - most.y[0]]
+        const turn = (x > w || y > d) && y <= w && x <= d ? 1 : 0
+        alone.push({ items: [{ piece, copy, ...origin(piece, turn, (most.x[0] + most.x[1]) / 2, (most.y[0] + most.y[1]) / 2) }], tooBig: !fitsBed(pieces[piece].size, bed) })
+      }
     }
   return [
     ...open.map(({ cells }): Plate => {
@@ -158,12 +169,12 @@ export function packPlates(pieces: PieceResult[], bed: number): Plate[] {
       const [x0, x1] = span((c) => c.x, (c) => shapes[c.piece].turns[c.turn].w)
       const [y0, y1] = span((c) => c.y, (c) => shapes[c.piece].turns[c.turn].h)
       // Into the middle of the bed, unless that would put something in the corner to keep clear.
-      const [dx, dy] = [(n - x0 - x1) / 2, (n - y0 - y1) / 2]
+      const [dx, dy] = [(n - x0 - x1) / 2, (rows - y0 - y1) / 2]
       const clear = cells.every((c) => !blocked(c.x + dx, c.y + dy))
       return {
         items: cells.map((c) => {
           const { w, h } = shapes[c.piece].turns[c.turn]
-          return { piece: c.piece, copy: c.copy, ...origin(c.piece, c.turn, margin + (c.x + (clear ? dx : 0) + w / 2) * CELL, margin + (c.y + (clear ? dy : 0) + h / 2) * CELL) }
+          return { piece: c.piece, copy: c.copy, ...origin(c.piece, c.turn, left + (c.x + (clear ? dx : 0) + w / 2) * CELL, front + (c.y + (clear ? dy : 0) + h / 2) * CELL) }
         }),
         tooBig: false,
       }
@@ -172,9 +183,10 @@ export function packPlates(pieces: PieceResult[], bed: number): Plate[] {
   ]
 }
 
-/** Where plate `i` of `count` starts when they are laid out side by side, in units of the bed: the way Bambu Studio and OrcaSlicer do it. */
-export function plateOrigin(i: number, count: number, bed: number): [number, number] {
+/** Where plate `i` of `count` starts when they are laid out side by side, mm: the way Bambu Studio and OrcaSlicer do it. */
+export function plateOrigin(i: number, count: number, bed: BedSize): [number, number] {
+  const { width, depth } = bedOf(bed)
   const root = Math.sqrt(count)
   const columns = root > Math.round(root) ? Math.round(root) + 1 : Math.round(root)
-  return [(i % columns) * bed * 1.2, -Math.floor(i / columns) * bed * 1.2]
+  return [(i % columns) * width * 1.2, -Math.floor(i / columns) * depth * 1.2]
 }

@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import { plateOrigin, type Plate } from '../core/plates'
-import type { SlicerPrinter } from '../core/printBed'
+import { bedOf, type BedSize, type SlicerPrinter } from '../core/printBed'
 import type { MeshArrays, PieceResult } from '../core/types'
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -21,7 +21,7 @@ function meshXml({ positions: p, indices: t }: MeshArrays): string {
  * the plates of a file that says it is one of its own and names a printer. It takes every other setting from its own
  * preset of that name, so nothing here can go out of date.
  */
-export function write3mf(o: { title: string; pieces: PieceResult[]; plates: Plate[]; bed: number; printer: SlicerPrinter; label: (name: string) => string }): Uint8Array {
+export function write3mf(o: { title: string; pieces: PieceResult[]; plates: Plate[]; bed: BedSize; printer: SlicerPrinter; label: (name: string) => string }): Uint8Array {
   const { pieces, plates, bed, printer } = o
   const placed = plates.flatMap((plate, at) => plate.items.map((item) => ({ ...item, at })))
   const nameOf = (piece: number, copy: number) => `${o.label(pieces[piece].name)}${pieces[piece].count > 1 ? ` ${copy + 1}` : ''}`
@@ -63,7 +63,8 @@ export function write3mf(o: { title: string; pieces: PieceResult[]; plates: Plat
 /** The version of Bambu Studio's file layout this follows. Old enough that no slicer calls the file too new. */
 const FORMAT_VERSION = '01.09.00.00'
 
-function printerSettings(printer: SlicerPrinter, bed: number): Record<string, unknown> {
+function printerSettings(printer: SlicerPrinter, bed: BedSize): Record<string, unknown> {
+  const { width, depth, height } = bedOf(bed)
   const { machine, process, filament } = printer.preset
   return {
     version: FORMAT_VERSION,
@@ -72,8 +73,9 @@ function printerSettings(printer: SlicerPrinter, bed: number): Record<string, un
     printer_settings_id: machine,
     print_settings_id: process,
     filament_settings_id: [filament],
-    printable_area: ['0x0', `${bed}x0`, `${bed}x${bed}`, `0x${bed}`],
-    printable_height: String(bed),
+    printable_area: ['0x0', `${width}x0`, `${width}x${depth}`, `0x${depth}`],
+    printable_height: String(height),
+    // Once, even for an H2D: with two, Bambu Studio 2.9 throws all the settings out. It fills in the second nozzle itself.
     nozzle_diameter: ['0.4'],
     filament_colour: ['#4F8FD6'],
     filament_type: ['PLA'],

@@ -1,4 +1,4 @@
-import { prototypeMesh } from '../core/piece'
+import { prototypeMesh, type Cast } from '../core/piece'
 import { useEffect, useRef, useState } from 'react'
 import type { MeshArrays, Project } from '../core/types'
 
@@ -24,10 +24,10 @@ export function makePrototype(project: Project, wallThickness: number, rimRadius
 
 /**
  * The hollow pot for the preview, made in a worker of its own while `on`. Null until the first one is ready. Given a
- * mould's `cavity`, it comes with the slip that fills the rest of it.
+ * mould's `cavity`, it comes with the slip and the spare clay that fill the rest of it.
  */
-export function usePiece(project: Project, wallThickness: number, rimRadius: number, on: boolean, cavity?: MeshArrays): { piece: MeshArrays | null; slip: MeshArrays | null } {
-  const [made, setMade] = useState<{ piece: MeshArrays | null; slip: MeshArrays | null }>({ piece: null, slip: null })
+export function usePiece(project: Project, wallThickness: number, rimRadius: number, on: boolean, cavity?: MeshArrays): Cast | null {
+  const [made, setMade] = useState<Cast | null>(null)
   const worker = useRef<Worker | null>(null)
   const running = useRef(false)
   const next = useRef<object | null>(null)
@@ -45,8 +45,8 @@ export function usePiece(project: Project, wallThickness: number, rimRadius: num
     if (!on) return
     if (!worker.current) {
       const w = newWorker()
-      w.onmessage = (e: MessageEvent<{ piece?: MeshArrays; slip?: MeshArrays | null }>) => {
-        if (e.data.piece) setMade({ piece: e.data.piece, slip: e.data.slip ?? null })
+      w.onmessage = (e: MessageEvent<Partial<Cast>>) => {
+        if (e.data.piece) setMade({ piece: e.data.piece, slip: e.data.slip ?? null, spare: e.data.spare ?? [] })
         running.current = next.current !== null
         if (next.current) w.postMessage(next.current)
         next.current = null

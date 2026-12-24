@@ -26,7 +26,7 @@ function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { ai
   const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, airRelease: more.airRelease ?? mouldType === 'one-piece' } })
   const result = buildMould(api, project)
   const cast = castPiece(api, project, 5, 2, result.cavity)
-  return { result, cast, process: processLayout(result, cast.piece, cast.slip, footStyle === 'inset') }
+  return { result, cast, process: processLayout(result, cast, footStyle === 'inset') }
 }
 /** The moment part way through the step whose label says this. */
 const moment = (p: Process, label: RegExp, u: number) => {
@@ -36,16 +36,20 @@ const moment = (p: Process, label: RegExp, u: number) => {
 const seen = (x: { actors: Actor[] }, what: Actor['what'], part?: string) => x.actors.filter((a) => a.what === what && a.opacity > 0 && (!part || a.part === part))
 
 describe('casting', () => {
-  it('fills the mould with the pot and the liquid inside it, and nothing twice', () => {
-    for (const kind of ['three-part', 'one-piece'] as const) {
-      const { result, cast } = make(kind)
-      const [cavity, piece, slip] = [result.cavity, cast.piece, cast.slip!].map(solid)
-      expect(piece.intersect(slip).volume()).toBeLessThan(1)
-      // All but the little that rounding the rim takes off.
-      const left = cavity.volume() - piece.volume() - slip.volume()
-      expect(left / cavity.volume()).toBeLessThan(0.01)
-      expect(left).toBeGreaterThan(-5)
+  it.each([['three-part', 0], ['one-piece', 0], ['four-part', 2]] as const)('fills a %s mould with the pot, the spare clay and the liquid, and nothing twice', (kind, amplitude) => {
+    const { result, cast } = make(kind, 'outside', { amplitude })
+    const [cavity, piece, slip] = [result.cavity, cast.piece, cast.slip!].map(solid)
+    expect(cast.spare).toHaveLength(24)
+    const spare = cast.spare.map(solid)
+    for (const x of spare) {
+      expect(x.status()).toBe('NoError')
+      expect(x.intersect(piece).volume() + x.intersect(slip).volume()).toBeLessThan(0.5)
+      // It is the slip well's lining, so nothing of the pot goes with it.
+      expect(x.boundingBox().min[2]).toBeGreaterThan(piece.boundingBox().max[2] - 3)
     }
+    expect(piece.intersect(slip).volume()).toBeLessThan(1)
+    const left = cavity.volume() - piece.volume() - slip.volume() - spare.reduce((sum, x) => sum + x.volume(), 0)
+    expect(Math.abs(left) / cavity.volume()).toBeLessThan(0.002)
   })
 })
 
@@ -90,7 +94,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
 
   it('swaps the poured plaster for the finished part without moving it', () => {
     const { result, process } = make(kind, foot)
-    const [before, after] = [moment(process, /^Sand/, 0.99), moment(process, /^(Close|Turn)/, 0)]
+    const [before, after] = [moment(process, /^Rasp/, 0.99), moment(process, /^(Close|Turn)/, 0)]
     for (const { name } of result.parts) {
       const [a, b] = [before, after].map((x) => placed(seen(x, 'plaster', name)[0]))
       expect(b.subtract(a).volume()).toBeLessThan(5)
@@ -110,11 +114,39 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     expect(end.extras).toEqual([])
   })
 
+  it('pours the slip out over the edge without going through the plaster', () => {
+    const { process } = make(kind, foot)
+    let ran = 0
+    for (let u = 0; u <= 1; u += 0.01) {
+      const now = moment(process, /^Pour out/, u)
+      const stream = now.extras.find((x) => x.kind === 'stream')
+      if (stream?.kind !== 'stream') continue
+      ran++
+      const parts = seen(now, 'plaster').map(placed)
+      // The middle of the stream, from just past the lip on, is out in the open all the way down.
+      const lip = stream.path[0]
+      for (const [x, y, z] of stream.path) {
+        if (Math.hypot(x - lip[0], y - lip[1], z - lip[2]) < 6) continue
+        const drop = api.Manifold.sphere(1, 8).translate([x, y, z])
+        for (const p of parts) expect(p.intersect(drop).volume(), `at ${u.toFixed(2)}`).toBeLessThan(0.01)
+      }
+      const tub = now.extras.find((x) => x.kind === 'tub')
+      const end = stream.path[stream.path.length - 1]
+      // Once it has come that far, it lands in the tub.
+      if (tub?.kind === 'tub' && end[2] < 30) expect(Math.hypot(end[0] - tub.at[0], end[1] - tub.at[1]), `lands at ${u.toFixed(2)}`).toBeLessThan(tub.radius)
+    }
+    expect(ran).toBeGreaterThan(15)
+  })
+
   it('stays above the bench while it is tipped out', () => {
     const { process } = make(kind, foot)
     for (let u = 0; u <= 1; u += 0.05) for (const a of seen(moment(process, /^Pour out/, u), 'plaster')) expect(placed(a).boundingBox().min[2]).toBeGreaterThan(-0.5)
     // Upside down, it is empty.
-    expect(seen(moment(process, /^Pour out/, 0.62), 'slip')).toEqual([])
+    expect(seen(moment(process, /^Pour out/, 0.6), 'slip')).toEqual([])
+    // Trimming takes the spare clay and nothing else.
+    expect(seen(moment(process, /^Trim/, 0.1), 'spare')).toHaveLength(24)
+    expect(seen(moment(process, /^Trim/, 1), 'spare')).toEqual([])
+    expect(seen(moment(process, /^Trim/, 1), 'shape')).toHaveLength(1)
   })
 })
 

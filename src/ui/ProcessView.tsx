@@ -5,8 +5,9 @@ import type { MouldResult, Project } from '../core/types'
 import { useStore } from '../state/store'
 import { useGeometry } from './geometry'
 import { PlayerBar, usePlayback } from './Player'
-import { processLayout, type Actor, type Cut, type Extra, type Frame } from './process'
+import { processLayout, type Actor, type Cut, type Frame } from './process'
 import { Scene } from './Scene'
+import { ExtraMesh } from './Tools'
 import { usePiece } from './usePiece'
 
 /** Cuts are in model space (Z up); three.js clips in its own (Y up). */
@@ -51,16 +52,6 @@ function ActorMesh({ actor: { mesh, color, opacity, turn, position, scale, cuts 
   )
 }
 
-function ExtraMesh({ extra: { kind, at, radius: [bottom, top], length, color, opacity } }: { extra: Extra }) {
-  if (opacity < 0.01 || (kind === 'rod' && length < 0.1)) return null
-  return (
-    <mesh position={at} rotation={[Math.PI / 2, 0, 0]} scale={kind === 'rod' ? [1, length, 1] : bottom}>
-      {kind === 'rod' ? <cylinderGeometry args={[top, bottom, 1, 24]} /> : <sphereGeometry args={[1, 16, 12]} />}
-      <meshStandardMaterial key={opacity < 1 ? 'clear' : 'solid'} color={color} roughness={0.5} transparent={opacity < 1} opacity={opacity} depthWrite={opacity === 1} />
-    </mesh>
-  )
-}
-
 /** The `size` that Scene needs to show a frame in a view this wide for its height. */
 const sizeOf = ({ width, height }: Frame, aspect: number) => Math.max(60, height / 1.38, width / (1.45 * aspect))
 
@@ -92,8 +83,8 @@ function Follow({ frame, start }: { frame: Frame; start: { center: Frame['center
 export function ProcessView({ result, project, children }: { result: MouldResult; project: Project; children: (player: ReactNode, scene: ReactNode) => ReactNode }) {
   const wall = useStore((s) => s.pieceWall)
   const rim = useStore((s) => s.pieceRim)
-  const { piece, slip } = usePiece(project, wall, rim, true, result.cavity)
-  const process = useMemo(() => processLayout(result, piece, slip, project.mould.footStyle === 'inset'), [result, piece, slip, project.mould.footStyle])
+  const cast = usePiece(project, wall, rim, true, result.cavity)
+  const process = useMemo(() => processLayout(result, cast, project.mould.footStyle === 'inset'), [result, cast, project.mould.footStyle])
   const playback = usePlayback(process.duration)
   const { t } = playback
   const { actors, extras, frame } = process.at(t)

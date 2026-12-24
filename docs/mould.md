@@ -44,6 +44,9 @@ heavier and slower to dry out.
 pot. In a mould with sides, the edges across the ends of the seam stay square, because a bevel there would cut into the
 slip well and the foot.
 
+It can only go so far. In a mould with sides it must stay clear of the [keys](#keys), so smaller keys or thicker plaster allow
+more. A one-piece mould has no keys: it only has to leave 5 mm of flat plaster round the slip well.
+
 ## Sanding allowance {#sanding}
 
 *Advanced.* The poured surface is never quite flat. This is extra plaster above the chamfer: sand it back until you

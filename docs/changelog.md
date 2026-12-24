@@ -8,7 +8,11 @@ What changed in each version of Mud Box, newest first. Your version number is in
   same walls and clips as a three-part mould.
 - **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
   coming off. A part that would catch turns red.
-- **Step by step**: the Assembled view can play the whole job with your own mould, from clipping the box to the finished pot.
+- **Step by step**: the Assembled view can play the whole job with your own mould, from clipping the box to the finished pot,
+  with the tools you use on the way.
+- **Bigger edge chamfers** on one-piece moulds, which were held to the size that suits a mould with keys. Making the plaster thin and
+  then thick again no longer leaves the chamfer and keys small.
+- **Bambu Lab H2D** is a printer size, with its own 350 × 320 mm bed.
 - **Relief cuts**: choose how many each side board has, from 1 to 9, evenly spaced.
 - **The air valve is off to begin with** for a mould with sides. Turn it on in **Parts**. One-piece moulds keep it. If you had it on for
   a mould with sides, check it: this update turned it off.

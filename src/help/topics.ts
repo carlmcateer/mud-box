@@ -80,7 +80,7 @@ export const HELP = {
   'mould.blockShape': { title: 'Block shape', body: 'The outside shape of the plaster. A box is easy to strap and stack; an octagon or round block uses less plaster and dries more evenly.', clip: true, docs: 'mould#block-shape' },
   'mould.boxSize': { title: 'Box size', body: 'Fit makes the smallest box for this design. S, M and L are fixed sizes, so the walls and clips you print can be used again for other designs.', clip: true, docs: 'mould#box-size' },
   'mould.plasterThickness': { title: 'Plaster thickness', body: 'Plaster beside the cup and under its foot. Thicker plaster takes in more water before it needs drying, but is heavier.', clip: true, docs: 'mould#thickness' },
-  'mould.chamfer': { title: 'Edge chamfer', body: 'A 45° bevel on the outside edges of the plaster. Sharp plaster edges chip, and the chips can end up in your slip.', docs: 'mould#chamfer' },
+  'mould.chamfer': { title: 'Edge chamfer', body: 'A 45° bevel on the outside edges of the plaster. Sharp plaster edges chip, and the chips can end up in your slip. Thicker plaster allows a bigger one.', docs: 'mould#chamfer' },
   'mould.sanding': { title: 'Sanding allowance', body: 'Extra plaster above the chamfer. Sand it back until you reach the edge of the chamfer, and the back of the mould is flat.', docs: 'mould#sanding' },
   'mould.keys': { title: 'Keys', body: 'Shallow bumps that sit in hollows, so the sides always line up. Each side has its bumps on the right and its hollows on the left, so they are all the same piece.', docs: 'mould#keys' },
   'mould.keyClearance': { title: 'Key clearance', body: 'The gap between a key and its hollow. More makes the sides easier to close; less lines them up more exactly.', docs: 'mould#keys' },

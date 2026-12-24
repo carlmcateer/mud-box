@@ -19,7 +19,7 @@ self.onmessage = async (e: MessageEvent<{ id: number; project: Project; detail?:
     // With a wall thickness, only the finished pot is wanted, for the preview, and with a cavity the slip in it too.
     if (pieceWall !== undefined) {
       const cast = castPiece(api, project, pieceWall, pieceRim, cavity ?? null)
-      return post({ id, ...cast }, [cast.piece, ...(cast.slip ? [cast.slip] : [])].flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]))
+      return post({ id, ...cast }, [cast.piece, ...(cast.slip ? [cast.slip] : []), ...cast.spare].flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]))
     }
     const result = buildMould(api, project, detail)
     post({ id, result }, buffers(result))

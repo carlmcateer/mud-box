@@ -32,7 +32,11 @@ In **Start**, pick **One-piece**.
 ## 3. Set your printer size {#printer}
 
 Still in **Start**, pick the size of your printer's bed. Mud Box checks every piece against it and warns you if one
-won't fit. It treats the bed as square and the height as the same, and never changes the mould.
+won't fit. It never changes the mould.
+
+A size in mm means a square bed and the same height. **Bambu H2D** has its own entry: its bed is 350 × 320 mm, but each
+of its two nozzles reaches 325 mm across, so that is the most one piece can be. Pieces are laid out where both nozzles
+reach, so you can print with either.
 
 ## 4. Shape the cup {#shape}
 

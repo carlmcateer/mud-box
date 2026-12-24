@@ -18,14 +18,15 @@ In the **Assembled** view, press **Step by step**, then **play**, to watch the w
 1. The boxes are clipped together, and the plaster is poured.
 2. The clips and walls come off, and the plaster comes off its board. If the board has an [air valve](./parts#air-release), a blow
    gun lifts it.
-3. The back is sanded flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
-4. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out.
-5. The mould opens, and the pot is left. A part that would catch turns red, as in the [Preview](#release).
+3. A rasp takes the back down flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
+4. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out into a tub.
+5. A potter's rib trims the spare clay out of the slip well, down to the rim of the pot.
+6. The mould opens, and the pot is left. A part that would catch turns red, as in the [Preview](#release).
 
 Drag the slider to look at any moment, or use the arrows to jump from step to step. Turn and zoom the view at any time.
 
 The pot has the wall thickness and rim you chose in the [Preview](#finished-piece). Mould release and drying time aren't
-shown, and nor is the spare clay in the slip well, which you trim off.
+shown.
 
 ## Preview {#preview}
 
@@ -76,8 +77,8 @@ You can also download one piece at a time from the list.
 ### Bambu Studio plates {#threemf}
 
 **Download plates (3MF)** saves one project for Bambu Studio, with every piece already laid out on build plates as in
-**Print beds**, at its real size. Pick your printer above the button first. It needs a printer with a 180 or 256 mm bed: the A1 mini,
-P1S, P1P, P2S, A1 or X1 Carbon.
+**Print beds**, at its real size. Pick your printer above the button first. It needs a printer with a 180 or 256 mm bed, or an H2D:
+the A1 mini, P1S, P1P, P2S, A1, X1 Carbon or H2D.
 
 Bambu Studio uses its own standard settings for that printer: 0.4 mm nozzle, 0.20 mm layers and PLA. Check them, and
 the filament, before you print. If it asks how to open the file, open it as a project, or the plates are lost.

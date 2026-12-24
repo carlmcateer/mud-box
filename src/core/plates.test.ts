@@ -8,7 +8,7 @@ import { defaultPot, defaultProject, normalizeProject } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids } from './mould'
 import { finishedPiece, prototypeMesh } from './piece'
 import { KEEP_CLEAR, packPlates, plateOrigin } from './plates'
-import { fitsBed, printerFor, printersFor } from './printBed'
+import { bedOf, bedWarning, fitsBed, printerFor, printersFor, type PrintBed } from './printBed'
 import type { MouldType, PieceResult, Project } from './types'
 
 let api: ManifoldApi
@@ -30,8 +30,8 @@ function printed(project: Project) {
 }
 
 describe('print beds', () => {
-  const kinds: [MouldType, number][] = [['one-piece', 180], ['one-piece', 256], ['three-part', 180], ['three-part', 256], ['four-part', 256], ['five-part', 220], ['five-part', 350]]
-  it.each(kinds)('a %s mould on %i mm beds: every copy, on the bed and clear of the others', (kind, bed) => {
+  const kinds: [MouldType, PrintBed][] = [['one-piece', 180], ['one-piece', 256], ['three-part', 180], ['three-part', 256], ['four-part', 256], ['five-part', 220], ['five-part', 350], ['three-part', 'h2d'], ['five-part', 'h2d']]
+  it.each(kinds)('a %s mould on %s beds: every copy, on the bed and clear of the others', (kind, bed) => {
     const { pieces, outlines } = printed(make(kind))
     const plates = packPlates(pieces, bed)
     const placed = plates.flatMap((p) => p.items)
@@ -49,8 +49,11 @@ describe('print beds', () => {
       at.forEach((a, i) => {
         const { min, max } = a.bounds()
         if (!plate.tooBig) {
-          expect(Math.min(min[0], min[1])).toBeGreaterThanOrEqual(-0.01)
-          expect(Math.max(max[0], max[1])).toBeLessThanOrEqual(bed + 0.01)
+          const { layout } = bedOf(bed)
+          ;[layout.x, layout.y].forEach(([from, to], k) => {
+            expect(min[k]).toBeGreaterThanOrEqual(from - 0.01)
+            expect(max[k]).toBeLessThanOrEqual(to + 0.01)
+          })
         }
         if (bed === KEEP_CLEAR.bed && plate.items.length > 1) expect(a.intersect(corner).area()).toBeLessThan(0.01)
         const roomy = a.offset(1.9, 'Round')
@@ -85,7 +88,7 @@ describe('print beds', () => {
 })
 
 describe('the 3MF', () => {
-  const unpack = (bed: number, id: string) => {
+  const unpack = (bed: PrintBed, id: string) => {
     const { pieces } = printed(make('three-part'))
     const plates = packPlates(pieces, bed)
     const files = unzipSync(write3mf({ title: 'A & "B"', pieces, plates, bed, printer: printerFor(id, bed)!, label: (n) => n }))
@@ -101,6 +104,15 @@ describe('the 3MF', () => {
     expect(model).toContain('A &amp; &quot;B&quot;')
     expect(settings.match(/<plate>/g)).toHaveLength(plates.length)
     expect(settings.match(/<model_instance>/g)).toHaveLength(copies)
+  })
+  it('sets an H2D up with its own bed', () => {
+    const { project, plates, model } = unpack('h2d', 'h2d')
+    expect(project).toMatchObject({ printer_settings_id: 'Bambu Lab H2D 0.4 nozzle', printable_area: ['0x0', '350x0', '350x320', '0x320'], nozzle_diameter: ['0.4'] })
+    expect(plates.length).toBeLessThanOrEqual(2)
+    expect(model).toContain('<item ')
+    // Neither nozzle reaches more than 325 mm across.
+    expect([fitsBed([324, 319, 100], 'h2d'), fitsBed([319, 324, 100], 'h2d'), fitsBed([330, 100, 100], 'h2d'), fitsBed([324, 324, 100], 'h2d'), fitsBed([100, 100, 324], 'h2d')]).toEqual([true, true, false, false, false])
+    expect(bedWarning([{ name: 'x', size: [340, 10, 10] }], 'h2d', (n) => n)).toContain('(H2D)')
   })
   it('keeps the size of every piece', () => {
     const { pieces, model } = unpack(256, 'p1s')

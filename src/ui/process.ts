@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
+import type { Cast } from '../core/piece'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import { COLORS, explode } from './layout'
 
@@ -18,20 +19,20 @@ export interface Actor {
   scale: [number, number, number]
   /** What it is cut away by, with its inside filled in. */
   cuts: Cut[]
-  what: PieceKind | 'plaster' | 'shape' | 'slip' | 'band'
+  what: PieceKind | 'plaster' | 'shape' | 'slip' | 'spare' | 'band'
   part: PartName | null
 }
-/** A round thing drawn for effect: a stream, the blow gun's nozzle, or a puff of air. Its axis is upright and `at` its middle. */
-export interface Extra {
-  key: string
-  kind: 'rod' | 'ball'
-  at: [number, number, number]
-  /** Radii at the bottom and the top. */
-  radius: [number, number]
-  length: number
-  color: string
-  opacity: number
-}
+type At = [number, number, number]
+/**
+ * What isn't part of the mould: tools (each by the point it works with), running plaster or slip, puffs of air and crumbs.
+ * These come and go.
+ */
+export type Extra = { key: string } & (
+  | { kind: 'ball'; at: At; radius: number; color: string; opacity: number }
+  | { kind: 'stream'; path: At[]; radius: [number, number]; color: string }
+  | { kind: 'jug' | 'gun' | 'rasp' | 'rib'; at: At; turn: Quaternion; scale?: number; opacity: number }
+  | { kind: 'tub'; at: At; turn: Quaternion; scale?: number; opacity: number; radius: number; level: number; liquid: string }
+)
 /** What the camera should show, mm: `width` across and `height` up. */
 export interface Frame {
   center: [number, number, number]
@@ -50,7 +51,7 @@ export interface Process {
   at: (t: number) => { actors: Actor[]; extras: Extra[]; frame: Frame }
 }
 
-export const PROCESS_COLORS = { slip: '#8a6a52', band: '#2f6fb0', wetPlaster: '#d9d2c5', nozzle: '#4b5563', air: '#9fd3f5' }
+export const PROCESS_COLORS = { slip: '#8a6a52', band: '#2f6fb0', wetPlaster: '#d9d2c5', air: '#9fd3f5' }
 /** The way the cutaway faces: towards where the camera starts. */
 const FACING = new Vector3(0.68, -0.733, 0).normalize()
 
@@ -62,6 +63,7 @@ const mixColor = (a: string, b: string, u: number) =>
   `#${[1, 3, 5].map((i) => Math.round(mix(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), u)).toString(16).padStart(2, '0')).join('')}`
 
 const X = new Vector3(1, 0, 0)
+const Y = new Vector3(0, 1, 0)
 const Z = new Vector3(0, 0, 1)
 const turned = (axis: Vector3, degrees: number) => new Quaternion().setFromAxisAngle(axis, (degrees * Math.PI) / 180)
 
@@ -99,6 +101,57 @@ function between(a: Pose, b: Pose, middle: Vector3, u: number, arc = 0): Pose {
   const at = from.lerp(to, u)
   at.z += arc * Math.sin(Math.PI * u)
   return { q, p: at.sub(middle.clone().applyQuaternion(q)) }
+}
+
+/** The part of a path between two shares of its length. */
+export function partOf(path: At[], from: number, to: number): At[] {
+  const lengths = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1], p[2] - path[i][2]))
+  const total = lengths.reduce((a, b) => a + b, 0)
+  const [start, end] = [from * total, to * total]
+  if (end - start < 0.5) return []
+  const out: At[] = []
+  let at = 0
+  lengths.forEach((l, i) => {
+    const point = (d: number) => [0, 1, 2].map((k) => mix(path[i][k], path[i + 1][k], l ? (d - at) / l : 0)) as At
+    if (at + l >= start && out.length === 0) out.push(point(Math.max(start, at)))
+    if (at + l > start && at < end) out.push(point(Math.min(end, at + l)))
+    at += l
+  })
+  return out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1], p[2] - out[i - 1][2]) > 1e-3)
+}
+/** The same path with its corners rounded, starting at most `cut` mm either side of each. */
+const rounded = (path: At[], cut: number): At[] =>
+  path.flatMap((p, i): At[] => {
+    if (i === 0 || i === path.length - 1) return [p]
+    const towards = (q: At): At => {
+      const share = Math.min(0.5, cut / Math.max(1e-6, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])))
+      return [mix(p[0], q[0], share), mix(p[1], q[1], share), mix(p[2], q[2], share)]
+    }
+    const [a, b] = [towards(path[i - 1]), towards(path[i + 1])]
+    return [0, 0.25, 0.5, 0.75, 1].map((u) => [0, 1, 2].map((k) => (1 - u) ** 2 * a[k] + 2 * u * (1 - u) * p[k] + u ** 2 * b[k]) as At)
+  })
+/** Falling from a point, carried on sideways by `carry` mm in the direction `dir` (a level unit vector), down to `floor`. */
+const falling = (from: At, dir: Vector3, carry: number, floor: number): At[] =>
+  Array.from({ length: 12 }, (_, i): At => {
+    const drop = Math.max(0, from[2] - floor) * (i / 11) ** 1.6
+    const on = carry * (1 - Math.exp(-Math.sqrt(drop) / 3.5))
+    return [from[0] + dir.x * on, from[1] + dir.y * on, from[2] - drop]
+  })
+
+/** Where a mesh crosses the upright plane through the axis that `side` lies in: points (along `side`, z). */
+function crossing(m: MeshArrays, side: Vector3): [number, number][] {
+  const p = m.positions
+  const out: [number, number][] = []
+  const off = (i: number) => p[i * 3] * -side.y + p[i * 3 + 1] * side.x
+  for (let i = 0; i < m.indices.length; i += 3)
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [m.indices[i + k], m.indices[i + ((k + 1) % 3)]]
+      const [u, v] = [off(a), off(b)]
+      if (u > 0 === v > 0) continue
+      const w = u / (u - v)
+      out.push([mix(p[a * 3] * side.x + p[a * 3 + 1] * side.y, p[b * 3] * side.x + p[b * 3 + 1] * side.y, w), mix(p[a * 3 + 2], p[b * 3 + 2], w)])
+    }
+  return out
 }
 
 /** The convex outline of some points, anticlockwise. */
@@ -167,12 +220,14 @@ interface Box {
 
 /**
  * The whole job, start to finish: the box clipped together, the plaster poured and taken out, the mould closed and
- * banded, then slip poured, left, drained and the pot taken out. It uses the mould's own parts; `piece` and `slip` are the
- * cast pot and the liquid inside it (null until they are ready).
+ * banded, then slip poured, left, drained and trimmed, and the pot taken out. It uses the mould's own parts; `cast` is what the slip
+ * becomes (null until it is ready).
  */
-export function processLayout(result: MouldResult, piece: MeshArrays | null, slip: MeshArrays | null, footInset: boolean): Process {
+export function processLayout(result: MouldResult, cast: Cast | null, footInset: boolean): Process {
   const onePiece = result.parts[0].name === 'one-piece'
-  const pot = piece ?? result.shape
+  const pot = cast?.piece ?? result.shape
+  const slip = cast?.slip ?? null
+  const spare = cast?.spare ?? []
   const cavity = boundsOf(result.cavity)
   const plasterBounds = result.parts.map((p) => boundsOf(p.plaster))
   /** The closed mould stands on the bench. */
@@ -236,16 +291,17 @@ export function processLayout(result: MouldResult, piece: MeshArrays | null, sli
   // --- The steps.
   const plan: [string, string, number][] = [
     ['box', 'Clip the plastic parts together', 6],
-    ['pour', 'Pour the plaster', 5],
+    ['pour', 'Pour the plaster', 5.5],
     ['set', 'Let it set', 1.5],
     ['strip', 'Pull the clips up and the walls off', 4],
-    ['lift', !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air ? 5.5 : 4],
-    ['sand', 'Sand the back flat, then let it dry', 2.5],
+    ['lift', !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air ? 6 : 4],
+    ['sand', 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : 'Close the mould', onePiece ? 3 : 5],
     ...(onePiece ? [] : [['band', 'Hold it with rubber bands', 3] as [string, string, number]]),
-    ['slip', 'Pour in the slip', 5],
+    ['slip', 'Pour in the slip', 6],
     ['wait', 'Wait while the wall builds up', 3],
-    ['drain', 'Pour out the rest', 6.5],
+    ['drain', 'Pour out the rest', 9],
+    ['trim', 'Trim the spare clay off the rim', 7],
     ['open', onePiece ? 'Lift the pot out' : 'Take off the bands and open the mould', 6],
     ['done', 'The cast pot, ready to dry and fire', 3],
   ]
@@ -272,27 +328,99 @@ export function processLayout(result: MouldResult, piece: MeshArrays | null, sli
   })()
   const pivot = mouldTop / 2
   const lip = cavity.max.z + lift - pivot
+  /** The way it is tipped: level, and in the plane of the cutaway. */
   const sideways = new Vector3().crossVectors(FACING, Z)
   const reach = Math.hypot(mouldHalf * 1.42, pivot)
+  const TUB = 40
+  const tipAt = (drain: number) => Math.PI * (span(drain, 0.1, 0.64) - span(drain, 0.72, 0.91))
+  /** Up out of the way of the tub, and high enough that no corner touches the bench. */
+  const raiseAt = (drain: number) => {
+    const a = tipAt(drain)
+    return Math.max(0, pivot * Math.abs(Math.cos(a)) + mouldHalf * Math.SQRT2 * Math.sin(a) - pivot) + TUB * (span(drain, 0, 0.1) - span(drain, 0.9, 1))
+  }
+  /** A point of the cutaway's plane (out from the axis, up from the pivot) once it is tipped: how far sideways, and how high. */
+  const tipped = ([out, up]: [number, number], a: number): [number, number] => [out * Math.cos(a) + up * Math.sin(a), up * Math.cos(a) - out * Math.sin(a)]
+  const overLip = (a: number) => tipped([lipRadius, lip], a)[1]
+  const inProfile = (points: [number, number][]) => hull(points.map(([x, z]): [number, number] => [x, z + lift - pivot]))
+  const well = inProfile(crossing(result.cavity, sideways))
+  const block = inProfile(result.parts.flatMap((p) => crossing(p.plaster, sideways)))
+  /** The outside of the block from its top edge down, on the side that tips. */
+  const flank = (() => {
+    const [high, start] = [Math.max(...block.map((p) => p[1])), block.length]
+    const top = block.reduce((best, p, i) => (p[1] > high - 0.05 && (best < 0 || p[0] > block[best][0]) ? i : best), -1)
+    return Array.from({ length: start }, (_, i) => block[(top - i + start) % start]).filter(([x]) => x > lipRadius)
+  })()
+  /** How much is left in it, from 1 to 0, by the depth of liquid under the lip. */
+  const leftAt = (a: number) => {
+    const depth = (q: number) => Math.min(overLip(q), lip - 1) - Math.min(...well.map((p) => tipped(p, q)[1]))
+    return Math.max(0, depth(a) / depth(0))
+  }
+  /** When it starts to run over, and when it has all gone. */
+  const [spills, empty] = (() => {
+    const times = Array.from({ length: 600 }, (_, i) => (i / 600) * 0.7)
+    const first = (test: (u: number) => boolean, otherwise: number) => times.find(test) ?? otherwise
+    return [first((u) => overLip(tipAt(u)) < lip - 1, 0.12), first((u) => tipAt(u) > 0.5 && leftAt(tipAt(u)) < 0.012, 0.56)]
+  })()
+  /** The way the slip runs at a tilt: from the lip, across the top of the plaster while that slopes down, then falling clear. */
+  const run = (drain: number, floor: number): At[] => {
+    const a = tipAt(drain)
+    const thick = 4
+    const local: [number, number][] = [[lipRadius - 3, lip - 1]]
+    let furthest = tipped(local[0], a)[0]
+    for (const p of [[lipRadius + 2, lip + thick * 0.6], ...flank.map(([x, z], i): [number, number] => [x + thick * (i ? 1 : 0.6), z + thick * (i ? 0.4 : 1)])] as [number, number][]) {
+      const out = tipped(p, a)[0]
+      if (out < furthest + 0.05) break
+      local.push(p)
+      furthest = out
+    }
+    const world = local.map((p): At => {
+      const [out, up] = tipped(p, a)
+      return [sideways.x * out, sideways.y * out, up + pivot + raiseAt(drain)]
+    })
+    return rounded([...world.slice(0, -1), ...falling(world[world.length - 1], sideways, 9 * Math.max(0.15, Math.cos(a)) + 3, floor)], 5)
+  }
+  /** Wide enough to catch it wherever it lands. */
+  const tub = (() => {
+    const lands = Array.from({ length: 30 }, (_, i) => run(mix(spills, empty + 0.06, i / 29), 3)).map((p) => p[p.length - 1]).map(([x, y]) => x * sideways.x + y * sideways.y)
+    const [near, far] = [Math.min(...lands), Math.max(...lands)]
+    return { middle: (near + far) / 2, radius: (far - near) / 2 + 16 }
+  })()
+  /** The rim, where the slip well's ledge is trimmed off. */
+  const [rimZ, ledge] = (() => {
+    const p = result.cavity.positions
+    const z = boundsOf(result.shape).max.z
+    let r = 0
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2] - z) < 0.02) r = Math.max(r, Math.hypot(p[i], p[i + 1]))
+    return [z + lift, r]
+  })()
 
   const frames = {
     bench: { center: [0, 0, wallTop * 0.4], width: columns * cell[0] * 1.12, height: wallTop + rows * cell[1] * 0.75 + columns * 45 } as Frame,
     mould: { center: [0, 0, mouldTop * 0.5], width: mouldHalf * 3.4, height: mouldTop + mouldHalf * 1.5 } as Frame,
-    tip: { center: [0, 0, reach + 10], width: reach * 2.7, height: reach * 2.9 } as Frame,
+    tip: { center: [sideways.x * tub.middle * 0.35, sideways.y * tub.middle * 0.35, reach + TUB * 0.8], width: reach * 2 + tub.radius * 2.4, height: reach * 2.7 + TUB } as Frame,
+    trim: { center: [0, 0, rimZ], width: ledge * 5, height: ledge * 4.2 } as Frame,
     open: { center: [0, 0, mouldTop * 0.55], width: mouldHalf * 4.6, height: mouldTop * 1.5 + mouldHalf * 1.6 } as Frame,
     pot: { center: [0, 0, cavity.max.z * 0.42], width: cavity.max.x * 3.4, height: cavity.max.z * 1.7 } as Frame,
   }
   const blend = (a: Frame, b: Frame, u: number): Frame => ({ center: [0, 1, 2].map((i) => mix(a.center[i], b.center[i], u)) as Frame['center'], width: mix(a.width, b.width, u), height: mix(a.height, b.height, u) })
 
   const at = (t: number) => {
-    const [box, pour, strip, liftOff, sand, close, banded, fill, wait, drain, open, done] = ['box', 'pour', 'strip', 'lift', 'sand', 'close', 'band', 'slip', 'wait', 'drain', 'open', 'done'].map((id) => through(id, t))
+    const [box, pour, strip, liftOff, sand, close, banded, fill, wait, drain, trim, open, done] = ['box', 'pour', 'strip', 'lift', 'sand', 'close', 'band', 'slip', 'wait', 'drain', 'trim', 'open', 'done'].map((id) => through(id, t))
     const actors: Actor[] = []
     const extras: Extra[] = []
     const add = (key: string, mesh: MeshArrays, pose: Pose, color: string, opacity: number, what: Actor['what'], part: PartName | null, more: Partial<Actor> = {}) =>
       actors.push({ key, mesh, color, opacity, turn: pose.q, position: pose.p, scale: [1, 1, 1], cuts: [], what, part, ...more })
 
     // --- The boxes: assembled, filled, stripped.
-    const rise = 85
+    const rise = air ? 112 : 85
+    /** A jug tipped by its spout at `at`, with its body towards `heading` (degrees). `u` runs over the whole pour. */
+    const jug = (key: string, at: At, heading: number, u: number, scale = 1) =>
+      extras.push({ key, kind: 'jug', at: [at[0], at[1], at[2] + 18 * (1 - span(u, 0, 0.12))], turn: turned(Z, heading).multiply(turned(Y, -(12 + 46 * span(u, 0.04, 0.16) + 34 * span(u, 0.2, 0.88) - 80 * span(u, 0.9, 1)))), scale, opacity: Math.min(span(u, 0, 0.07), 1 - span(u, 0.93, 1)) })
+    /** What runs from it: it falls until it lands, and its end follows it down. */
+    const poured = (key: string, path: At[], color: string, u: number, starts: number, stops: number, thick = 3.4) => {
+      const shown = partOf(path, ease((u - stops) / 0.05) ** 2, Math.min(1, Math.max(0, (u - starts) / 0.05)) ** 1.5)
+      if (shown.length > 1) extras.push({ key, kind: 'stream', path: shown, radius: [thick, thick * 0.8], color })
+    }
     // Up off the bench with its board, which then drops away, and the plaster is set down.
     const up = rise * (span(liftOff, 0, 0.22) - span(liftOff, 0.8, 1))
     boxes.forEach((b) => {
@@ -315,46 +443,60 @@ export function processLayout(result: MouldResult, piece: MeshArrays | null, sli
         }
       }
       // Wet plaster rises in the box. Later the raised collar is sanded down to the chamfer.
-      const level = mix(b.block.min.z - 0.5, b.block.max.z + 0.05, Math.min(1, Math.max(0, (pour - 0.12) / 0.8)))
+      const level = mix(b.block.min.z - 0.5, b.block.max.z + 0.05, Math.min(1, Math.max(0, (pour - 0.19) / 0.73)))
       const z = up + (rise * 0.35) * off * (1 - span(liftOff, 0.8, 1)) - settle
       const sanding = span(sand, 0.05, 0.85)
       const cuts: Cut[] = pour < 1 ? [{ normal: [0, 0, -1], constant: level }] : sand > 0 && sand < 1 ? [{ normal: [0, 0, -1], constant: mix(b.block.max.z, b.finished, sanding) + z }] : []
-      add(`${b.name}-poured`, b.poured, along(b.bench, [0, 0, z]), mixColor(PROCESS_COLORS.wetPlaster, COLORS.plaster, span(sand, 0, 1)), pour > 0.12 && sand < 1 ? 1 : 0, 'plaster', b.name, { cuts })
-      if (pour > 0 && pour < 0.95) {
-        // Into a corner, clear of the pot.
-        const from = tall + 70
-        const low = Math.max(level, b.block.min.z)
-        const to = mix(from, low, Math.min(1, pour / 0.12))
+      add(`${b.name}-poured`, b.poured, along(b.bench, [0, 0, z]), mixColor(PROCESS_COLORS.wetPlaster, COLORS.plaster, span(sand, 0, 1)), pour > 0.19 && sand < 1 ? 1 : 0, 'plaster', b.name, { cuts })
+      if (pour > 0 && pour < 1) {
+        // Beside the pot, from the right.
         const [x, y] = [(b.block.min.x + b.block.max.x) / 2 + (b.block.max.x - b.block.min.x) * 0.43, (b.block.min.y + b.block.max.y) / 2]
-        extras.push({ key: `${b.name}-pour`, kind: 'rod', at: [x, y, (from + to) / 2], radius: [3, 4], length: from - to, color: PROCESS_COLORS.wetPlaster, opacity: 1 })
+        const spout: At = [x + 9, y, tall + 34]
+        jug(`${b.name}-jug`, spout, 0, pour, 0.9)
+        poured(`${b.name}-pour`, falling(spout, new Vector3(-1, 0, 0), 9, Math.max(level, b.block.min.z)), PROCESS_COLORS.wetPlaster, pour, 0.14, 0.92)
+      }
+      if (sand > 0 && sand < 1) {
+        // The rasp rubs to and fro, working across, down to the chamfer.
+        const [cx, cy] = [(b.block.min.x + b.block.max.x) / 2, (b.block.min.y + b.block.max.y) / 2]
+        const wide = b.block.max.x - b.block.min.x
+        const top = mix(b.block.max.z, b.finished, sanding) + z
+        const on = Math.min(span(sand, 0, 0.1), 1 - span(sand, 0.86, 0.96))
+        const across = Math.sin(sand * Math.PI * 5) * Math.max(0, wide * 0.5 - 26) * on
+        const rub = Math.sin(sand * Math.PI * 2 * 11) * 16 * on
+        extras.push({ key: `${b.name}-rasp`, kind: 'rasp', at: [cx + across, cy - 6 + rub, top + 0.3 + 40 * (1 - on)], turn: new Quaternion(), opacity: Math.min(span(sand, 0, 0.06), 1 - span(sand, 0.9, 0.97)) })
+        // Crumbs fall off the edges.
+        if (sand > 0.08 && sand < 0.9)
+          for (let k = 0; k < 12; k++) {
+            const u = (sand * 9 + k / 12) % 1
+            const way = k % 2 ? 1 : -1
+            extras.push({ key: `${b.name}-crumb-${k}`, kind: 'ball', at: [cx + way * (wide / 2 + 3 + 10 * u), cy + ((k * 37) % 80) - 40, Math.max(1.5, top - (top - 1) * u * u)], radius: 1.1 + (k % 3) * 0.45, color: COLORS.plaster, opacity: 1 - span(u, 0.85, 1) })
+          }
       }
       if (blown && liftOff > 0.1 && liftOff < 0.8) {
         const [x, y] = [(b.block.min.x + b.block.max.x) / 2, (b.block.min.y + b.block.max.y) / 2]
         // The blow gun comes up into the socket, then the air spreads between the board and the plaster.
         const tip = up - 40 * (1 - span(liftOff, 0.16, 0.3)) - 45 * span(liftOff, 0.6, 0.78)
         const opacity = Math.min(span(liftOff, 0.1, 0.18), 1 - span(liftOff, 0.68, 0.78))
-        extras.push({ key: `${b.name}-tip`, kind: 'rod', at: [x, y, tip - 9], radius: [11, 5], length: 26, color: PROCESS_COLORS.nozzle, opacity })
-        extras.push({ key: `${b.name}-gun`, kind: 'rod', at: [x, y, tip - 42], radius: [7, 7], length: 40, color: '#9ca3af', opacity })
+        extras.push({ key: `${b.name}-gun`, kind: 'gun', at: [x, y, tip], turn: new Quaternion(), opacity })
         const blow = (liftOff - 0.32) / 0.3
         if (blow > 0 && blow < 1)
           for (let k = 0; k < 14; k++) {
             const u = (blow * 2.5 + k / 14) % 1
             const q = k * 2.4
             const out = u * (b.block.max.x - b.block.min.x) * 0.62
-            extras.push({ key: `${b.name}-air-${k}`, kind: 'ball', at: [x + out * Math.cos(q), y + out * Math.sin(q), b.block.min.z + up + 1 + (rise * 0.35) * off * 0.5], radius: [2 + 4 * u, 2 + 4 * u], length: 0, color: PROCESS_COLORS.air, opacity: 0.75 * (1 - u) * Math.min(1, blow * 6, (1 - blow) * 6) })
+            extras.push({ key: `${b.name}-air-${k}`, kind: 'ball', at: [x + out * Math.cos(q), y + out * Math.sin(q), b.block.min.z + up + 1 + (rise * 0.35) * off * 0.5], radius: 2 + 4 * u, color: PROCESS_COLORS.air, opacity: 0.75 * (1 - u) * Math.min(1, blow * 6, (1 - blow) * 6) })
           }
       }
     })
 
     // --- The closed mould: cut away while there is slip in it, tipped to drain, then opened.
     const cutIn = span(fill, 0, 0.2)
-    const cutOut = span(open, 0, 0.12)
+    const cutOut = span(trim, 0, 0.14)
     const wide = mouldHalf * 1.5
     const section: Cut[] = cutIn > 0 && cutOut < 1 ? [{ normal: [-FACING.x, -FACING.y, 0], constant: mix(wide, 0, cutIn) + wide * cutOut }] : []
-    const tipping = Math.PI * (span(drain, 0.04, 0.5) - span(drain, 0.72, 1))
+    const tipping = tipAt(drain)
+    const raise = raiseAt(drain)
     const tilt = new Quaternion().setFromAxisAngle(FACING, tipping)
-    // High enough that no corner touches the bench.
-    const raise = Math.max(0, pivot * Math.abs(Math.cos(tipping)) + mouldHalf * Math.SQRT2 * Math.sin(tipping) - pivot) + 22 * (1 - Math.cos(tipping))
     const mould = ({ q, p }: Pose): Pose => ({ q: tilt.clone().multiply(q), p: p.clone().sub(new Vector3(0, 0, pivot)).applyQuaternion(tilt).add(new Vector3(0, 0, pivot + raise)) })
 
     const out = mouldHalf + 55
@@ -393,32 +535,55 @@ export function processLayout(result: MouldResult, piece: MeshArrays | null, sli
       })
 
     // --- Slip. While the mould is tipped, it stays level and runs out over the lowest point of the lip.
-    const brim = pivot + raise + lip * Math.cos(tipping) - lipRadius * Math.sin(tipping)
+    const brim = pivot + raise + overLip(tipping)
     const [floor, full] = [cavity.min.z + lift, cavity.max.z + lift - 1]
-    const poured = Math.min(1, Math.max(0, (fill - 0.3) / 0.66))
-    const level = drain > 0 ? Math.min(full + raise, brim) : mix(floor - 0.5, full, poured)
+    const filled = Math.min(1, Math.max(0, (fill - 0.36) / 0.52))
+    const level = drain > 0 ? Math.min(full + raise, brim) : mix(floor - 0.5, full, filled)
     const below: Cut = { normal: [0, 0, -1], constant: level }
     const inside = mould(home)
-    const drained = tipping >= Math.PI - 0.02 || drain > 0.6
-    if (slip) add('slip', slip, inside, PROCESS_COLORS.slip, poured > 0 && !drained ? 1 : 0, 'slip', null, { cuts: [...section, below] })
-    const casting = poured > 0
+    if (slip) add('slip', slip, inside, PROCESS_COLORS.slip, filled > 0 && drain < empty ? 1 : 0, 'slip', null, { cuts: [...section, below] })
+    const casting = filled > 0
     const catches = onePiece && outOf > 0 && caught('one-piece')
     const clay = mixColor(PROCESS_COLORS.slip, COLORS.shape, wait)
     // Set down where the mould stood, once there is nothing under it.
     const down = onePiece ? -outOf * span(done, 0, 0.45) : 0
     const settle = -(lift + (onePiece ? 0 : offFoot)) * span(done, 0, 0.45)
-    add('pot', pot, along(inside, [0, 0, onePiece ? outOf + down + settle : offFoot + settle]), catches ? COLORS.locking : clay, casting ? 1 : 0, 'shape', null, { cuts: poured < 1 ? [...section, below] : section })
-    if (fill > 0.2 && fill < 0.97) {
-      const from = mouldTop + 75
-      const to = mix(from, Math.max(level, floor), Math.min(1, (fill - 0.2) / 0.1))
-      extras.push({ key: 'slip-in', kind: 'rod', at: [0, 0, (from + to) / 2], radius: [3, 4], length: from - to, color: PROCESS_COLORS.slip, opacity: 1 })
+    add('pot', pot, along(inside, [0, 0, onePiece ? outOf + down + settle : offFoot + settle]), catches ? COLORS.locking : clay, casting ? 1 : 0, 'shape', null, { cuts: filled < 1 ? [...section, below] : section })
+    // The rib goes round once, and the clay curls off behind it.
+    const round = span(trim, 0.24, 0.8)
+    spare.forEach((slice, i) => {
+      const angle = ((i + 0.5) / spare.length) * 2 * Math.PI
+      const passes = ((i + 0.8) / spare.length) * 0.88
+      const off = span(round, passes, passes + 0.115)
+      const pose = along(inside, [Math.cos(angle) * 16 * off, Math.sin(angle) * 16 * off, 34 * off])
+      add(`spare-${i}`, slice, pose, clay, casting ? 1 - span(off, 0.35, 1) : 0, 'spare', null, { cuts: filled < 1 ? [...section, below] : section })
+    })
+    if (trim > 0.1 && trim < 0.98) {
+      const angle = round * 2 * Math.PI
+      const size = Math.min(1, ledge / 34)
+      const from = Math.min(span(trim, 0.1, 0.24), 1 - span(trim, 0.82, 0.94))
+      const middle = ledge - 15.5 * size
+      extras.push({ key: 'rib', kind: 'rib', at: [middle * Math.cos(angle), middle * Math.sin(angle), rimZ + 0.4 + 45 * (1 - from)], turn: turned(Z, (angle * 180) / Math.PI).multiply(turned(X, 24)), scale: size, opacity: Math.min(span(trim, 0.1, 0.18), 1 - span(trim, 0.88, 0.96)) })
     }
-    if (slip && drain > 0 && drain < 0.6 && brim < full + raise) {
-      const edge = sideways.clone().multiplyScalar(lipRadius).add(new Vector3(0, 0, lip)).applyAxisAngle(FACING, tipping)
-      const other = sideways.clone().multiplyScalar(-lipRadius).add(new Vector3(0, 0, lip)).applyAxisAngle(FACING, tipping)
-      const low = edge.z < other.z ? edge : other
-      const thick = 5 * Math.min(1, 8 * (tipping / Math.PI)) * (1 - span(drain, 0.45, 0.6))
-      if (thick > 0.2) extras.push({ key: 'slip-out', kind: 'rod', at: [low.x, low.y, (pivot + raise + low.z) / 2], radius: [thick * 0.7, thick], length: pivot + raise + low.z, color: PROCESS_COLORS.slip, opacity: 1 })
+    if (fill > 0.14 && fill < 1) {
+      const u = (fill - 0.14) / 0.86
+      const spout: At = [-sideways.x * 10, -sideways.y * 10, mouldTop + 34]
+      jug('slip-jug', spout, (Math.atan2(-sideways.y, -sideways.x) * 180) / Math.PI, u)
+      poured('slip-in', falling(spout, sideways, 10, Math.max(level, floor)), PROCESS_COLORS.slip, u, 0.2, 0.87)
+    }
+    if (drain > 0 && drain < 1) {
+      const left = slip ? leftAt(tipping) : 1
+      const gone = drain > empty ? 1 : drain < spills ? 0 : 1 - left
+      const surface = 3 + 20 * Math.min(1, gone)
+      const away = 60 * (1 - span(drain, 0, 0.09) + span(drain, 0.82, 0.92))
+      const at = tub.middle + away
+      extras.push({ key: 'tub', kind: 'tub', at: [sideways.x * at, sideways.y * at, 0], turn: new Quaternion(), opacity: Math.min(span(drain, 0, 0.07), 1 - span(drain, 0.82, 0.92)), radius: tub.radius, level: surface, liquid: PROCESS_COLORS.slip })
+      if (slip && drain > spills && drain < empty + 0.06) {
+        // It runs to the edge and falls, thins as the mould empties, and the last of it follows.
+        const shown = partOf(run(drain, surface), ease((drain - empty) / 0.06) ** 2, Math.min(1, (drain - spills) / 0.05) ** 1.5)
+        const thick = 1.4 + 3 * Math.sqrt(Math.min(1, left * 2.5)) * Math.min(1, (drain - spills) / 0.08)
+        if (shown.length > 1) extras.push({ key: 'slip-out', kind: 'stream', path: shown, radius: [thick, thick * 0.8], color: PROCESS_COLORS.slip })
+      }
     }
 
     let frame = blend(frames.bench, onePiece ? frames.mould : frames.open, span(close, 0, 0.7))
@@ -426,7 +591,8 @@ export function processLayout(result: MouldResult, piece: MeshArrays | null, sli
     const high = up + rise * 0.35 * Math.min(1, up / rise) + (onePiece ? mouldHalf * 0.9 * Math.sin(Math.PI * span(close, 0.1, 0.9)) : 0)
     frame = { center: [frame.center[0], frame.center[1], frame.center[2] + high * 0.6], width: frame.width, height: frame.height + high * 0.7 }
     if (fill > 0 || (!onePiece && banded > 0)) frame = blend(onePiece ? frames.mould : frames.open, frames.mould, onePiece ? 1 : span(banded, 0, 1))
-    if (drain > 0) frame = blend(frames.mould, frames.tip, span(drain, 0, 0.3) - span(drain, 0.75, 1))
+    if (drain > 0) frame = blend(frames.mould, frames.tip, span(drain, 0, 0.2) - span(drain, 0.8, 1))
+    if (trim > 0) frame = blend(frames.mould, frames.trim, span(trim, 0, 0.24) - span(trim, 0.85, 1))
     if (open > 0) frame = blend(frames.mould, onePiece ? { ...frames.open, center: [0, 0, mouldTop], height: mouldTop * 2.4 } : frames.open, span(open, 0, 0.4))
     if (done > 0) frame = blend(frame, frames.pot, span(done, 0, 0.7))
     return { actors, extras, frame }

@@ -776,6 +776,29 @@ describe('brim ears', () => {
   }, 30_000)
 })
 
+describe('the edge chamfer', () => {
+  it('has no keys to keep clear of in a one-piece mould', () => {
+    const at = (mouldType: 'one-piece' | 'three-part', plasterThickness: number) => normalizeProject({ mouldType, mould: { plasterThickness, edgeChamfer: 99 } }).mould.edgeChamfer
+    expect(at('one-piece', 18)).toBeCloseTo(7)
+    expect(at('one-piece', 30)).toBeCloseTo(15)
+    expect(at('three-part', 18)).toBeCloseTo(3)
+  })
+  it.each([['box', 18], ['octagon', 18], ['round', 18], ['round', 15], ['box', 30]] as const)('makes a sound one-piece mould at its largest: %s, %i mm of plaster', (blockShape, plasterThickness) => {
+    const p = normalizeProject({ ...base, mouldType: 'one-piece', mould: { ...base.mould, blockShape, plasterThickness, edgeChamfer: 99, sandingAllowance: 14 } })
+    const s = buildMouldSolids(api, p)
+    const [{ board, poured, plaster: block, walls }] = s.pours
+    for (const m of [board, poured, block, ...s.print.map((x) => x.solid)]) {
+      expect(m.status()).toBe('NoError')
+      expect(pieceCount(m)).toBe(1)
+    }
+    expect(overlap(board, poured)).toBeLessThan(0.01)
+    for (const w of walls) expect(overlap(w, poured) + overlap(w, board)).toBeLessThan(0.01)
+    for (const d of [0.5, 3, 20]) expect(moved(walls[0], [-d, 0, 0], (m) => overlap(m, poured))).toBeLessThan(0.01)
+    skinOver(s.pours[0])
+    deleteSolids(s)
+  }, 30_000)
+})
+
 describe('air release', () => {
   it('starts on for a one-piece mould only', () => {
     for (const mouldType of ['one-piece', 'three-part', 'four-part', 'five-part'] as const) expect(normalizeProject({ mouldType, mould: {} }).mould.airRelease).toBe(mouldType === 'one-piece')

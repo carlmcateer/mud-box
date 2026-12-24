@@ -2,6 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { castScale } from '../core/pot'
+import { bedOf, type BedSize } from '../core/printBed'
 import type { MeshArrays, MouldResult, Project } from '../core/types'
 import type { HelpId } from '../help/topics'
 import type { ViewMode } from '../state/store'
@@ -48,7 +49,7 @@ function Items({ items }: { items: Item[] }) {
 const Bar = ({ children }: { children: ReactNode }) => <div className="pointer-events-none absolute inset-x-2 bottom-3 flex flex-col items-center gap-2 [&>*]:pointer-events-auto">{children}</div>
 
 /** The mould in 3D. In the pieces view, anything too big for a `bed` mm printer is red. */
-export function MouldView({ result, project, view, bed }: { result: MouldResult; project: Project; view: ViewMode; bed: number }) {
+export function MouldView({ result, project, view, bed }: { result: MouldResult; project: Project; view: ViewMode; bed: BedSize }) {
   const onBeds = useStore((s) => s.onBeds)
   if (view === 'preview') return <Preview result={result} project={project} />
   if (view === 'pieces')
@@ -72,7 +73,7 @@ export function MouldView({ result, project, view, bed }: { result: MouldResult;
 }
 
 /** The boxes with their plaster, pulled apart, or the whole job from box to pot as an animation. */
-function Assembled({ result, project, bed }: { result: MouldResult; project: Project; bed: number }) {
+function Assembled({ result, project, bed }: { result: MouldResult; project: Project; bed: BedSize }) {
   const mode = useStore((s) => s.assembledMode)
   const modes = (
     <Segmented<AssembledMode>
@@ -107,7 +108,7 @@ function Assembled({ result, project, bed }: { result: MouldResult; project: Pro
   )
 }
 
-function Plain({ result, view, bed }: { result: MouldResult; view: 'pieces' | 'assembled'; bed: number }) {
+function Plain({ result, view, bed }: { result: MouldResult; view: 'pieces' | 'assembled'; bed: BedSize }) {
   const { items, ...camera } = useMemo(() => layoutView(result, view, bed), [result, view, bed])
   return (
     <Scene {...camera}>
@@ -141,19 +142,20 @@ function BedLabel({ text, color, position }: { text: string; color: string; posi
   )
 }
 
-function Beds({ result, bed }: { result: MouldResult; bed: number }) {
+function Beds({ result, bed }: { result: MouldResult; bed: BedSize }) {
   const { items, beds, ...camera } = useMemo(() => bedsLayout(result, bed), [result, bed])
+  const { width, depth } = bedOf(bed)
   const dark = useResolvedTheme() === 'dark'
   return (
     <Scene {...camera} grid={false}>
       {beds.map(([x, y], i) => (
-        <group key={i} position={[x + bed / 2, y + bed / 2, 0]}>
+        <group key={i} position={[x + width / 2, y + depth / 2, 0]}>
           <mesh position={[0, 0, -1.6]}>
-            <boxGeometry args={[bed, bed, 2]} />
+            <boxGeometry args={[width, depth, 2]} />
             <meshStandardMaterial color={dark ? '#26262b' : '#dcd9d4'} roughness={0.9} />
           </mesh>
-          <gridHelper args={[bed, Math.round(bed / 20), dark ? '#3d3d44' : '#bfbab3', dark ? '#3d3d44' : '#bfbab3']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.4]} />
-          <BedLabel text={`Bed ${i + 1} of ${beds.length}`} color={dark ? '#a1a1aa' : '#57534e'} position={[-bed / 2 + 45, -bed / 2 - 12, 0]} />
+          <gridHelper args={[width, Math.round(width / 20), dark ? '#3d3d44' : '#bfbab3', dark ? '#3d3d44' : '#bfbab3']} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, depth / width]} position={[0, 0, -0.4]} />
+          <BedLabel text={`Bed ${i + 1} of ${beds.length}`} color={dark ? '#a1a1aa' : '#57534e'} position={[-width / 2 + 45, -depth / 2 - 12, 0]} />
         </group>
       ))}
       <Items items={items} />
@@ -179,7 +181,7 @@ function Preview({ result, project }: { result: MouldResult; project: Project })
   const wall = useStore((s) => s.pieceWall)
   const rim = useStore((s) => s.pieceRim)
   const { setPreviewMode, setPieceWall, setPieceRim } = useStore.getState()
-  const { piece } = usePiece(project, wall, rim, mode !== 'plaster')
+  const piece = usePiece(project, wall, rim, mode !== 'plaster')?.piece ?? null
   const modes = (
     <Segmented<PreviewMode>
       size="sm"

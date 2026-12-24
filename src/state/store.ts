@@ -154,6 +154,19 @@ const NOTHING_SELECTED = { selectedPoint: null, selectedRingPoint: null, selecte
 const withRing = (project: Project, footRing: FootRing) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, footRing }) } })
 const withTexture = (project: Project, patch: Partial<TextureSettings>) => ({ project: { ...project, pot: { ...project.pot, texture: sanitizeTexture({ ...project.pot.texture, ...patch }) } } })
 
+/**
+ * What the mould's settings would be with room for them all. Thin plaster squeezes the keys and the chamfer; without this
+ * they would stay small when it gets thick again. It holds only until the settings change some other way (undo, a new design).
+ */
+let asked: { mould: MouldSettings; wanted: MouldSettings } | null = null
+function changeMould(project: Project, patch: Partial<MouldSettings>): MouldSettings {
+  const wanted = { ...(asked?.mould === project.mould ? asked.wanted : project.mould), ...patch }
+  const mould = sanitizeMould(wanted, project.mouldType)
+  // A setting you change yourself goes only as far as it can now.
+  asked = { mould, wanted: { ...wanted, ...Object.fromEntries(Object.keys(patch).map((k) => [k, mould[k as keyof MouldSettings]])) } }
+  return mould
+}
+
 export const useStore = create<State>()(
   persist(
     (set) => ({
@@ -208,7 +221,7 @@ export const useStore = create<State>()(
           const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
           const { airRelease } = s.project.mould
           const air = airRelease === defaultMould(s.project.mouldType).airRelease ? defaultMould(mouldType).airRelease : airRelease
-          return withTexture({ ...s.project, mouldType, mould: { ...s.project.mould, airRelease: air } }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+          return withTexture({ ...s.project, mouldType, mould: sanitizeMould({ ...s.project.mould, airRelease: air }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
       setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
       setTexture: (patch) => set((s) => withTexture(s.project, patch)),
@@ -264,7 +277,7 @@ export const useStore = create<State>()(
       setTaperedCup: (patch) =>
         set((s) => ({ project: { ...s.project, taperedCup: sanitizeTaperedCup({ ...s.project.taperedCup, ...patch }) } })),
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
-      setMould: (patch) => set((s) => ({ project: { ...s.project, mould: sanitizeMould({ ...s.project.mould, ...patch }) } })),
+      setMould: (patch) => set((s) => ({ project: { ...s.project, mould: changeMould(s.project, patch) } })),
       newProject: () => set({ project: defaultProject(), view: 'profile', ...NOTHING_SELECTED }),
       resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType) } })),
       setTheme: (theme) => set({ theme }),

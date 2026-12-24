@@ -150,8 +150,19 @@ export function finishedPiece(api: ManifoldApi, project: Project, wallThickness:
   return castPiece(api, project, wallThickness, rimRadius, null, detail).piece
 }
 
-/** The same, with the slip still liquid inside it: the hollow, and all of the slip well. `cavity` is everything slip fills. */
-export function castPiece(api: ManifoldApi, project: Project, wallThickness: number, rimRadius: number, cavity: MeshArrays | null, detail = 1): { piece: MeshArrays; slip: MeshArrays | null } {
+/** A pot in its mould. */
+export interface Cast {
+  /** The pot, with its rim rounded. */
+  piece: MeshArrays
+  /** The slip that is still liquid: in the pot, and in the slip well. */
+  slip: MeshArrays | null
+  /** The clay to trim off: what lines the slip well and what rounding the rim takes away, in equal slices going round from angle 0. */
+  spare: MeshArrays[]
+}
+const SPARE_SLICES = 24
+
+/** The same, with the slip and the spare clay that share the mould with it. `cavity` is everything slip fills. */
+export function castPiece(api: ManifoldApi, project: Project, wallThickness: number, rimRadius: number, cavity: MeshArrays | null, detail = 1): Cast {
   const { wall, recess } = castPot(project, detail)
   const t = wallThickness * castScale(project.shrinkagePercent)
   const [rimLeast, top] = wall.inner[wall.inner.length - 1]
@@ -166,6 +177,8 @@ export function castPiece(api: ManifoldApi, project: Project, wallThickness: num
   const below = Math.max(1, Math.ceil(arc[0].z / spacing))
   const heights = [...Array.from({ length: below }, (_, i) => (arc[0].z * i) / below), ...arc.map((a) => a.z)]
   const inside = insideOf(sampleWall(wall, around, spacing), t, heights, spacing)
+  // With the rim as it is cast, then as it is once rounded.
+  const square: Radii = { ...inside, z: [...inside.z, top + 1], radii: [...inside.radii, inside.radii[inside.radii.length - 1]] }
   arc.forEach(({ by }, i) => (inside.radii[below + i] = inside.radii[below + i].map((radius) => radius + by)))
   inside.z.push(top + 1)
   inside.radii.push(inside.radii[inside.radii.length - 1])
@@ -181,13 +194,36 @@ export function castPiece(api: ManifoldApi, project: Project, wallThickness: num
     const right = [...recess, [wide, 0], [wide, top + 3 * t]].filter(([radius]) => radius > 1e-6)
     const underside = keep(new api.CrossSection([[...right, ...[...right].reverse().map(([radius, z]) => [-radius, z])] as [number, number][]]))
     const aboveFloor = keep(api.Manifold.revolve(keep(underside.offset(-t, 'Round', 2, 64)), REVOLVE_SEGMENTS))
-    const hollows: Manifold[] = openParts(inside).map((part) => keep(keep(wallSolid(api, asWall(wall, part))).intersect(aboveFloor)))
+    const hollowsOf = (within: Radii): Manifold[] => openParts(within).map((part) => keep(keep(wallSolid(api, asWall(wall, part))).intersect(aboveFloor)))
+    const hollows = hollowsOf(inside)
     const pot = keep(wallSolid(api, rounded ? roundRim(wall, top, r) : wall, recess))
-    const piece = toArrays(hollows.length > 0 ? keep(api.Manifold.difference([pot, ...hollows])) : pot)
-    if (!cavity) return { piece, slip: null }
+    const piece = hollows.length > 0 ? keep(api.Manifold.difference([pot, ...hollows])) : pot
+    if (!cavity) return { piece: toArrays(piece), slip: null, spare: [] }
     const all = keep(new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: cavity.positions, triVerts: cavity.indices })))
     const well = keep(all.trimByPlane([0, 0, 1], top))
-    return { piece, slip: toArrays(keep(api.Manifold.union([well, ...hollows]))) }
+    // The well is round. Its outline carries on down as the rim and up past the top, and set in by the wall it bounds the liquid.
+    const widest = new Map<number, number>()
+    for (let i = 0; i < cavity.positions.length; i += 3) {
+      const [x, y, z] = cavity.positions.subarray(i, i + 3)
+      if (z > top - 0.01) widest.set(Math.round(z * 100) / 100, Math.max(widest.get(Math.round(z * 100) / 100) ?? 0, Math.hypot(x, y)))
+    }
+    const side = [...widest].sort((a, b) => a[0] - b[0]).map(([z, radius]): [number, number] => [radius, z])
+    const [lipRadius, lipTop] = side[side.length - 1]
+    const outline: [number, number][] = [[rimLeast, top - 4 * t], [rimLeast, top], ...side.filter(([radius, z]) => z > top + 0.02 || radius > rimLeast + 0.02), [lipRadius, lipTop + 4 * t]]
+    const room = keep(new api.CrossSection([[...outline, ...[...outline].reverse().map(([radius, z]): [number, number] => [-radius, z])]]))
+    const within = keep(room.offset(-t, 'Round', 2, 64))
+    const middle = within.isEmpty() ? [] : [keep(keep(api.Manifold.revolve(within, REVOLVE_SEGMENTS)).intersect(well))]
+    const liquid = [...middle, ...hollowsOf(square)]
+    const slip = liquid.length > 0 ? keep(api.Manifold.union(liquid)) : null
+    // Down to where the rim's rounding starts, and without the slivers where two surfaces are nearly the same.
+    const upper = keep(all.trimByPlane([0, 0, 1], top - r - 0.01))
+    const parts = keep(api.Manifold.difference([upper, piece, ...(slip ? [slip] : [])])).decompose().map(keep)
+    const clay = parts.reduce<Manifold | null>((most, p) => (!most || p.volume() > most.volume() ? p : most), null)
+    const slices = Array.from({ length: SPARE_SLICES }, (_, i) => {
+      const [from, to] = [i, i + 1].map((k) => (2 * Math.PI * k) / SPARE_SLICES)
+      return clay && keep(keep(clay.trimByPlane([-Math.sin(from), Math.cos(from), 0], 0)).trimByPlane([Math.sin(to), -Math.cos(to), 0], 0))
+    })
+    return { piece: toArrays(piece), slip: slip && toArrays(slip), spare: slices.flatMap((x) => (x && !x.isEmpty() ? [toArrays(x)] : [])) }
   } finally {
     for (const x of free) x.delete()
   }

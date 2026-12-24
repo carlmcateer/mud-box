@@ -1,4 +1,4 @@
-import { fitsBed } from '../core/printBed'
+import { bedOf, fitsBed, type BedSize } from '../core/printBed'
 import { sideAngle } from '../core/textures'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import { packPlates, plateOrigin } from '../core/plates'
@@ -132,10 +132,11 @@ export function releaseLayout(result: MouldResult, piece: MeshArrays | null, foo
 }
 
 /** Every copy of every piece on print beds, side by side as Bambu Studio shows them. */
-export function bedsLayout(result: MouldResult, bed: number): Layout & { beds: [number, number][] } {
+export function bedsLayout(result: MouldResult, bed: BedSize): Layout & { beds: [number, number][] } {
   const plates = packPlates(result.pieces, bed)
   const origins = plates.map((_, i) => plateOrigin(i, plates.length, bed))
-  const right = Math.max(...origins.map(([x]) => x)) + bed
+  const { width, depth } = bedOf(bed)
+  const right = Math.max(...origins.map(([x]) => x)) + width
   const front = Math.min(...origins.map(([, y]) => y))
   return {
     beds: origins,
@@ -145,14 +146,14 @@ export function bedsLayout(result: MouldResult, bed: number): Layout & { beds: [
         return { key: `${p.name}-${copy}`, mesh: p.print, color: fitsBed(p.size, bed) ? COLORS[p.kind] : COLORS.tooBig, opacity: 1, position: [origins[i][0] + x, origins[i][1] + y, 0], turn, what: p.kind }
       }),
     ),
-    center: [right / 2, (front + bed) / 2, 20],
-    size: Math.max(right, bed - front) * 0.68,
+    center: [right / 2, (front + depth) / 2, 20],
+    size: Math.max(right, depth - front) * 0.68,
     fitKey: `beds-${bed}-${plates.length}`,
   }
 }
 
 /** Where everything goes in a view. Shared by the 3D view and the help clips. `open` scales how far the parts are pulled apart. */
-export function layoutView(result: MouldResult, view: LayoutMode, bed = Infinity, open = 1): Layout {
+export function layoutView(result: MouldResult, view: LayoutMode, bed: BedSize = Infinity, open = 1): Layout {
   if (view === 'pieces') {
     // As printed: one of each distinct piece on the bed, with the foot's in a row of their own in front.
     // An air plug is small, so it goes in front of its board, where nothing hides it.

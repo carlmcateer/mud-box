@@ -417,8 +417,12 @@ export function sanitizeTaperedCup(raw: Partial<TaperedCupParams> | undefined): 
   return { height, rimDiameter, footDiameter, footRadius: num(s.footRadius, d.footRadius, 1, Math.min(15, footDiameter / 3, height / 3)) }
 }
 
-/** Largest bevel that leaves 1 mm of flat round each key (sides, then corners) and stays clear of the piece. */
-export function maxEdgeChamfer(m: Pick<MouldSettings, 'plasterThickness' | 'keyRadius' | 'keyInset'>): number {
+/**
+ * Largest bevel that leaves 1 mm of flat round each key (sides, then corners) and stays clear of the piece. A one-piece
+ * mould has no keys: there it leaves 5 mm of flat beside the slip well.
+ */
+export function maxEdgeChamfer(m: Pick<MouldSettings, 'plasterThickness' | 'keyRadius' | 'keyInset'>, mouldType?: MouldType): number {
+  if (mouldType === 'one-piece') return m.plasterThickness * MIN_SURROUND - 5
   const corner = 1 + Math.SQRT2
   return Math.min((m.plasterThickness * MIN_SURROUND - 1) / corner, m.keyInset - m.keyRadius - 1, (2 * m.keyInset - Math.SQRT2 * (m.keyRadius + 1)) / corner)
 }
@@ -446,7 +450,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     reliefCutCount: Math.round(num(m.reliefCutCount, d.reliefCutCount, RELIEF_CUTS.min, RELIEF_CUTS.max)),
     reliefSkin,
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
-    edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset })),
+    edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset }, mouldType)),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),
     galleryHeight: num(m.galleryHeight, d.galleryHeight, 5, 60),
     galleryLedge: num(m.galleryLedge, d.galleryLedge, 0, 15),

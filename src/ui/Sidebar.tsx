@@ -1,7 +1,7 @@
 import { AlertTriangle, Coffee, Box, ClipboardCheck, Cylinder, Download, Droplets, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Trash2, Tornado, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
-import { fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
+import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { castScale, firedOutline, POT_SIZE, ringDepth } from '../core/pot'
@@ -137,12 +137,12 @@ function StartTab() {
           <select
             aria-label="Printer size"
             value={printBed}
-            onChange={(e) => setPrintBed(Number(e.target.value) as (typeof PRINT_BEDS)[number])}
+            onChange={(e) => setPrintBed(PRINT_BEDS.find((b) => String(b) === e.target.value)!)}
             className="rounded-md border border-line bg-panel-2 px-2 py-1 text-xs outline-none focus:border-accent"
           >
             {PRINT_BEDS.map((b) => (
               <option key={b} value={b}>
-                {b} mm
+                {b === 'h2d' ? 'Bambu H2D' : `${b} mm`}
               </option>
             ))}
           </select>
@@ -485,6 +485,7 @@ function MouldTab() {
   const mould = useStore((s) => s.project.mould)
   const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
   const { setMould, resetMould } = useStore.getState()
+  const mostChamfer = Math.floor(maxEdgeChamfer(mould, onePiece ? 'one-piece' : undefined) * 2) / 2
   return (
     <>
       <Section title="Plaster block" icon={<Box size={15} />}>
@@ -518,7 +519,8 @@ function MouldTab() {
         </div>
         <NumberField label="Plaster thickness" help="mould.plasterThickness" unit="mm" value={mould.plasterThickness} min={15} max={80} onChange={(v) => setMould({ plasterThickness: v })} />
         <Adv inUse={changed(mould, 'edgeChamfer')}>
-          <NumberField label="Edge chamfer" help="mould.chamfer" unit="mm" value={round(mould.edgeChamfer)} min={0} max={Math.floor(maxEdgeChamfer(mould) * 2) / 2} step={0.5} onChange={(v) => setMould({ edgeChamfer: v })} />
+          <NumberField label="Edge chamfer" help="mould.chamfer" unit="mm" value={round(mould.edgeChamfer)} min={0} max={mostChamfer} step={0.5} onChange={(v) => setMould({ edgeChamfer: v })} />
+          {mould.edgeChamfer > mostChamfer - 0.5 && <Hint>{onePiece ? 'As far as it goes with this much plaster. Thicker plaster allows more.' : 'Any more would cut into the keys. Thicker plaster allows more, and so do smaller keys.'}</Hint>}
         </Adv>
         <Adv inUse={changed(mould, 'sandingAllowance')}>
           <NumberField label="Sanding allowance" help="mould.sanding" unit="mm" value={mould.sandingAllowance} min={1} max={20} step={0.5} onChange={(v) => setMould({ sandingAllowance: v })} />
@@ -638,7 +640,7 @@ function PrototypeSection({ ready }: { ready: boolean }) {
       </Button>
       <Hint>
         The finished pot at its fired size, to print and hold before you make the mould.
-        {Math.max(height, 2 * maxRadius) > bed ? ` It is too big for your ${bed} mm printer.` : ''}
+        {!fitsBed([2 * maxRadius, 2 * maxRadius, height], bed) ? ` It is too big for your printer (${bedLabel(bed)}).` : ''}
       </Hint>
     </Section>
   )
@@ -701,7 +703,7 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
               <Download size={14} /> Download plates (3MF)
             </Button>
             <Hint>
-              {printer ? `Opens in Bambu Studio with every piece laid out on ${bed} mm plates.` : `Needs a Bambu Lab printer with a 180 or 256 mm bed. Your printer size is ${bed} mm: change it in the Start tab.`}
+              {printer ? `Opens in Bambu Studio with every piece laid out on ${bedLabel(bed)} plates.` : `Needs a Bambu Lab printer with a 180 or 256 mm bed, or an H2D. Your printer size is ${bedLabel(bed)}: change it in the Start tab.`}
             </Hint>
           </div>
         </Section>
