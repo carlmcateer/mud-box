@@ -2,6 +2,13 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.5.2 · 24 December 2026 {#v0-5-2}
+
+- **Brim ears on every piece that needs them**, not only the clip jaws. The wall of an inset foot came off the bed in a test print, so any piece
+  that stands on little plastic for its height now has them: walls, hollow side boards and clip jaws. Cut them off flush after printing.
+- **Brim ears** has moved to **Print bed** in **Parts**, and turns them all on or off. A design that had them off keeps them off.
+- Nothing else about the pieces has changed, so they fit the ones from 0.5.1.
+
 ## 0.5.1 · 24 December 2026 {#v0-5-1}
 
 - **One bead, all the way round.** The curved bead round the pot, on the ends of the side walls, now runs down into the ridge along the board,

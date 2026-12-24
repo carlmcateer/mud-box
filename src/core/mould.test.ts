@@ -6,7 +6,7 @@ import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeP
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, reliefCutPositions, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
-import type { MeshArrays } from './types'
+import type { MeshArrays, Project } from './types'
 
 let api: ManifoldApi
 let solids: MouldSolids
@@ -217,10 +217,11 @@ describe.each([
   const boxIt = it.skipIf(shaped.has(type) || SHAPED.some((s) => s.key === type))
   it('are each one valid solid', () => {
     const mould = get()
-    // A clip jaw has a tunnel for its handle, a board with an air valve has its bore, and a hollow one its two finger holes. Nothing else has a hole.
+    // A clip jaw has a tunnel for its handle, a board with an air valve has its bore, and a hollow one its two finger holes. As it prints, an
+    // ear crosses each end of its groove, outside it. Nothing else has a hole.
     const all: [Manifold, number][] = [
       ...mould.pours.flatMap((s): [Manifold, number][] => [[s.board, s.plug ? 1 : s.grips ? 2 : 0], ...[...(s.plug ? [s.plug] : []), ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
-      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : p.kind === 'board' ? 2 : 0]),
+      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : p.kind === 'board' ? 4 : 0]),
     ]
     for (const [x, genus] of all) {
       expect(x.status()).toBe('NoError')
@@ -847,33 +848,88 @@ describe.each([
 })
 
 describe('brim ears', () => {
-  it('hold every clip jaw at its corners, thin, clear of its hole, and can be left off', () => {
-    for (const mouldType of ['one-piece', 'three-part'] as const) {
-      const on = buildMouldSolids(api, { ...project, mouldType })
-      const off = buildMouldSolids(api, { ...project, mouldType, mould: { ...project.mould, clipBrimEars: false } })
+  const pair = (more: Partial<Project>, mould: Partial<Project['mould']> = {}) =>
+    [true, false].map((brimEars) => buildMouldSolids(api, normalizeProject({ ...project, ...more, mould: { ...project.mould, ...mould, brimEars } })))
+  const bedArea = (m: Manifold) => {
+    const c = m.slice(0.01)
+    const a = c.area()
+    c.delete()
+    return a
+  }
+
+  it('hold every piece that stands on little plastic, are thin, and can be left off', () => {
+    for (const [more, mould] of [[{ mouldType: 'one-piece' }, {}], [{}, { footStyle: 'inset' }], [{}, { footStyle: 'outside', hollowBoards: false }], [{ mouldType: 'five-part' }, { blockShape: 'round' }], [{}, { boxSize: 'medium' }]] as [Partial<Project>, Partial<Project['mould']>][]) {
+      const [on, off] = pair(more, mould)
       on.print.forEach((p, i) => {
         const plain = off.print[i].solid
-        if (p.kind !== 'clip') return expect(p.solid.volume()).toBeCloseTo(plain.volume(), 3)
-        expect(pieceCount(p.solid)).toBe(1)
-        expect(p.solid.genus()).toBe(1)
-        const ears = p.solid.subtract(plain)
-        // Four separate ears, all on the bed and outside the jaw.
-        expect(pieceCount(ears)).toBe(4)
-        const e = ears.boundingBox()
         const j = plain.boundingBox()
+        const steady = bedArea(plain) >= EARS.steady * j.max[2]
+        if (steady) return expect(p.solid.volume(), p.name).toBeCloseTo(plain.volume(), 3)
+        expect(pieceCount(p.solid), p.name).toBe(1)
+        const ears = p.solid.subtract(plain)
+        // They reach past it at all four corners, all on the bed, with real area to hold by. Two that are close may join.
+        const e = ears.boundingBox()
+        const [x, y] = [(j.min[0] + j.max[0]) / 2, (j.min[1] + j.max[1]) / 2]
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1]) {
+            const corner = api.Manifold.cube([500, 500, 2]).translate([sx < 0 ? x - 500 : x, sy < 0 ? y - 500 : y, -1])
+            expect(overlap(ears, corner) / EARS.thickness, `${p.name} ${sx} ${sy}`).toBeGreaterThan(50)
+            corner.delete()
+          }
         expect(e.min[2]).toBeCloseTo(0, 4)
         expect(e.max[2]).toBeCloseTo(EARS.thickness, 4)
-        for (const axis of [0, 1]) {
-          expect(j.min[axis] - e.min[axis]).toBeCloseTo(EARS.out + EARS.radius, 1)
-          expect(e.max[axis] - j.max[axis]).toBeCloseTo(EARS.out + EARS.radius, 1)
-        }
-        expect(p.solid.rayCast([0, 0, -1], [0, 0, 1]).length).toBe(plain.rayCast([0, 0, -1], [0, 0, 1]).length)
+        expect(ears.volume() / EARS.thickness, p.name).toBeGreaterThan(300)
         ears.delete()
       })
-      deleteSolids(on)
-      deleteSolids(off)
+      for (const s of [on, off]) deleteSolids(s)
     }
-  }, 30_000)
+  }, 60_000)
+
+  it('go on the wall of an inset foot, the hollow side board, the side walls and the jaws, but nothing that lies flat', () => {
+    const [on, off] = pair({}, { footStyle: 'inset' })
+    const eared = on.print.filter((p, i) => p.solid.volume() > off.print[i].solid.volume() + 1).map((p) => p.name)
+    expect(eared).toEqual(['side-board', 'side-wall', 'side-clip-jaw', 'foot-wall', 'foot-clip-jaw'])
+    for (const s of [on, off]) deleteSolids(s)
+  })
+
+  it('keep off a wall\'s seam, its rails and its inside, and leave it small enough for a 180 mm bed', () => {
+    const [on, off] = pair({}, { footStyle: 'inset' })
+    for (const name of ['side-wall', 'foot-wall']) {
+      const [a, b] = [on, off].map((s) => s.print.find((p) => p.name === name)!.solid)
+      const ears = a.subtract(b)
+      const [e, j] = [ears.boundingBox(), b.boundingBox()]
+      expect(e.min[0]).toBeGreaterThan(j.min[0] + SEAM.height - 0.001)
+      expect(a.boundingBox().max[1] - a.boundingBox().min[1]).toBeLessThan(180)
+      // Nothing in the middle, where the board goes, nor beside a rail under its bead, where the clip runs.
+      const mid = (j.min[1] + j.max[1]) / 2
+      for (const [x, y] of [[j.min[0] + 8, mid], [j.min[0] + 8, mid + 20], [j.min[0] + SEAM.height + RAIL.flange + 1.5, j.max[1] - 4], [j.min[0] + SEAM.height + RAIL.flange + 1.5, j.min[1] + 4]])
+        expect(ears.rayCast([x, y, -1], [x, y, 1]), `${name} ${x} ${y}`).toHaveLength(0)
+      ears.delete()
+    }
+    for (const s of [on, off]) deleteSolids(s)
+  })
+
+  it('leave nothing in the grooves of a hollow board once they are cut off flush', () => {
+    const [on, off] = pair({}, { footStyle: 'inset' })
+    const [a, b] = [on, off].map((s) => s.print.find((p) => p.name === 'side-board')!.solid)
+    const ears = a.subtract(b)
+    const contact = b.slice(0.01)
+    const outline = contact.hull()
+    // The grooves are all wider than the slivers they may fill beside a shallow curve.
+    const grooves = outline.subtract(contact).offset(-EARS.sliver / 2, 'Miter').offset(EARS.sliver / 2, 'Miter')
+    const within = grooves.extrude(EARS.thickness)
+    expect(within.volume()).toBeGreaterThan(500)
+    expect(overlap(ears, within)).toBeLessThan(0.05)
+    for (const x of [ears, contact, outline, grooves, within]) x.delete()
+    for (const s of [on, off]) deleteSolids(s)
+  })
+
+  it('stay off for a design that had them off, when only the clips had them', () => {
+    expect(normalizeProject({ mould: { clipBrimEars: false } }).mould.brimEars).toBe(false)
+    expect(normalizeProject({ mould: { clipBrimEars: true } }).mould.brimEars).toBe(true)
+    expect(normalizeProject({ mould: { clipBrimEars: false, brimEars: true } }).mould.brimEars).toBe(true)
+    expect(normalizeProject({}).mould.brimEars).toBe(true)
+  })
 })
 
 describe('the edge chamfer', () => {

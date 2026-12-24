@@ -34,7 +34,7 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     keyInset: 15,
     // 0.15 was loose on the first real print.
     clipClearance: 0.05,
-    clipBrimEars: true,
+    brimEars: true,
     reliefCutWidth: 1,
     // A one-piece block comes off with its air valve.
     reliefCutCount: mouldType === 'one-piece' ? 0 : 3,
@@ -131,10 +131,13 @@ export const PRY = {
 }
 
 /**
- * Brim ears on a standing clip jaw: a disc at each corner, two layers thick at 0.2 mm, its centre `out` beyond the
- * corner both ways so it joins the jaw along a short edge that cuts easily. `overlap` fuses it to the jaw.
+ * Brim ears: thin discs, two layers thick at 0.2 mm, at the corners of a piece that stands on little plastic for its
+ * height: less than `steady` mm² on the bed for each mm (the inset foot's wall came loose at 10). `overlap` fuses them to
+ * its outline, and they fill hollows narrower than `sliver`. A clip jaw's are centred `out` beyond its corners both ways,
+ * so they join along a short edge. Others are only `near` beyond, and a little smaller, so that the walls still fit a
+ * 180 mm bed and the ears cost no more beds for the usual mug. A wall's keep `rail` mm along from its seam.
  */
-export const EARS = { radius: 9, thickness: 0.4, out: 3, overlap: 0.5 }
+export const EARS = { radius: 9, thickness: 0.4, out: 2, near: 0.5, nearRadius: 8, rail: 6, overlap: 0.5, sliver: 0.8, steady: 20 }
 
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
@@ -566,7 +569,8 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     boxFloorThickness,
     snapHeight: num(m.snapHeight, d.snapHeight, SNAP.least, SNAP.most),
     clipClearance: num(m.clipClearance, d.clipClearance, 0, 0.5),
-    clipBrimEars: typeof m.clipBrimEars === 'boolean' ? m.clipBrimEars : d.clipBrimEars,
+    // Only the clips had them once, under another name.
+    brimEars: bool(m.brimEars, bool((m as { clipBrimEars?: unknown }).clipBrimEars, d.brimEars)),
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),
     reliefCutCount: Math.round(num(m.reliefCutCount, d.reliefCutCount, RELIEF_CUTS.min, RELIEF_CUTS.max)),
     reliefSkin,

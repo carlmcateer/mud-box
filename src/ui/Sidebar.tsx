@@ -567,7 +567,10 @@ function PartsTab() {
     <>
       <Section title="Clips" icon={<Paperclip size={15} />} help="parts.clips">
         <NumberField label="Clip clearance" help="parts.clipClearance" unit="mm" value={mould.clipClearance} min={0} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} />
-        <Check label="Brim ears" help="parts.brimEars" checked={mould.clipBrimEars} onChange={(v) => setMould({ clipBrimEars: v })} />
+      </Section>
+      <Section title="Print bed" icon={<Printer size={15} />} help="parts.brimEars">
+        <Check label="Brim ears" help="parts.brimEars" checked={mould.brimEars} onChange={(brimEars) => setMould({ brimEars })} />
+        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Cut them off flush after printing.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
       </Section>
       <Section title="Words on the box" icon={<Droplets size={15} />} help="parts.amounts">
         <Check label="Name and plaster amounts" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />

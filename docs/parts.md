@@ -20,10 +20,16 @@ screwdriver, to spread them.
 
 ## Brim ears {#brim-ears}
 
-Clip jaws are tall and narrow, so they can come loose from the bed. The ears are thin discs at their corners that hold
-them down, so you need no brim in your slicer. Cut them off flush after printing. They are on to begin with.
+Some pieces are tall and stand on very little plastic, so they can come loose from the bed. Brim ears are thin discs at their corners
+that hold them down, so you need no brim in your slicer. Mud Box adds them to any piece that needs them: the clip jaws, the walls and
+the [hollow side boards](#hollow-boards), but not to pieces that lie flat.
 
-<Clip id="parts.brimEars" caption="A clip jaw with ears, and without." />
+**Cut them off flush after printing**, before you fit anything together. They are 0.4 mm thick, and only touch the outside of a piece, so
+nothing is left in a groove, on a clip's rail or where two walls meet.
+
+They are on to begin with. Turn them all off with **Brim ears** in **Parts**, under **Print bed**.
+
+<Clip id="parts.brimEars" caption="Pieces with ears, and without." />
 
 ## Words on the box {#amounts}
 
@@ -101,7 +107,7 @@ edges bend away.
 Fine notches along the inside of the shell help it bend. Any plaster that gets past the walls drops into the open hollow, where it can't lock
 the board, so knock it out before the next pour. A narrow pot has the bars, but no room for the finger holes.
 
-The board prints standing on its rim. It stands on a thinner edge than a solid one, so **use a brim** if yours comes loose.
+The board prints standing on its rim, on a thinner edge than a solid one, so it has [brim ears](#brim-ears).
 
 *Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster. Both ends are at
 least 4 mm thick, to hold the bead's groove.

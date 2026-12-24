@@ -207,8 +207,8 @@ export interface MouldSettings {
   keyInset: number
   /** Gap between each clip and the rails it slides over, all round. */
   clipClearance: number
-  /** Thin discs at the corners of each clip jaw's print, to hold it to the bed. Cut off after printing. */
-  clipBrimEars: boolean
+  /** Thin discs that hold every piece with little plastic on the bed for its height. Cut off after printing. */
+  brimEars: boolean
   /** Width of each relief cut in the board's underside. */
   reliefCutWidth: number
   /** Relief cuts in each board, evenly spaced across it. The foot's board has none. */

@@ -122,7 +122,7 @@ A light rub with sandpaper on the wall's small ribs makes it easier.
 **The clips won't slide on, or are loose.** Change the [clip clearance](./parts#clips) by 0.05 mm and print one jaw to
 test it.
 
-**A clip jaw came off the bed.** Turn on [brim ears](./parts#brim-ears), and clean the bed.
+**A piece came off the bed.** Turn on [brim ears](./parts#brim-ears), and clean the bed. If it still comes loose, add a brim in your slicer as well.
 
 ## Plaster {#plaster}
 

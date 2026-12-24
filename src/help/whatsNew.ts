@@ -3,14 +3,14 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.5.1',
+  version: '0.5.2',
   bullets: [
+    'Brim ears now hold every tall, thin piece to the bed, not only the clips. Cut them off after printing.',
     'Side boards are now hollow, with finger grips on the back. Squeeze them to free the plaster.',
     'One bead runs along the board and round the pot, to keep plaster out of the hollow.',
     'Bigger snaps hold the walls to the board, and teeth in the seam stop the walls sliding up or down.',
     'Print every board and wall again to get these. The clips haven’t changed.',
     'Make a video of the whole job with your own mould, to download or share. It is in the Review tab.',
-    'Your design’s name is on the box, above the plaster and water.',
   ],
 }
 
