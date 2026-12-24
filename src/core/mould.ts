@@ -1,7 +1,8 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
-import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RELIEF_CUTS, sideCount } from './defaults'
+import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RELIEF_CUTS, SEAL, sideCount } from './defaults'
+import { hollowOut, type Grips } from './hollow'
 import { cutsFlat, goesOutward } from './textures'
 import { boxName } from './lettering'
 import { boxWords } from './plaster'
@@ -42,6 +43,10 @@ export interface PourSolids {
   plug: Manifold | null
   /** x of each relief cut's centre line (they run the length of the board, along z). */
   reliefCuts: number[]
+  /** Where the board bends when it is flexed, x in cast space. */
+  bends: number[]
+  /** The finger holes of a hollow board, or null if there is no room for them. */
+  grips?: Grips | null
   /** The two U-walls, and the two clips that join them: a jaw and a handle each, as assembled. */
   walls: [Manifold, Manifold]
   /** What slots onto the left wall of a fixed box to say how much plaster it takes. */
@@ -189,7 +194,7 @@ const SIDE_NAMES = ['side-a', 'side-b', 'side-c', 'side-d'] as const
 const KEY_DRAFT = (8 * Math.PI) / 180
 
 /** Collects one pour's solids, which the caller of `buildMouldSolids` will own. */
-function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'plug' | 'reliefCuts' | 'toCup'>): PourSolids {
+function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'plug' | 'reliefCuts' | 'bends' | 'grips' | 'toCup'>): PourSolids {
   const pair = (p: readonly [Manifold, Manifold]): [Manifold, Manifold] => [copy(p[0]), copy(p[1])]
   return {
     ...rest,
@@ -293,12 +298,12 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const facets = FACETS[m.blockShape]
 
   // --- Sides: cast space is cup space for side A, and turned about the axis for the others.
-  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: half, squareEnds: true, back: facets.back, shared: fixed !== null }
+  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: half, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [disc[0][0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}) }
   /** How far the parting faces slope up from flat. */
   const slope = Math.PI / 2 - Math.PI / count
   // On a slope a key needs to be shallower to pull straight off.
   const keys = keyGeometry(project, seamLength(m.blockShape, half, chamferFor(m, sides), slope), inset ? sides.zMin : 0, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
-  const reliefCuts = reliefCutPositions(half - chamferFor(m, sides), m)
+  const reliefCuts = m.hollowBoards ? [] : reliefCutPositions(half - chamferFor(m, sides), m)
   // Thick enough to keep a floor under the key dips.
   const floor = Math.max(m.boxFloorThickness, keys.depth - keys.clearance + MIN_FLOOR_UNDER_KEY)
   const kit = castingKit(api, m, sides, floor, tmp)
@@ -318,10 +323,12 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const pourAround = (cut: Manifold) => tmp(Manifold.union([tmp(Manifold.difference([tmp(kit.pourSpace.subtract(cut)), ...(valley ? [valley.space] : []), ...hollows])), ...bumps]))
   const past = 2 * m.reliefSkin + OVERCUT
   const piece = { inset: tmp(insetPiece(api, extend([...disc, ...wall.inner, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
+  const hollowed = m.hollowBoards ? hollowOut(api, { profile: extend([...disc, ...wall.inner, ...aboveRim], 2 * m.shellThickness, 2 * m.shellThickness), shell: m.shellThickness, zMin: bottom, zMax: top, floor, slope }) : null
+  if (hollowed) tmp(hollowed.cut)
   // Every side is the same piece, unless the texture differs from one to the next.
   const cast = Array.from({ length: wall.sidesMatch ? 1 : count }, (_, i) => {
     const poured = pourAround(i === 0 ? formerCut : tmp(formerCut.rotate([0, 0, (-360 * i) / count])))
-    return { poured, board: kit.makeBoard(poured, piece, reliefCuts, undefined, valley ?? undefined, dips) }
+    return { poured, board: kit.makeBoard(poured, piece, reliefCuts, undefined, valley ?? undefined, dips, hollowed?.cut) }
   })
 
   // --- Foot: poured from below, so its board lies against its top face, at z = -sunk, with what stands above that
@@ -368,9 +375,9 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     pours: [
       ...SIDE_NAMES.slice(0, count).map((name, i) => {
         const { poured, board } = cast[i] ?? cast[0]
-        return pour(sideKit, sides, poured, { name, board, floorThickness: floor, plug: null, reliefCuts, toCup: { turn: [0, 0, (360 * i) / count], lift: 0 } })
+        return pour(sideKit, sides, poured, { name, board, floorThickness: floor, plug: null, reliefCuts, grips: hollowed?.grips, bends: hollowed ? [0] : reliefCuts, toCup: { turn: [0, 0, (360 * i) / count], lift: 0 } })
       }),
-      pour(lowKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, plug: valve?.plug ?? null, reliefCuts: [], toCup: footToCup }),
+      pour(lowKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, plug: valve?.plug ?? null, reliefCuts: [], bends: [], toCup: footToCup }),
     ],
     print: [...(wall.sidesMatch ? [{ ...printBoard('side', cast[0].board, ON_RIM), count }] : cast.map(({ board }, i) => printBoard(SIDE_NAMES[i], board, ON_RIM))), ...printKit(api, m, sideKit, 'side', count), printBoard('foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(api, m, lowKit, 'foot', 1)],
   }
@@ -427,7 +434,7 @@ function buildOnePiece(api: ManifoldApi, project: Project, detail: number): Moul
     footRingCut,
     footRingStraightened,
     noRoomForAmounts: wholeKit.fits === false,
-    pours: [pour(wholeKit, foot, poured, { name: 'one-piece', board, floorThickness: m.boxFloorThickness, plug: valve?.plug ?? null, reliefCuts, toCup: { turn: [-90, 0, 0], lift: top } })],
+    pours: [pour(wholeKit, foot, poured, { name: 'one-piece', board, floorThickness: m.boxFloorThickness, plug: valve?.plug ?? null, reliefCuts, bends: reliefCuts, toCup: { turn: [-90, 0, 0], lift: top } })],
     print: [printBoard('one-piece', board), ...printPlug('one-piece', valve?.plug ?? null), ...printKit(api, m, wholeKit, 'one-piece', 1)],
   }
   s.free()
@@ -503,7 +510,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     })
     const parts = solids.pours.map((p) => {
       check(`${p.name} plaster`, p.plaster)
-      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume(), reliefCuts: p.reliefCuts }
+      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume(), bends: p.bends, hollow: p.grips !== undefined }
     })
     return { shape: toArrays(solids.shape), cavity: toArrays(solids.cavity), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, warnings }
   } finally {

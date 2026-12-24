@@ -131,8 +131,8 @@ test it.
 **Plaster leaks at the seams.** Check that the clips are pushed right down and the V round the board is seated in the walls on every side. Seal
 small gaps with a little petroleum jelly or soft clay.
 
-**The plaster won't come off.** Pull the walls sideways, not up. Use the [air release](./parts#air-release), or flex the board along its relief cuts. A one-piece mould has no
-[relief cuts](./parts#relief-cuts) unless you add them. Next time, use more
+**The plaster won't come off.** Pull the walls sideways, not up. Squeeze the [grips](./parts#hollow-boards) on the back of a side board, a little at a time, from one end and then the other. Use the
+[air release](./parts#air-release) on the others. A one-piece mould has no [relief cuts](./parts#relief-cuts) unless you add them. Next time, use more
 mould release.
 
 **The sides won't close.** Look for plaster crumbs in the key hollows. If they are clean, raise the

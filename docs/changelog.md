@@ -2,6 +2,18 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.5.0 · 24 December 2026 {#v0-5-0}
+
+- **Hollow side boards.** The pot on each side board is now a shell 3 mm thick instead of solid, so it bends more easily and uses less plastic.
+  It has no relief cuts for leaked plaster to fill and lock.
+- **Finger grips.** The back of a side board has two bars with finger holes behind them. Squeeze the bars together and the pot pulls in from
+  the plaster. A narrow pot has the bars but no room for the holes.
+- **A bead round the pot** on the ends of the walls clicks into a groove in the board, to keep plaster out of the hollow. The same bead leaves a fine line,
+  0.6 mm deep, in the plaster at the foot end of each side. Walls for a fixed box size don't have it, because they fit every design.
+- **Print the side boards and side walls again, together**, to get all of this. New boards also fit 0.4.1 walls, but without the bead. Clips, the foot's
+  box and one-piece boxes haven't changed.
+- To go back to a solid board with relief cuts, turn off **Hollow, with finger grips** in **Parts**. See [Hollow boards](./parts#hollow-boards).
+
 ## 0.4.1 · 24 December 2026 {#v0-4-1}
 
 - **Side boxes seal on all four edges.** The two ends of a side board, at the pot's rim and foot, had only a flat joint with the walls, which could

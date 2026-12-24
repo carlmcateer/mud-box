@@ -1,6 +1,6 @@
-import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
+import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
+import { HOLLOW, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
@@ -592,7 +592,18 @@ function PartsTab() {
         <NumberField label="Wall thickness" help="parts.walls" unit="mm" value={mould.boxWallThickness} min={0.8} max={5} step={0.1} onChange={(v) => setMould({ boxWallThickness: v })} />
         <NumberField label="Board thickness" help="parts.board" unit="mm" value={mould.boxFloorThickness} min={2.5} max={10} step={0.1} onChange={(v) => setMould({ boxFloorThickness: v })} />
       </Section>
-      <Section title="Relief cuts" icon={<Scissors size={15} />} help="parts.relief">
+      {!onePiece && (
+        <Section title="Flexing boards" icon={<Grip size={15} />} help="parts.hollow">
+          <Check label="Hollow, with finger grips" help="parts.hollow" checked={mould.hollowBoards} onChange={(hollowBoards) => setMould({ hollowBoards })} />
+          {mould.hollowBoards && (
+            <Adv inUse={changed(mould, 'shellThickness')}>
+              <NumberField label="Shell thickness" help="parts.shell" unit="mm" value={mould.shellThickness} min={HOLLOW.shell.min} max={HOLLOW.shell.max} step={0.1} onChange={(v) => setMould({ shellThickness: v })} />
+            </Adv>
+          )}
+          <Hint>{mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
+        </Section>
+      )}
+      {(onePiece || !mould.hollowBoards) && <Section title="Relief cuts" icon={<Scissors size={15} />} help="parts.relief">
         <NumberField label="Number of cuts" help="parts.reliefCount" value={mould.reliefCutCount} min={RELIEF_CUTS.min} max={RELIEF_CUTS.max} step={1} onChange={(v) => setMould({ reliefCutCount: v })} />
         <Adv inUse={changed(mould, 'reliefCutWidth')}>
           <NumberField label="Cut width" help="parts.relief" unit="mm" value={mould.reliefCutWidth} min={0.4} max={3} step={0.1} onChange={(v) => setMould({ reliefCutWidth: v })} />
@@ -601,7 +612,7 @@ function PartsTab() {
           <NumberField label="Skin" help="parts.relief" unit="mm" value={round(mould.reliefSkin)} min={0.4} max={round(mould.boxFloorThickness - 0.5)} step={0.1} onChange={(v) => setMould({ reliefSkin: v })} />
         </Adv>
         <Hint>{mould.reliefCutCount === 0 ? 'None, so the board stays stiff.' : `Evenly spaced across each ${onePiece ? 'board.' : 'side board. The foot board has none.'}`}</Hint>
-      </Section>
+      </Section>}
     </>
   )
 }

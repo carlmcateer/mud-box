@@ -38,6 +38,8 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     // A one-piece block comes off with its air valve.
     reliefCutCount: mouldType === 'one-piece' ? 0 : 3,
     reliefSkin: 1.2,
+    hollowBoards: true,
+    shellThickness: 3,
     edgeChamfer: 5,
     sandingAllowance: 5,
     galleryHeight: 15,
@@ -331,6 +333,30 @@ export function defaultProject(): Project {
   return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), plaster: defaultPlaster(), guides: [] }
 }
 
+/**
+ * A side board's pot, hollowed out into a shell that bends (hollow.ts), mm. `shell` is how thick it may be: at the least,
+ * the bead's groove still has two lines of PLA on each side. Down the back is a `gap` with a `bar` on each side, the
+ * smaller pair for a small pot. The bars stand `rise` above the plate inside, and their edges are eased. The finger
+ * holes behind them keep `ends` clear at both ends of the board.
+ */
+export const HOLLOW = {
+  shell: { min: 2.6, max: 6 },
+  narrowest: 3,
+  grips: [{ gap: 8, bar: 10 }, { gap: 6, bar: 8 }],
+  rise: 6,
+  ease: 1.5,
+  ends: 16,
+  finger: { width: 24, least: [18, 15], length: 80, shortest: 45 },
+  /** Lines along the inside of the shell where it bends. They stop `clear` of its ends. */
+  notch: { depth: 1.2, leaves: 1.4, width: 2.5, clear: 4 },
+}
+
+/**
+ * The bead on the walls' ends that goes into a groove round the pot's outline on the ends of a hollow board, and keeps
+ * plaster out of it. `height` is less than a snap rib's, so the walls slide over it. `in` is from the pot's surface to its middle.
+ */
+export const SEAL = { height: 0.6, in: 1.4 }
+
 /** Relief cuts in a board, and the least plastic left between two, mm. */
 export const RELIEF_CUTS = { min: 0, max: 9, between: 3 }
 
@@ -538,6 +564,8 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),
     reliefCutCount: Math.round(num(m.reliefCutCount, d.reliefCutCount, RELIEF_CUTS.min, RELIEF_CUTS.max)),
     reliefSkin,
+    hollowBoards: bool(m.hollowBoards, d.hollowBoards),
+    shellThickness: num(m.shellThickness, d.shellThickness, HOLLOW.shell.min, HOLLOW.shell.max),
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset }, mouldType)),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),

@@ -299,7 +299,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Pull the clips up.|Use both hands on the handle.',
     'Spread the walls.|Push the key on the end of a clip handle into the slots in each seam and turn it gently.',
     'Pull the walls off sideways.|They hook over the bevelled edge of the plaster, so they won’t lift.',
-    `Lift the plaster off its board.|${mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
+    `Lift the plaster off its board.|${!onePiece && mould.hollowBoards ? 'Turn it over, put your fingers in the holes in the back of a side board, and squeeze the two bars together.' : mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
     `Sand the back flat.|Take the raised part down to the edge of the bevel${onePiece ? '' : ' on every piece'}. Round any sharp edges a little, but not where the plaster meets the pot.`,
     'Let it dry.|Stand it on edge with air all round it for several days, until it stops getting lighter. Don’t use strong heat, which weakens plaster. A damp mould won’t draw water out of the slip.',
   ])

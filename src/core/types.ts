@@ -213,6 +213,10 @@ export interface MouldSettings {
   reliefCutCount: number
   /** PLA left between the top of a relief cut and the plaster: the hinge the board bends on. */
   reliefSkin: number
+  /** Make the pot on each side board a hollow shell with grips on its back, in place of relief cuts. */
+  hollowBoards: boolean
+  /** How thick that shell is. */
+  shellThickness: number
   /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
   edgeChamfer: number
   /** Extra plaster above the chamfer, in a straight collar, to sand back flat. */
@@ -274,8 +278,10 @@ export interface MouldPartResult {
   poured: MeshArrays
   /** Plaster to pour for the part, sanding allowance included, mm³. */
   pouredVolume: number
-  /** Where its board's relief cuts are, mm across from its middle. */
-  reliefCuts: number[]
+  /** Where its board bends when it is flexed, mm across from its middle: its relief cuts, or the top of a hollow shell. */
+  bends: number[]
+  /** The board is a hollow shell. */
+  hollow: boolean
 }
 
 export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'label'

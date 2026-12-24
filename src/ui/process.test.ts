@@ -131,11 +131,11 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     expect(tight).toBeLessThan(0.6)
   })
 
-  it('flexes the boards that have relief cuts, in strips that make up the board and move clear of the plaster', () => {
+  it('flexes the boards that bend, in strips that make up the board and move clear of the plaster', () => {
     const { result, process } = make(kind, foot)
     // A board with an air valve is blown off instead.
     const blown = (name: string) => result.assembly.some((x) => x.side === name && x.kind === 'plug')
-    const cut = result.parts.filter((p) => p.reliefCuts.length > 0 && !blown(p.name))
+    const cut = result.parts.filter((p) => p.bends.length > 0 && !blown(p.name))
     expect(process.steps.some((s) => s.id === 'flex')).toBe(cut.length > 0)
     expect(cut.length).toBe(result.parts.filter((p) => p.name.startsWith('side-')).length)
     if (cut.length === 0) return
@@ -149,7 +149,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     for (const u of [0.4, 0.5, 0.6, 0.78]) {
       const now = moment(process, /^Flex/, u)
       const bent = strips(u)
-      expect(bent).toHaveLength(part.reliefCuts.length + 1)
+      expect(bent).toHaveLength(part.bends.length + 1)
       expect(bent.every((a) => a.opacity === 1)).toBe(true)
       expect(seen(now, 'board', part.name)).toHaveLength(bent.length)
       const solids = bent.map(trimmed)
@@ -158,7 +158,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
       for (const m of solids) expect(m.intersect(plaster).volume() / whole, `at ${u}`).toBeLessThan(0.0005)
     }
     // Its edges bend down evenly on both sides.
-    const [first, last] = [strips(0.5)[0], strips(0.5)[part.reliefCuts.length]].map((a) => trimmed(a).boundingBox().min[2])
+    const [first, last] = [strips(0.5)[0], strips(0.5)[part.bends.length]].map((a) => trimmed(a).boundingBox().min[2])
     expect(first).toBeCloseTo(last, 1)
     expect(first).toBeLessThan(placed(strips(0.25)[0]).boundingBox().min[2] - 2)
   })

@@ -74,7 +74,8 @@ CLIPS.push(
   { id: 'parts.walls', view: 'assembled', designs: [{ project: one(), caption: 'Walls click on from each side' }], el: 28, spin: 20, move: (x, u) => (x.what === 'wall' ? [Math.sign(middle(x)) * 70 * (1 - u), 0, 0] : x.what === 'board' || x.what === 'plug' ? [0, 0, 0] : null) },
   { id: 'parts.amounts', view: 'assembled', designs: [{ project: { ...one(), name: 'Tall mug' }, caption: 'On the wall' }, { project: { ...one({ mould: { boxSize: 'medium' } }), name: 'Tall mug' }, caption: 'Fixed box: on a label' }], seconds: 7, az: 215, el: 14, spin: -25, move: (x, u) => (x.what === 'label' ? [0, 0, 45 * (1 - u)] : [0, 0, 0]) },
   { id: 'parts.brimEars', view: 'pieces', designs: [true, false].map((clipBrimEars) => ({ project: one({ mould: { clipBrimEars } }), caption: clipBrimEars ? 'Brim ears on' : 'Brim ears off' })), seconds: 6, el: 30, move: only(['clip']) },
-  { id: 'parts.reliefCount', view: 'assembled', designs: [1, 3, 6].map((reliefCutCount) => ({ project: three({ mould: { reliefCutCount, reliefCutWidth: 2 } }), caption: `${reliefCutCount} relief cut${reliefCutCount > 1 ? 's' : ''}` })), el: 50, az: 215, spin: 40, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
+  { id: 'parts.hollow', view: 'assembled', designs: [{ project: three(), caption: 'Finger grips on the back' }], seconds: 6, el: 35, az: 215, spin: 70, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
+  { id: 'parts.reliefCount', view: 'assembled', designs: [1, 3, 6].map((reliefCutCount) => ({ project: three({ mould: { hollowBoards: false, reliefCutCount, reliefCutWidth: 2 } }), caption: `${reliefCutCount} relief cut${reliefCutCount > 1 ? 's' : ''}` })), el: 50, az: 215, spin: 40, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
 )
 
 /** The docs' walk-throughs: steps of the step-by-step animation, for a mould with sides unless it says one-piece. */

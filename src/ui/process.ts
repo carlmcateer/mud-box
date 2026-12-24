@@ -214,10 +214,10 @@ function spread(degrees: number): number {
 }
 
 /**
- * How far each relief cut is shown closing as its board is flexed, mm at the board's back, and the most it turns there,
- * degrees. A real cut closes by its own width, about a third of this: too little to see.
+ * How far a board is shown closing where it bends, mm at its back, and the most it turns there, degrees. The gap down the
+ * back of a hollow board really can close by `squeezed`. A relief cut closes by its own width, a third of `closes`: too little to see.
  */
-const FLEX = { closes: 3, most: 8 }
+const FLEX = { closes: 3, squeezed: 5, most: 8 }
 /** How far the plaster springs up off a flexed board. */
 const POP = 5
 /** A strip of a flexed board between two relief cuts: where it stands on the bench at a bend from 0 to 1, and the cuts it is trimmed at. */
@@ -246,7 +246,7 @@ interface Box {
   block: Bounds
   finished: number
   hasPlug: boolean
-  /** The strips of a board that has relief cuts to flex it by. */
+  /** The strips of a board that bends, between its relief cuts or on each side of the top of a hollow shell. */
   strips: Strip[]
 }
 
@@ -327,12 +327,12 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
      * cuts and draws the piece in from the plaster round it.
      */
     const strips = ((): Strip[] => {
-      const at = f.part.reliefCuts.map((c) => x + c).sort((a, b) => a - b)
+      const at = f.part.bends.map((c) => x + c).sort((a, b) => a - b)
       if (at.length === 0) return []
       const { mesh } = f.pieces[0]
       const home: Pose = { q: f.q, p }
       const tops = topsAt(mesh, home, at)
-      const turns = tops.map((top) => Math.min((FLEX.most * Math.PI) / 180, FLEX.closes / top))
+      const turns = tops.map((top) => Math.min((FLEX.most * Math.PI) / 180, (f.part.hollow ? FLEX.squeezed : FLEX.closes) / top))
       const middle = (at.length - 1) / 2
       /** Turns what is right of a cut down about its hinge, or up for a minus angle. */
       const about = (i: number, angle: number): Pose => {
@@ -400,7 +400,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ['unclip', 'Pull the clips up', 2],
     ['pry', 'Part the walls with the key on each clip', 9],
     ['strip', 'Pull the walls off', 2.5],
-    ...(flexes ? [['flex', 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
+    ...(flexes ? [['flex', result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
     ['lift', !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air ? 6 : 4],
     ['sand', 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : 'Close the mould', onePiece ? 3 : 5],

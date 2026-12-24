@@ -88,7 +88,8 @@ the plastic goes soft when it is hot.
 1. Pull the clips up by their handles.
 2. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
 3. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift.
-4. Lift the plaster off the board. If it grips, use the air release, or flex the board along its relief cuts if it has them: hold the plaster and bend the board's edges down, away from it.
+4. Lift the plaster off the board. For a side, turn it over and squeeze the two bars on the
+   back of the [board](./parts#hollow-boards) together a few times. For the others, use the air release if they grip. A solid board flexes along its relief cuts: bend its edges away from the plaster.
 <Clip id="make.release" caption="Clips up, a key turned in each seam, walls off sideways, then flex the boards to free the plaster." />
 
 5. Sand the raised back down to the edge of the chamfer.

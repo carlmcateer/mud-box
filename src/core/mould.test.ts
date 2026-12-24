@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
-import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAM, SEAT } from './defaults'
+import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAL, SEAM, SEAT } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, reliefCutPositions, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
@@ -39,6 +39,12 @@ afterAll(() => {
   for (const s of shaped.values()) deleteSolids(s)
   for (const parts of plaster.values()) for (const m of parts) m.delete()
 })
+
+/** Something the walls slide past, less what their ends spring clear of: the beads round the pot ride over it. */
+const sprung = (s: MouldSolids['pours'][number], m: Manifold) => {
+  const by = s.foot.seals && !s.foot.shared ? SEAL.height + 0.02 : 0
+  return using(m.trimByPlane([0, 0, 1], s.foot.zMin + by), (x) => x.trimByPlane([0, 0, -1], by - s.foot.zMax))
+}
 
 /** Area of the bevelled block's outline, `inset` in from its sides, by the shoelace formula. */
 const outlineArea = (foot: Footprint, inset: number, square: boolean) => {
@@ -121,7 +127,9 @@ describe.each([
     const frustum = ([[r0, z0], [r1, z1]]: [number, number][]) => (Math.PI / 3) * (z1 - z0) * (r0 * r0 + r0 * r1 + r1 * r1)
     const side = (gap: number): [number, number][] => (style === 'outside' ? footDisc(project.shape, gap) : [[project.shape.footDiameter / 2 - gap, -10], [project.shape.footDiameter / 2 - gap, 0]])
     const clearance = frustum(side(0)) - frustum(side(FOOT.discGap))
-    expect(empty.volume()).toBeCloseTo(get().cavity.volume() + clearance, -1)
+    // And the line the walls' beads leave across one end of each side.
+    const lines = get().pours.slice(0, 2).reduce((sum, s) => sum + (Math.PI * Math.max(...s.foot.seals!) * SEAL.height ** 2), 0)
+    expect(Math.abs(empty.volume() - get().cavity.volume() - clearance)).toBeLessThan(lines + 5)
     expect(overlap(empty, get().cavity) / get().cavity.volume()).toBeGreaterThan(0.9999)
     middle.delete()
     empty.delete()
@@ -209,10 +217,10 @@ describe.each([
   const boxIt = it.skipIf(shaped.has(type) || SHAPED.some((s) => s.key === type))
   it('are each one valid solid', () => {
     const mould = get()
-    // A clip jaw has a tunnel for its handle, and a board with an air valve has its bore. Nothing else has a hole.
+    // A clip jaw has a tunnel for its handle, a board with an air valve has its bore, and a hollow one its two finger holes. Nothing else has a hole.
     const all: [Manifold, number][] = [
-      ...mould.pours.flatMap((s): [Manifold, number][] => [[s.board, s.plug ? 1 : 0], ...[...(s.plug ? [s.plug] : []), ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
-      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : 0]),
+      ...mould.pours.flatMap((s): [Manifold, number][] => [[s.board, s.plug ? 1 : s.grips ? 2 : 0], ...[...(s.plug ? [s.plug] : []), ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
+      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : p.kind === 'board' ? 2 : 0]),
     ]
     for (const [x, genus] of all) {
       expect(x.status()).toBe('NoError')
@@ -489,20 +497,24 @@ describe.each([
 
   it('come apart after the pour: walls slide off sideways, then the plaster lifts off the board', () => {
     for (const s of get().pours) {
+      const [pastPlaster, pastBoard] = [sprung(s, s.poured), sprung(s, s.board)]
       for (const [i, wall] of s.walls.entries())
         for (const d of [0.1, 1, 3, 10, 30, 80]) {
           const by = (from: Manifold) => moved(wall, [(i === 0 ? -1 : 1) * d, 0, 0], (m) => overlap(m, from))
-          expect(by(s.poured)).toBeLessThan(0.01)
+          expect(by(pastPlaster)).toBeLessThan(0.01)
           // The snap ribs rub along the edge until they are past it.
-          expect(by(s.board)).toBeLessThan(d === 80 ? 0.01 : 0.5 * s.floorThickness)
+          expect(by(pastBoard)).toBeLessThan(d === 80 ? 0.01 : 0.5 * s.floorThickness)
         }
+      pastPlaster.delete()
+      pastBoard.delete()
       for (const d of [0.1, 1, 5, 20, 60]) expect(moved(s.poured, [0, d, 0], (m) => overlap(m, s.board))).toBeLessThan(0.01)
     }
   })
 
   it('relief cuts run the length of the board and leave the set skin under the plaster', () => {
     for (const s of get().pours) {
-      expect(s.reliefCuts).toHaveLength(s.name === 'foot' ? 0 : 3)
+      // A side board is hollow instead.
+      expect(s.reliefCuts).toHaveLength(s.name === 'one-piece' ? 3 : 0)
       if (s.reliefCuts.length > 0) skinOver(s)
       const { min, max } = s.board.boundingBox()
       for (const x of s.reliefCuts) {
@@ -579,7 +591,7 @@ describe('the number of relief cuts', () => {
     ['one-piece', 1], ['one-piece', 2], ['one-piece', 9], ['three-part', 2], ['three-part', 4], ['three-part', 9], ['four-part', 2], ['four-part', 6], ['five-part', 3], ['five-part', 9],
   ] as const)('keeps the skin and a sound board: %s with %i', (mouldType, reliefCutCount) => {
     for (const blockShape of ['box', 'round'] as const) {
-      const p = { ...base, mouldType, mould: { ...base.mould, reliefCutCount, blockShape, airRelease: mouldType === 'one-piece' } }
+      const p = { ...base, mouldType, mould: { ...base.mould, hollowBoards: false, reliefCutCount, blockShape, airRelease: mouldType === 'one-piece' } }
       const s = buildMouldSolids(api, p)
       const [pour] = s.pours
       expect(pour.reliefCuts).toHaveLength(reliefCutCount)
@@ -590,7 +602,7 @@ describe('the number of relief cuts', () => {
       }
       deleteSolids(s)
     }
-    expect(buildMould(api, { ...base, mouldType, mould: { ...base.mould, reliefCutCount } }).warnings.filter((x) => !/taper|release|narrower/.test(x))).toEqual([])
+    expect(buildMould(api, { ...base, mouldType, mould: { ...base.mould, hollowBoards: false, reliefCutCount } }).warnings.filter((x) => !/taper|release|narrower/.test(x))).toEqual([])
   }, 60_000)
 })
 
@@ -937,7 +949,7 @@ describe('shrinkage', () => {
   it('leaves designs saved before it was added as they were', () => {
     for (const { raw, built } of old) {
       // Every kind of mould started with an air valve then, and saved it.
-      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, reliefCutCount: 3, amountsOnWalls: false, ...(raw as { mould?: object }).mould } })
+      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, reliefCutCount: 3, hollowBoards: false, amountsOnWalls: false, ...(raw as { mould?: object }).mould } })
       expect(p.shrinkagePercent).toBe(0)
       const s = buildMouldSolids(api, p)
       // Recorded to 0.1 mm³. The keys have moved, so what carries them may differ by rounding: a few mm³ in a litre.

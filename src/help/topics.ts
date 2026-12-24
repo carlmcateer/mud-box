@@ -96,6 +96,8 @@ export const HELP = {
   // Parts
   'parts.walls': { title: 'Wall thickness', body: 'Thickness of the plastic walls that hold the plaster. Thicker walls bow less; thinner ones print faster and flex off more easily.', clip: true, docs: 'parts#board-and-walls' },
   'parts.board': { title: 'Board thickness', body: 'Thickness of the plastic board that carries the shape of the cup. Some boards come out thicker, to hold the foot or the keys.', docs: 'parts#board-and-walls' },
+  'parts.hollow': { title: 'Hollow boards', body: 'The pot on each side board is a hollow shell, with two bars and finger holes on its back. Squeeze the bars together and the shell pulls in from the plaster. Plaster can’t clog it, as it can a relief cut. Off gives a solid board with relief cuts.', clip: true, docs: 'parts#hollow-boards' },
+  'parts.shell': { title: 'Shell thickness', body: 'How thick the hollow pot is. Thinner bends more easily, but gives a little under wet plaster.', docs: 'parts#hollow-boards' },
   'parts.reliefCount': { title: 'Number of relief cuts', body: 'Slots in the back of each board, evenly spaced: one is in the middle, two are a third of the way in from each side, and so on. More of them make the board easier to flex, but less stiff under wet plaster. 0 leaves them out.', clip: true, docs: 'parts#relief-cuts' },
   'parts.relief': { title: 'Relief cuts', body: 'Slots in the back of the board, so you can flex it off the set plaster. The skin is the plastic left over each cut: thinner bends more easily, but may leak.', docs: 'parts#relief-cuts' },
   'parts.clips': { title: 'Clips', body: 'Each clip slides down a rail to hold the walls together. Once the plaster has set, pull them up by their handles.', clip: true, docs: 'parts#clips' },

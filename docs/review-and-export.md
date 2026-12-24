@@ -19,7 +19,8 @@ In the **Assembled** view, press **Step by step**, then **play**, to watch the w
 
 1. The boxes are clipped together, and the plaster is poured.
 2. The clips come off, the key on each one pries a seam open, and the walls come off.
-3. The boards flex along their [relief cuts](./parts#relief-cuts) until the plaster lets go. The bend is drawn bigger than it is, so that you can see it.
+3. The side boards flex as their [grips](./parts#hollow-boards) are squeezed, until the plaster lets go. A solid board flexes along its
+   [relief cuts](./parts#relief-cuts), which is drawn bigger than it is so that you can see it.
    If a board has an [air valve](./parts#air-release), a blow gun lifts the plaster off instead.
 4. A rasp takes the back down flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
 5. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out into a tub.

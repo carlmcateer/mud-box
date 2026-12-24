@@ -80,14 +80,35 @@ The pieces locate each other:
 - a small **rib** near each end of a wall clicks into a notch in the board's edge;
 - a **tongue** up one end of each wall fits a groove in the other, which lines the seam up and helps keep plaster in.
 
+- a **bead** round the pot on the ends of the side walls goes into a groove in a [hollow board](#hollow-boards), and keeps plaster out of
+  the hollow. The ends of the walls spring over it. A fixed box has no bead, because its walls fit every design.
+
+## Hollow boards {#hollow-boards}
+
+The pot on each side board is a hollow shell that bends. To take the board off the set plaster, turn it over, put your thumb and fingers in
+the holes in its back, and **squeeze the two bars together**. The sides of the shell pull in, its middle pushes the plaster up, and the board's
+edges bend away.
+
+<Clip id="parts.hollow" caption="The back of a side board, with two bars to squeeze." />
+
+Fine notches along the inside of the shell help it bend. Any plaster that gets past the walls drops into the open hollow, where it can't lock
+the board, so knock it out before the next pour. A narrow pot has the bars, but no room for the finger holes.
+
+The board prints standing on its rim. It stands on a thinner edge than a solid one, so **use a brim** if yours comes loose.
+
+*Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster.
+
+Turn off **Hollow, with finger grips** for a solid board with [relief cuts](#relief-cuts).
+
 ## Relief cuts {#relief-cuts}
 
-Slots in the back of the board, so you can flex it off the set plaster. A foot board has none, and nor does a one-piece mould to
-begin with: its air valve does the job.
+Slots in the back of a solid board, so you can flex it off the set plaster. Side boards only have them if you turn
+[hollow boards](#hollow-boards) off. A foot board has none, and nor does a one-piece mould to begin with: its air valve does the job. Plaster that
+leaks into a cut stops it closing, so clean them out after each pour.
 
 <Clip id="parts.reliefCount" caption="The back of a side board with 1, 3 and 6 cuts, 2 mm wide." />
 
-**Number of cuts** is 0 to 9, and 3 to start with in a mould with sides. They are evenly spaced across the board: one is in the middle, two are each a
+**Number of cuts** is 0 to 9, and 3 to start with in a solid side board. They are evenly spaced across the board: one is in the middle, two are each a
 third of the way in from the edge, three are at the quarters, and so on. More cuts bend more easily, but the board is less stiff
 under wet plaster. A narrow board gets fewer if there is no room for them all.
 

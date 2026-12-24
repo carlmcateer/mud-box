@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, type ManifoldApi } from '../geom/manifold'
 import { useStore } from '../state/store'
-import { defaultFootRing, defaultPot, defaultProject, defaultTexture, normalizeProject, PRESETS, sideCount } from './defaults'
+import { defaultFootRing, defaultPot, defaultProject, defaultTexture, normalizeProject, PRESETS, sideCount, SEAL } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
 import { castPot, fitFootRing, recessDepth } from './pot'
 import { curveShape, insertNode, moveNodes } from './curve'
@@ -93,7 +93,12 @@ describe.each(SIDED)('a %s mould', (mouldType) => {
         }
       // The walls slide off sideways, then the plaster lifts straight off its board.
       // Only their snap ribs rub along the board's edge.
-      expect(after(side.walls[0], [-3, 0, 0], side.board)).toBeLessThan(3)
+      // The beads round the pot ride over its end, which the walls spring past.
+      const within = side.board.trimByPlane([0, 0, 1], side.foot.zMin + SEAL.height + 0.02)
+      const between = within.trimByPlane([0, 0, -1], SEAL.height + 0.02 - side.foot.zMax)
+      expect(after(side.walls[0], [-3, 0, 0], between)).toBeLessThan(3)
+      within.delete()
+      between.delete()
       for (const up of [0.5, 5, 40]) expect(after(side.plaster, [0, up, 0], side.board)).toBeLessThan(1)
       kit.delete()
       deleteSolids(s)

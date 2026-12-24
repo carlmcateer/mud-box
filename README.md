@@ -50,7 +50,7 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 - **One-piece, three-part, four-part and five-part moulds**, with a foot ring, a slip well and keys.
 - **Textures**: waves, flutes, facets, bubbles or your own picture. Unless the texture has to differ from side to side, one side board makes them all.
 - **Check that it lets go.** Anything that would lock into the plaster turns red before you print it.
-- **Boxes that come apart**: walls that click onto the board, strong clips, relief cuts, and an air valve for a blow gun.
+- **Boxes that come apart**: walls that click onto the board, strong clips, hollow side boards that you squeeze to free the plaster, and an air valve for a blow gun.
 - **Plaster and water** worked out for each pour, and written on the box with your design's name.
 - **Watch the whole job** with your own mould, from the box to the finished pot, and make a video of it to share.
 - **Bambu Studio plates**: one 3MF with every piece laid out. STL files work with any slicer.

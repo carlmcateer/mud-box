@@ -1,6 +1,6 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
-import { AIR, CLIP, LABEL, LETTERS, PRY, RAIL, SEAM, SEAT, SNAP } from './defaults'
+import { AIR, CLIP, LABEL, LETTERS, PRY, RAIL, SEAL, SEAM, SEAT, SNAP } from './defaults'
 import { revolve, REVOLVE_SEGMENTS, type Profile } from './shape'
 import { fitLetters, letterSolids, type Face } from './lettering'
 import type { boxWords } from './plaster'
@@ -43,6 +43,11 @@ export interface Footprint {
    * its back, up to 45°, the most the walls can lean in and still print. Each is `halfWidth` from the pot's axis.
    */
   back?: number[]
+  /**
+   * How far from the pot's axis the beads round a hollow board's ends are, in the middle: one for each end. Both are on
+   * both ends of the walls, or the two walls couldn't be the same piece.
+   */
+  seals?: number[]
   /** Its walls are used for other designs too, so what is written on them goes on a label of its own. */
   shared?: boolean
 }
@@ -179,8 +184,6 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const waist = tmp(loft(outlineAt(0, mid - g), outlineAt(g, mid)).add(loft(outlineAt(g, mid), outlineAt(0, mid + g))))
     return tmp(space.subtract(tmp(band.subtract(waist))))
   }
-  /** The space poured plaster fills, piece included. */
-  const pourSpace = inside(0, full)
 
   // --- Board -----------------------------------------------------------------------------------------------------
   /** How far the bead stands out: the same on every board, unless the board is too thin for it. */
@@ -208,6 +211,24 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       return tmp(loft(deep(ridge, end), deep(0, end + inward * ridge)).add(loft(deep(ridge, end - inward * over), deep(ridge, end))))
     })
   }
+  /** The beads on the walls' ends round the pot, or with `gap` their grooves. They end just above the plate, sloping so they print. */
+  const sealV = (gap: number) => {
+    const { seals = [] } = foot
+    const h = SEAL.height
+    const over = gap > 0 ? gap + OVERCUT : 0.5
+    return seals.flatMap((r) =>
+      [1, -1].map((way) => {
+        const end = way > 0 ? zMin + gap : zMax - gap
+        const ring: [number, number][] = [[r - h, end - way * over], [r + h, end - way * over], [r + h, end], [r, end + way * h], [r - h, end]]
+        const turned = tmp(Manifold.revolve(cs(new CrossSection([way > 0 ? ring : ring.reverse()])), REVOLVE_SEGMENTS))
+        return tmp(turned.trimByPlane([0, 1, -way], ((gap > 0 ? 0.01 : SEAT.fit) - way * end) / Math.SQRT2))
+      }),
+    )
+  }
+  /** Walls that other designs use can't have beads that follow this one. */
+  const beads = foot.shared ? [] : sealV(0)
+  /** The space poured plaster fills, piece included. */
+  const pourSpace = beads.length > 0 ? tmp(Manifold.difference([inside(0, full), ...beads])) : inside(0, full)
   /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead: see `endV`. */
   const boardEdge = (gap: number, y0: number, y1: number) => {
     const at = (inset: number, y: number) => outlineAt(bottom + gap + inset, y, squareEnds)
@@ -257,7 +278,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
    * `reliefSkin` short of every face the plaster touches: the plate's top, or the piece's surface where `piece.inset`
    * (the piece shrunk by the skin) carries them up inside it. They also keep out of `dips`: the hollows for keys, grown by the skin.
    */
-  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = [], air?: { bore: Manifold; column: Manifold }, slopes?: ReturnType<typeof valley>, dips: Manifold[] = []) => {
+  const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = [], air?: { bore: Manifold; column: Manifold }, slopes?: ReturnType<typeof valley>, dips: Manifold[] = [], hollow?: Manifold) => {
     const body = [boardEdge(SEAT.fit, -floor, 0), ...(slopes ? [slopes.board] : [])]
     // Kept inside the bevels, whose PLA belongs to the walls: the board stays flat there and free to flex.
     if (piece) {
@@ -273,7 +294,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     if (air || dips.length > 0) reach = tmp(Manifold.difference([reach, ...(air ? [air.column] : []), ...dips]))
     const c = m.reliefCutWidth / 2
     const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
-    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(ridge > 0 ? endV(SEAT.fit) : []), ...snaps(SNAP.gap + (ridge > 0 ? SNAP.slope : 0), [-1, 1]), ...(air ? [air.bore] : [])]))
+    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(ridge > 0 ? endV(SEAT.fit) : []), ...sealV(SEAT.fit), ...(hollow ? [hollow] : []), ...snaps(SNAP.gap + (ridge > 0 ? SNAP.slope : 0), [-1, 1]), ...(air ? [air.bore] : [])]))
   }
 
   /**
@@ -408,7 +429,9 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** The left wall's share of the ridges, kept inside its skin where that cuts the corners. */
   const leftHalf = tmp(loft(outlineAt(-w / 2, -floor), outlineAt(-w / 2, 0)).intersect(box([-halfWidth - w, -floor, zMin - w], [0, 0, zMax + w])))
   const ridges = ridge > 0 ? endV(0).map((v) => tmp(v.intersect(leftHalf))) : []
-  const wallLeftA = tmp(Manifold.union([shell, tongue, ...ridges, ...snaps(0, [-1])]))
+  const inHalf = box([-halfWidth, -floor, zMin - w / 2], [0, full, zMax + w / 2])
+  const sealing = beads.map((v) => tmp(v.intersect(inHalf)))
+  const wallLeftA = tmp(Manifold.union([shell, tongue, ...ridges, ...sealing, ...snaps(0, [-1])]))
   // The right wall is the same piece turned round: the block is symmetrical end to end.
   const turnedRound = (x: Manifold) => tmp(tmp(tmp(x.translate([0, 0, -zc])).rotate([0, 180, 0])).translate([0, 0, zc]))
   const wallRightA = turnedRound(wallLeftA)
