@@ -63,4 +63,4 @@ Then strap the mould tightly.
 3. Pour the slip out and leave the mould to drain.
 4. When the clay has firmed up, trim the spare off along the ledge.
 5. Take the cup out once it has shrunk away from the plaster. For a mould with sides, open it as
-   described under [Foot part](./pot#foot-part).
+   described under [Foot part](./mould#foot-part).

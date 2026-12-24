@@ -20,7 +20,7 @@ const plaster = new Map<MouldSolids, Manifold[]>()
 /** The built-in cups at the size they are cast, so the numbers below are the mould's own. */
 const base = defaultProject()
 /** With an air valve on the foot, which a mould with sides doesn't start with. */
-const project = { ...base, potSource: 'test-cup' as const, shrinkagePercent: 0, mould: { ...base.mould, airRelease: true } }
+const project = { ...base, potSource: 'test-cup' as const, shrinkagePercent: 0, mould: { ...base.mould, airRelease: true, footStyle: 'outside' as const } }
 const { boxWallThickness: w, boxFloorThickness: f, keyClearance: c, clipClearance: k, reliefSkin, edgeChamfer, sandingAllowance } = project.mould
 const h = project.shape.height
 
@@ -826,6 +826,14 @@ describe('the edge chamfer', () => {
     for (const d of [0.5, 3, 20]) expect(moved(walls[0], [-d, 0, 0], (m) => overlap(m, poured))).toBeLessThan(0.01)
     skinOver(s.pours[0])
     deleteSolids(s)
+  }, 30_000)
+})
+
+describe('the foot part', () => {
+  it('starts inset, and a design saved before there was a choice keeps its outside foot', () => {
+    expect(defaultProject().mould.footStyle).toBe('inset')
+    expect(normalizeProject({ mould: {} }).mould.footStyle).toBe('outside')
+    for (const mouldType of ['three-part', 'four-part', 'five-part'] as const) expect(buildMould(api, normalizeProject({ ...defaultProject(), mouldType })).warnings).toEqual([])
   }, 30_000)
 })
 

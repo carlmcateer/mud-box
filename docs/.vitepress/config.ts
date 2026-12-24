@@ -49,7 +49,7 @@ export default defineConfig({
         { text: 'Your first mould', link: '/getting-started' },
       ] },
       { text: 'Designing', items: [
-        { text: 'Form: shape, foot, slip well', link: '/pot' },
+        { text: 'Form: shape and foot', link: '/pot' },
         { text: 'Texture', link: '/texture' },
         { text: 'Mould: the plaster', link: '/mould' },
         { text: 'Parts: the plastic pieces', link: '/parts' },

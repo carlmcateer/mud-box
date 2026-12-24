@@ -52,10 +52,7 @@ export const HELP = {
   'pot.belly': { title: 'Belly', body: 'The widest point of the cup and how high up it sits. The curve runs smoothly from the foot, through the belly, to the rim.', clip: true, docs: 'pot#belly' },
   'pot.draft': { title: 'Taper', body: 'The cup has to be widest at the rim to pull out of one block of plaster. The foot of this built-in cup is kept narrow enough for at least 3° of slope.', docs: 'pot#draft' },
   'pot.footEdge': { title: 'Foot edge radius', body: 'Rounds the edge between the wall and the foot. A rounder edge fills better with slip and chips less.', docs: 'pot#draft' },
-  'pot.footStyle': { title: 'Foot part', body: 'Outside is a slab under the sides. Inset is a round plug that the sides close around, so it cannot drop out.', clip: true, docs: 'pot#foot-part' },
   'pot.footRing': { title: 'Foot ring', body: 'The ring the cup stands on. Depth is how far the underside is hollowed out inside it, and width is how thick the ring is.', clip: true, docs: 'pot#foot-ring' },
-  'pot.slipWell': { title: 'Slip well', body: 'Space above the rim for spare slip. The level drops as the plaster drinks water, and the well stops it falling below the rim.', clip: true, docs: 'pot#slip-well' },
-  'pot.ledge': { title: 'Trimming ledge', body: 'A flat step out from the rim. Run a knife along it to trim off the clay left in the slip well.', docs: 'pot#slip-well' },
 
   // Texture
   'texture.type': { title: 'Surface texture', body: 'A pattern on the outside of the pot. It is part of the mould, so every pot you cast has it.', clip: true, docs: 'texture' },
@@ -82,6 +79,9 @@ export const HELP = {
   'mould.plasterThickness': { title: 'Plaster thickness', body: 'Plaster beside the cup and under its foot. Thicker plaster takes in more water before it needs drying, but is heavier.', clip: true, docs: 'mould#thickness' },
   'mould.chamfer': { title: 'Edge chamfer', body: 'A 45° bevel on the outside edges of the plaster. Sharp plaster edges chip, and the chips can end up in your slip. Thicker plaster allows a bigger one.', docs: 'mould#chamfer' },
   'mould.sanding': { title: 'Sanding allowance', body: 'Extra plaster above the chamfer. Sand it back until you reach the edge of the chamfer, and the back of the mould is flat.', docs: 'mould#sanding' },
+  'mould.footStyle': { title: 'Foot part', body: 'Outside is a slab under the sides. Inset is a round plug that the sides close around, so it cannot drop out.', clip: true, docs: 'mould#foot-part' },
+  'mould.slipWell': { title: 'Slip well', body: 'Space above the rim for spare slip. The level drops as the plaster drinks water, and the well stops it falling below the rim.', clip: true, docs: 'mould#slip-well' },
+  'mould.ledge': { title: 'Trimming ledge', body: 'A flat step out from the rim. Run a knife along it to trim off the clay left in the slip well.', docs: 'mould#slip-well' },
   'mould.keys': { title: 'Keys', body: 'Shallow bumps that sit in hollows, so the sides always line up. Each side has its bumps on the right and its hollows on the left, so they are all the same piece.', docs: 'mould#keys' },
   'mould.keyClearance': { title: 'Key clearance', body: 'The gap between a key and its hollow. More makes the sides easier to close; less lines them up more exactly.', docs: 'mould#keys' },
   'mould.keyInset': { title: 'Key inset', body: 'How far each key sits in from the outer edge of the plaster.', docs: 'mould#keys' },

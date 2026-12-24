@@ -1,4 +1,4 @@
-# Form: shape, foot, slip well
+# Form: shape and foot
 
 The **Form** tab sets the shape of the pot and the space for slip above it. All sizes are of the *outside* of the
 finished pot, after firing.
@@ -78,18 +78,6 @@ slope is shown under the sizes, and Mud Box warns you if it is too small. The bu
 
 **Foot edge radius** (built-in cup, Advanced) rounds the edge between the wall and the foot.
 
-## Foot part {#foot-part}
-
-In a mould with sides, a separate part forms the underside of the pot. A one-piece mould has no foot part, so this setting
-does nothing there.
-
-<Clip id="pot.footStyle" caption="Outside and inset foot parts." />
-
-- **Outside** is a slab under the sides, about the same size as them. To open the mould, take the foot off first, then
-  pull the sides apart.
-- **Inset** is a round plug inside the sides. A ridge in the sides locks into its groove, so it can't drop out. To
-  open the mould, pull the sides apart first, then take the foot off the cup.
-
 ## Foot ring {#foot-ring}
 
 The ring the pot stands on, with a hollow inside it. It is on for new designs, in every kind of mould. Turn **Foot ring**
@@ -110,12 +98,3 @@ The points move with the edge of the foot, so the ring stays the same width when
 The air valve needs a flat middle about 17 mm across or more in the mould. If you round the whole underside, the valve is left out.
 
 The built-in cups have a straight-sided ring instead of a curve, and a flat foot in a one-piece mould.
-
-## Slip well {#slip-well}
-
-Plaster drinks water out of the slip, so the level drops while the cup thickens. The slip well holds spare slip above
-the rim, so the level never falls below it.
-
-<Clip id="pot.slipWell" caption="A taller well holds more spare slip." />
-
-The **trimming ledge** (Advanced) is a flat step out from the rim. Run a knife along it to trim the spare clay off level.

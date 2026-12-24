@@ -404,35 +404,19 @@ function DrawnFootRing() {
   )
 }
 
-/** The foot part and foot ring. What a one-piece mould can't use stays in view, and says so. */
+/** The foot ring. What a one-piece mould can't use stays in view, and says so. */
 function FootSection() {
   const drawn = useStore((s) => s.project.potSource === 'profile')
   const shape = useStore((s) => s.project.shape)
-  const footStyle = useStore((s) => s.project.mould.footStyle)
   const onePiece = useStore((s) => s.project.mouldType === 'one-piece')
-  const { setShape, setMould, setMouldType } = useStore.getState()
+  const { setShape } = useStore.getState()
   return (
     <Section title="Foot" icon={<Layers size={15} />}>
-      {drawn && <DrawnFootRing />}
-      {onePiece && (
-        <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-snug">
-          <p>{drawn ? 'A one-piece mould has no separate foot, so the foot part below does nothing here. It needs a mould with sides.' : 'A one-piece mould of this built-in cup has a flat foot, so these settings do nothing here. They need a mould with sides.'}</p>
-          <Button onClick={() => setMouldType('three-part')}>Change to three-part</Button>
-        </div>
-      )}
-      <Row label="Foot part" help="pot.footStyle">
-        <Segmented<FootStyle>
-          size="sm"
-          value={footStyle}
-          onChange={(v) => setMould({ footStyle: v })}
-          options={[
-            { value: 'outside', label: 'Outside' },
-            { value: 'inset', label: 'Inset' },
-          ]}
-        />
-      </Row>
-      {!drawn && (
+      {drawn ? (
+        <DrawnFootRing />
+      ) : (
         <>
+          {onePiece && <NeedsSides>A one-piece mould of this built-in cup has a flat foot, so these settings do nothing here. They need a mould with sides.</NeedsSides>}
           <NumberField label="Foot ring depth" help="pot.footRing" unit="mm" value={round(shape.footRingDepth)} min={0} max={15} step={0.5} onChange={(v) => setShape({ footRingDepth: v })} />
           <Adv inUse={shape.footRingWidth !== defaultShape().footRingWidth}>
             <NumberField label="Foot ring width" help="pot.footRing" unit="mm" value={round(shape.footRingWidth)} min={2} max={Math.max(round(shape.footDiameter / 2 - 3), 2)} step={0.5} onChange={(v) => setShape({ footRingWidth: v })} />
@@ -443,10 +427,18 @@ function FootSection() {
   )
 }
 
+/** Says why a tool does nothing in a one-piece mould, with a way to change it. */
+function NeedsSides({ children }: { children: string }) {
+  return (
+    <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-snug">
+      <p>{children}</p>
+      <Button onClick={() => useStore.getState().setMouldType('three-part')}>Change to three-part</Button>
+    </div>
+  )
+}
+
 function FormTab({ draftAngle }: { draftAngle: number | null }) {
   const drawn = useStore((s) => s.project.potSource === 'profile')
-  const mould = useStore((s) => s.project.mould)
-  const { setMould } = useStore.getState()
   return (
     <>
       {drawn ? (
@@ -459,12 +451,6 @@ function FormTab({ draftAngle }: { draftAngle: number | null }) {
         <CupSection draftAngle={draftAngle} />
       )}
       <FootSection />
-      <Section title="Slip well" icon={<Droplets size={15} />} help="pot.slipWell">
-        <NumberField label="Well height" help="pot.slipWell" unit="mm" value={mould.galleryHeight} min={5} max={60} onChange={(v) => setMould({ galleryHeight: v })} />
-        <Adv inUse={mould.galleryLedge !== defaultMould().galleryLedge}>
-          <NumberField label="Trimming ledge" help="pot.ledge" unit="mm" value={mould.galleryLedge} min={0} max={15} step={0.5} onChange={(v) => setMould({ galleryLedge: v })} />
-        </Adv>
-      </Section>
     </>
   )
 }
@@ -524,6 +510,26 @@ function MouldTab() {
         </Adv>
         <Adv inUse={changed(mould, 'sandingAllowance')}>
           <NumberField label="Sanding allowance" help="mould.sanding" unit="mm" value={mould.sandingAllowance} min={1} max={20} step={0.5} onChange={(v) => setMould({ sandingAllowance: v })} />
+        </Adv>
+      </Section>
+      <Section title="Foot part" icon={<Layers size={15} />} help="mould.footStyle">
+        {onePiece && <NeedsSides>A one-piece mould has no separate foot, so this does nothing here. It needs a mould with sides.</NeedsSides>}
+        <Row label="Position" help="mould.footStyle">
+          <Segmented<FootStyle>
+            size="sm"
+            value={mould.footStyle}
+            onChange={(v) => setMould({ footStyle: v })}
+            options={[
+              { value: 'inset', label: 'Inset' },
+              { value: 'outside', label: 'Outside' },
+            ]}
+          />
+        </Row>
+      </Section>
+      <Section title="Slip well" icon={<Droplets size={15} />} help="mould.slipWell">
+        <NumberField label="Well height" help="mould.slipWell" unit="mm" value={mould.galleryHeight} min={5} max={60} onChange={(v) => setMould({ galleryHeight: v })} />
+        <Adv inUse={changed(mould, 'galleryLedge')}>
+          <NumberField label="Trimming ledge" help="mould.ledge" unit="mm" value={mould.galleryLedge} min={0} max={15} step={0.5} onChange={(v) => setMould({ galleryLedge: v })} />
         </Adv>
       </Section>
       {!onePiece && (

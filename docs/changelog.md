@@ -18,6 +18,7 @@ What changed in each version of Mud Box, newest first. Your version number is in
   - Each wall clicks onto the board.
   - A tongue and groove lines up the two walls at the seam and helps keep plaster in.
   - Clips fit 0.1 mm closer, and the air valve's plug fits closer and grips lightly, so it can't float up.
+- **Foot part and slip well** settings are now in the **Mould** tab. New designs start with an inset foot. Saved designs keep theirs.
 - **Relief cuts**: choose how many each side board has, up to 9, evenly spaced. One-piece moulds start with none.
 - **The air valve is off to begin with** for a mould with sides. Turn it on in **Parts**. One-piece moulds keep it. If you had it on for
   a mould with sides, check it: this update turned it off.

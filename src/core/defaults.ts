@@ -39,7 +39,7 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     sandingAllowance: 5,
     galleryHeight: 15,
     galleryLedge: 4,
-    footStyle: 'outside',
+    footStyle: 'inset',
     airRelease: mouldType === 'one-piece',
     airSocketDiameter: 18,
   }
@@ -475,6 +475,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),
     galleryHeight: num(m.galleryHeight, d.galleryHeight, 5, 60),
     galleryLedge: num(m.galleryLedge, d.galleryLedge, 0, 15),
+    // A design saved without it had the only foot there was then.
     footStyle: m.footStyle === 'inset' ? 'inset' : 'outside',
     airRelease: typeof m.airRelease === 'boolean' ? m.airRelease : d.airRelease,
     airSocketDiameter: num(m.airSocketDiameter, d.airSocketDiameter, 10, 30),

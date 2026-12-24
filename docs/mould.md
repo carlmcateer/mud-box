@@ -52,6 +52,27 @@ more. A one-piece mould has no keys: it only has to leave 5 mm of flat plaster r
 *Advanced.* The poured surface is never quite flat. This is extra plaster above the chamfer: sand it back until you
 reach the edge of the chamfer, and the back of the mould is flat.
 
+## Foot part {#foot-part}
+
+In a mould with sides, a separate part forms the underside of the pot. A one-piece mould has no foot part, so this setting
+does nothing there.
+
+<Clip id="mould.footStyle" caption="Inset and outside foot parts." />
+
+- **Inset**, to begin with, is a round plug inside the sides. A ridge in the sides locks into its groove, so it can't drop out. To
+  open the mould, pull the sides apart first, then take the foot off the cup.
+- **Outside** is a slab under the sides, about the same size as them. To open the mould, take the foot off first, then
+  pull the sides apart.
+
+## Slip well {#slip-well}
+
+Plaster drinks water out of the slip, so the level drops while the cup thickens. The slip well holds spare slip above
+the rim, so the level never falls below it.
+
+<Clip id="mould.slipWell" caption="A taller well holds more spare slip." />
+
+The **trimming ledge** (Advanced) is a flat step out from the rim. Run a knife along it to trim the spare clay off level.
+
 ## Keys {#keys}
 
 *Advanced, moulds with sides only.* Shallow bumps that sit in hollows, so the sides always line up. Looking at the inside

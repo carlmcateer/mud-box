@@ -192,7 +192,7 @@ function HoverDemo() {
         <span className="w-8 text-right tabular-nums">15 mm</span>
       </div>
       <div className="hover-demo-card absolute left-6 top-6 flex w-[196px] gap-2 rounded-lg border border-line bg-panel p-1.5 shadow-xl">
-        <video className="h-[46px] w-[69px] shrink-0 rounded bg-black object-cover" src={clipUrl('pot.slipWell', 'mp4')} poster={clipUrl('pot.slipWell', 'jpg')} autoPlay muted loop playsInline />
+        <video className="h-[46px] w-[69px] shrink-0 rounded bg-black object-cover" src={clipUrl('mould.slipWell', 'mp4')} poster={clipUrl('mould.slipWell', 'jpg')} autoPlay muted loop playsInline />
         <div className="min-w-0 text-[10px] leading-snug">
           <div className="font-semibold">Well height</div>
           <div className="text-muted">Space above the rim for spare slip.</div>
