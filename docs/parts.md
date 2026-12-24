@@ -75,6 +75,8 @@ The pieces locate each other:
 
 - a V-shaped **bead** round the board sits in a groove in the walls. It is the same size on every board, so the round walls of an inset
   foot are thicker at the bottom to hold it;
+- at the two ends of a side board the V is the other way round: a **ridge** on the walls sits in a groove in the board, which leaves the
+  board a flat end to stand on while it prints;
 - a small **rib** near each end of a wall clicks into a notch in the board's edge;
 - a **tongue** up one end of each wall fits a groove in the other, which lines the seam up and helps keep plaster in.
 

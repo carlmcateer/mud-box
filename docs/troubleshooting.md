@@ -128,7 +128,7 @@ test it.
 
 <Clip id="make.release" caption="How the box comes apart: clips up, a key turned in each seam, walls sideways, then flex the boards to free the plaster." />
 
-**Plaster leaks at the seams.** Check that the clips are pushed right down and the board's bead is in its groove. Seal
+**Plaster leaks at the seams.** Check that the clips are pushed right down and the V round the board is seated in the walls on every side. Seal
 small gaps with a little petroleum jelly or soft clay.
 
 **The plaster won't come off.** Pull the walls sideways, not up. Use the [air release](./parts#air-release), or flex the board along its relief cuts. A one-piece mould has no

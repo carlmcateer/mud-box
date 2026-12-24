@@ -194,7 +194,21 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const base = w + stout
   /** Where the thicker part ends, once it has leaned back in at 45°. */
   const stoutTop = -floor / 2 + bead + stout
-  /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead. */
+  /** How far the ridge on the walls goes into a board with square ends. */
+  const ridge = squareEnds ? Math.max(0.3, Math.min(bead, floor / 2 - SEAT.endLand)) : 0
+  /**
+   * The V at each square end, from side to side so that the walls still slide off sideways: the ridge on the walls, or
+   * with `gap` the groove in the board, which starts that much further in and cuts out past its end.
+   */
+  const endV = (gap: number) => {
+    const over = gap > 0 ? gap + OVERCUT : 0.5
+    const deep = (half: number, z: number): Vec3[] => [-1, 1].flatMap((a): Vec3[] => [[a * (halfWidth + 5), -floor / 2 - half, z], [a * (halfWidth + 5), -floor / 2 + half, z]])
+    return [1, -1].map((way) => {
+      const [end, inward] = way > 0 ? [zMin + gap, 1] : [zMax - gap, -1]
+      return tmp(loft(deep(ridge, end), deep(0, end + inward * ridge)).add(loft(deep(ridge, end - inward * over), deep(ridge, end))))
+    })
+  }
+  /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead: see `endV`. */
   const boardEdge = (gap: number, y0: number, y1: number) => {
     const at = (inset: number, y: number) => outlineAt(bottom + gap + inset, y, squareEnds)
     const edge = tmp(loft(at(0, y0), at(0, y1)).add(loft(at(0, -floor / 2 - bead), at(-bead, -floor / 2), at(0, -floor / 2 + bead))))
@@ -221,10 +235,10 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
         const [x1, z1] = ring[(i + 1) % ring.length]
         if (x0 !== x1 && Math.min(x0, x1) <= x && x <= Math.max(x0, x1)) z = Math.max(z, z0 + ((z1 - z0) * (x - x0)) / (x1 - x0))
       })
-      return z
+      return z - Math.max(0, ridge - Math.abs(y + floor / 2))
     }
     const low = -floor - (gap > 0 ? OVERCUT : 0)
-    const heights = [low, -floor / 2 - bead, -floor / 2, -floor / 2 + bead, top - SNAP.height, top + over].filter((y) => y <= top + over).sort((a, b) => a - b)
+    const heights = [low, ...[-bead, -ridge, 0, ridge, bead].map((d) => d - floor / 2), top - SNAP.height, top + over].filter((y) => y <= top + over).sort((a, b) => a - b)
     const ring = (x: number, y: number): Vec3[] => {
       const h = Math.min(SNAP.height, top - y)
       const t = h + over
@@ -259,7 +273,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     if (air || dips.length > 0) reach = tmp(Manifold.difference([reach, ...(air ? [air.column] : []), ...dips]))
     const c = m.reliefCutWidth / 2
     const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
-    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...snaps(SNAP.gap, [-1, 1]), ...(air ? [air.bore] : [])]))
+    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(ridge > 0 ? endV(SEAT.fit) : []), ...snaps(SNAP.gap + (ridge > 0 ? SNAP.slope : 0), [-1, 1]), ...(air ? [air.bore] : [])]))
   }
 
   /**
@@ -391,7 +405,10 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     return [...rails, sill, ...pad]
   })()
   const shell = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow, ...(holder ?? [])])), pourCut, boardEdge(0, -floor - 1, 0), grooveCut]))
-  const wallLeftA = tmp(Manifold.union([shell, tongue, ...snaps(0, [-1])]))
+  /** The left wall's share of the ridges, kept inside its skin where that cuts the corners. */
+  const leftHalf = tmp(loft(outlineAt(-w / 2, -floor), outlineAt(-w / 2, 0)).intersect(box([-halfWidth - w, -floor, zMin - w], [0, 0, zMax + w])))
+  const ridges = ridge > 0 ? endV(0).map((v) => tmp(v.intersect(leftHalf))) : []
+  const wallLeftA = tmp(Manifold.union([shell, tongue, ...ridges, ...snaps(0, [-1])]))
   // The right wall is the same piece turned round: the block is symmetrical end to end.
   const turnedRound = (x: Manifold) => tmp(tmp(tmp(x.translate([0, 0, -zc])).rotate([0, 180, 0])).translate([0, 0, zc]))
   const wallRightA = turnedRound(wallLeftA)

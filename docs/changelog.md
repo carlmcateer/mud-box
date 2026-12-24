@@ -2,6 +2,12 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.4.1 · 24 December 2026 {#v0-4-1}
+
+- **Side boxes seal on all four edges.** The two ends of a side board, at the pot's rim and foot, had only a flat joint with the walls, which could
+  leak. Each now has a V-groove, 2.2 mm deep, with a ridge on the walls that fills it.
+  **Print the side boards and side walls again, together**: new walls don't fit older boards. The clips, the foot's box and one-piece boxes haven't changed.
+
 ## 0.4.0 · 24 December 2026 {#v0-4-0}
 
 - **Make a video** of the whole job with your own mould, in the **Review** tab under **Present**. It is a 1080 × 1920 MP4 for Reels, TikTok

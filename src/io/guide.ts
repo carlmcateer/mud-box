@@ -262,7 +262,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.pictures([{ image: images.walls, caption: 'The walls push on from either side' }, { image: images.clips, caption: 'The clips slide down the rails' }])
   s.steps([
     `Make the clips.|Push a handle down through each clip jaw until it snaps.${mould.clipBrimEars ? ' Cut the thin brim ears off the jaws first.' : ''}`,
-    'Fit the walls.|Push two walls onto the board, one from each side, until they click. The bead round the board sits in the groove in the walls, and the tongue on the end of each wall goes into the groove in the other.',
+    'Fit the walls.|Push two walls onto the board, one from each side, until they click. The V round the board fits into the walls on every side, and the tongue on the end of each wall goes into the groove in the other.',
     'Add the clips.|Slide a clip down each rail until its top rests on the wall.',
     ...(label ? ['Add the label.|Drop it into the holder on the outside of a wall. It says how much plaster and water that box takes.'] : []),
     ...(air ? [`Seal the air valve.|Smear the loose plug and its seat ${onePiece ? 'in the board' : 'in the foot board'} with petroleum jelly and press it in flush. It should stay put when you tip the board.`] : []),

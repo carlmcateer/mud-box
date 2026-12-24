@@ -444,6 +444,28 @@ describe.each([
     }
   })
 
+  it('the walls have a ridge in a groove across both square ends of a side board, so every edge of it is sealed', () => {
+    for (const s of get().pours) {
+      const { halfWidth, zMin, zMax } = s.foot
+      const ring = api.Manifold.union(s.walls[0], s.walls[1])
+      const mid = -s.floorThickness / 2
+      if (s.foot.squareEnds) {
+        const depth = Math.min(SEAT.bead, s.floorThickness / 2 - SEAT.endLand)
+        // Clear of the corners, the clips, the snaps and the relief cuts.
+        for (const x of [-halfWidth + 22, -16, 16, halfWidth - 22]) {
+          const zs = (m: Manifold, y: number) => m.rayCast([x, y, zMin - 20], [x, y, zMax + 20]).map((hit) => hit.position[2]).sort((a, b) => a - b)
+          const [flat, deep] = [zs(ring, -0.3), zs(ring, mid)]
+          expect(deep[1] - flat[1], `ridge at ${x}`).toBeCloseTo(depth, 2)
+          expect(flat[2] - deep[2], `ridge at ${x}`).toBeCloseTo(depth, 2)
+          const [edge, groove] = [zs(s.board, -0.3), zs(s.board, mid)]
+          expect(groove[0] - edge[0], `groove at ${x}`).toBeCloseTo(depth, 2)
+          expect(edge[edge.length - 1] - groove[groove.length - 1], `groove at ${x}`).toBeCloseTo(depth, 2)
+        }
+      }
+      ring.delete()
+    }
+  })
+
   it('each wall clicks onto the board: ribs that sit free in their notches and must spring to leave them', () => {
     for (const s of get().pours)
       for (const [i, wall] of s.walls.entries()) {

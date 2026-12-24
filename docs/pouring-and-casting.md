@@ -10,8 +10,7 @@ will grip the plastic.
 ## Put the box together {#assemble}
 
 1. Push a handle down through each clip jaw until it snaps. Cut off any brim ears.
-2. Push the two walls onto the board from either side, until each one clicks. The bead round the board sits in the groove in the
-   walls, and the tongue on the end of each wall goes into the groove in the other.
+2. Push the two walls onto the board from either side, until each one clicks. The V round the board fits into the walls on every side, and the tongue on the end of each wall goes into the groove in the other.
 3. Slide a clip down each rail.
 4. If the board has an air valve, smear the plug and its seat with petroleum jelly and press it in flush. It should stay put when you tip
    the board.

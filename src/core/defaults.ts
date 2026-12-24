@@ -138,14 +138,16 @@ export const EARS = { radius: 9, thickness: 0.4, out: 3, overlap: 0.5 }
  * groove in them, so it can't drop out, lift or shift once the walls are clipped. Either wall still slides straight
  * off sideways. `fit` is the gap all round and `bead` how far the bead stands out, less only on a thin board: it leaves
  * `land` of straight edge above and below it. The walls are made thick enough there to leave `behind` of PLA.
+ * A side board stands on one of its square ends to print, so there the groove is in the board and the walls have the
+ * ridge. It leaves `endLand` above and below, two lines wide on the bed, so it is a little smaller than the bead.
  */
-export const SEAT = { fit: 0.2, bead: 2.5, land: 0.5, behind: 1.2 }
+export const SEAT = { fit: 0.2, bead: 2.5, land: 0.5, endLand: 0.8, behind: 1.2 }
 
 /**
  * What clicks each wall home on the board: an upright rib inside each of its ends, `height` high with 45° flanks, that
- * springs into a notch in the board's edge. `at` is how far from the seam it is, or this share of a small block's half width.
+ * springs into a notch in the board's edge, `gap` bigger, and `slope` more where that crosses a side board's groove. `at` is how far from the seam it is, or this share of a small block's half width.
  */
-export const SNAP = { height: 0.7, gap: 0.3, at: 10, share: 0.25, below: 0.4 }
+export const SNAP = { height: 0.7, gap: 0.3, slope: 0.06, at: 10, share: 0.25, below: 0.4 }
 
 /**
  * The V where the two walls meet: a tongue up one end of each wall and a groove up the other, so both are the same
