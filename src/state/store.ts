@@ -54,6 +54,9 @@ export type ViewMode = 'profile' | 'preview' | 'pieces' | 'assembled'
 export const PREVIEW_MODES = ['piece', 'plaster', 'release'] as const
 export type PreviewMode = (typeof PREVIEW_MODES)[number]
 
+/** The Assembled view: the filled boxes pulled apart, or the whole job as an animation. */
+export type AssembledMode = 'boxes' | 'process'
+
 interface State {
   project: Project
   theme: ThemeMode
@@ -75,6 +78,8 @@ interface State {
   setLockBubbles: (on: boolean) => void
   previewMode: PreviewMode
   setPreviewMode: (m: PreviewMode) => void
+  assembledMode: AssembledMode
+  setAssembledMode: (m: AssembledMode) => void
   /** Wall thickness of the pot in the Preview, fired mm. Never changes the mould. */
   pieceWall: number
   setPieceWall: (mm: number) => void
@@ -163,6 +168,8 @@ export const useStore = create<State>()(
       selectRingPoint: (selectedRingPoint) => set({ ...NOTHING_SELECTED, selectedRingPoint }),
       previewMode: 'piece',
       setPreviewMode: (previewMode) => set({ previewMode }),
+      assembledMode: 'boxes',
+      setAssembledMode: (assembledMode) => set({ assembledMode }),
       pieceWall: PIECE_WALL.default,
       setPieceWall: (mm) => set({ pieceWall: within(PIECE_WALL, mm) }),
       pieceRim: PIECE_RIM.default,
@@ -193,13 +200,15 @@ export const useStore = create<State>()(
       setWelcomeOpen: (welcomeOpen) => set({ welcomeOpen }),
       notify: (notice) => set({ notice }),
       setShrinkage: (shrinkagePercent) => set((s) => ({ project: normalizeProject({ ...s.project, shrinkagePercent }) })),
-      // Each kind of mould needs different fades. Ones you have set yourself stay.
+      // Each kind of mould needs different fades, and only a one-piece starts with an air valve. What you have set yourself stays.
       setMouldType: (mouldType) =>
         set((s) => {
           const { texture } = s.project.pot
           const [was, now] = [defaultFades(s.project.mouldType), defaultFades(mouldType)]
           const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
-          return withTexture({ ...s.project, mouldType }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+          const { airRelease } = s.project.mould
+          const air = airRelease === defaultMould(s.project.mouldType).airRelease ? defaultMould(mouldType).airRelease : airRelease
+          return withTexture({ ...s.project, mouldType, mould: { ...s.project.mould, airRelease: air } }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
       setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
       setTexture: (patch) => set((s) => withTexture(s.project, patch)),
@@ -257,22 +266,23 @@ export const useStore = create<State>()(
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
       setMould: (patch) => set((s) => ({ project: { ...s.project, mould: sanitizeMould({ ...s.project.mould, ...patch }) } })),
       newProject: () => set({ project: defaultProject(), view: 'profile', ...NOTHING_SELECTED }),
-      resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould() } })),
+      resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType) } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),
     }),
     {
       name: STORAGE_KEY,
-      version: 2,
-      // Anyone still on an old default moves to the current one: the wall since version 1, the board and keys since 2.
+      version: 3,
+      // Anyone still on an old default moves to the current one: the wall since version 1, the board and keys since 2,
+      // and the air valve, which was on for every kind of mould, since 3.
       migrate: (saved, version) => {
-        const p = saved as { project?: { mould?: Record<string, number> } } | undefined
+        const p = saved as { project?: { mouldType?: string; mould?: Record<string, number | boolean> } } | undefined
         const mould = p?.project?.mould
-        const old = version < 1 ? { boxWallThickness: 1.2, boxFloorThickness: 3, keyDepth: 3 } : { boxFloorThickness: 3, keyDepth: 3 }
+        const old = { ...(version < 1 ? { boxWallThickness: 1.2 } : {}), ...(version < 2 ? { boxFloorThickness: 3, keyDepth: 3 } : {}), ...(p?.project?.mouldType === 'one-piece' ? {} : { airRelease: true }) }
         if (mould) for (const [key, was] of Object.entries(old)) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, assembledMode: s.assembledMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system'
@@ -293,6 +303,7 @@ export const useStore = create<State>()(
           helpTips: p.helpTips !== false,
           printBed: PRINT_BEDS.includes(p.printBed as PrintBed) ? (p.printBed as PrintBed) : DEFAULT_BED,
           previewMode: PREVIEW_MODES.includes(p.previewMode as PreviewMode) ? (p.previewMode as PreviewMode) : (p.view as string) === 'plaster' ? 'plaster' : 'piece',
+          assembledMode: p.assembledMode === 'process' ? 'process' : 'boxes',
           pieceWall: within(PIECE_WALL, p.pieceWall),
           pieceRim: within(PIECE_RIM, p.pieceRim),
           onBeds: p.onBeds === true,

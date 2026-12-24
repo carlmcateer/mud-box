@@ -164,6 +164,8 @@ export interface MouldSettings {
   clipBrimEars: boolean
   /** Width of each relief cut in the board's underside. */
   reliefCutWidth: number
+  /** Relief cuts in each board, evenly spaced across it. The foot's board has none. */
+  reliefCutCount: number
   /** PLA left between the top of a relief cut and the plaster: the hinge the board bends on. */
   reliefSkin: number
   /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
@@ -238,6 +240,8 @@ export interface PlacedPiece {
 export interface MouldResult {
   /** The cup itself, without the clay in the slip well, in cup space. */
   shape: MeshArrays
+  /** Everything slip fills: the cup and the slip well, in cup space. */
+  cavity: MeshArrays
   parts: MouldPartResult[]
   pieces: PieceResult[]
   assembly: PlacedPiece[]

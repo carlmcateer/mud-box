@@ -1,34 +1,21 @@
-import { Pause, Play } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { castScale } from '../core/pot'
 import type { MeshArrays, MouldResult, Project } from '../core/types'
 import type { HelpId } from '../help/topics'
 import type { ViewMode } from '../state/store'
-import { useStore, type PreviewMode } from '../state/store'
+import { useStore, type AssembledMode, type PreviewMode } from '../state/store'
 import { Segmented } from './controls'
+import { useGeometry } from './geometry'
 import { helpHover } from './HelpCard'
 import { PART_LABEL } from './labels'
 import { bedsLayout, layoutView, pieceLayout, plasterLayout, releaseLayout, type Item } from './layout'
+import { CARD, PlayerBar, usePlayback } from './Player'
+import { ProcessView } from './ProcessView'
 import { Scene } from './Scene'
 import { useResolvedTheme } from './theme'
 import { usePiece } from './usePiece'
-
-/** Flat-shaded geometry (manifold shares vertices across sharp edges, so smooth normals would smear them). */
-function useGeometry(m: MeshArrays) {
-  const g = useMemo(() => {
-    const indexed = new THREE.BufferGeometry()
-    indexed.setAttribute('position', new THREE.BufferAttribute(m.positions, 3))
-    indexed.setIndex(new THREE.BufferAttribute(m.indices, 1))
-    const flat = indexed.toNonIndexed()
-    indexed.dispose()
-    flat.computeVertexNormals()
-    return flat
-  }, [m])
-  useEffect(() => () => g.dispose(), [g])
-  return g
-}
 
 /** Everything made from one mesh, so that copies share its geometry. */
 function Copies({ mesh, items }: { mesh: MeshArrays; items: Item[] }) {
@@ -59,7 +46,6 @@ function Items({ items }: { items: Item[] }) {
 
 /** Controls along the bottom of the 3D view. */
 const Bar = ({ children }: { children: ReactNode }) => <div className="pointer-events-none absolute inset-x-2 bottom-3 flex flex-col items-center gap-2 [&>*]:pointer-events-auto">{children}</div>
-const CARD = 'rounded-xl border border-line bg-panel/90 px-3 py-2 text-xs shadow-sm backdrop-blur'
 
 /** The mould in 3D. In the pieces view, anything too big for a `bed` mm printer is red. */
 export function MouldView({ result, project, view, bed }: { result: MouldResult; project: Project; view: ViewMode; bed: number }) {
@@ -82,7 +68,43 @@ export function MouldView({ result, project, view, bed }: { result: MouldResult;
         </Bar>
       </>
     )
-  return <Plain result={result} view="assembled" bed={bed} />
+  return <Assembled result={result} project={project} bed={bed} />
+}
+
+/** The boxes with their plaster, pulled apart, or the whole job from box to pot as an animation. */
+function Assembled({ result, project, bed }: { result: MouldResult; project: Project; bed: number }) {
+  const mode = useStore((s) => s.assembledMode)
+  const modes = (
+    <Segmented<AssembledMode>
+      size="sm"
+      value={mode}
+      onChange={useStore.getState().setAssembledMode}
+      options={[
+        { value: 'boxes', label: 'Boxes', help: 'assembled.boxes' },
+        { value: 'process', label: 'Step by step', help: 'assembled.process' },
+      ]}
+    />
+  )
+  if (mode === 'process')
+    return (
+      <ProcessView result={result} project={project}>
+        {(player, scene) => (
+          <>
+            <Above>{scene}</Above>
+            <Bar>
+              {player}
+              {modes}
+            </Bar>
+          </>
+        )}
+      </ProcessView>
+    )
+  return (
+    <>
+      <Plain result={result} view="assembled" bed={bed} />
+      <Bar>{modes}</Bar>
+    </>
+  )
 }
 
 function Plain({ result, view, bed }: { result: MouldResult; view: 'pieces' | 'assembled'; bed: number }) {
@@ -157,7 +179,7 @@ function Preview({ result, project }: { result: MouldResult; project: Project })
   const wall = useStore((s) => s.pieceWall)
   const rim = useStore((s) => s.pieceRim)
   const { setPreviewMode, setPieceWall, setPieceRim } = useStore.getState()
-  const piece = usePiece(project, wall, rim, mode !== 'plaster')
+  const { piece } = usePiece(project, wall, rim, mode !== 'plaster')
   const modes = (
     <Segmented<PreviewMode>
       size="sm"
@@ -211,27 +233,9 @@ function PlasterOnly({ result }: { result: MouldResult }) {
 const PLAY_TIME = 7000
 
 function ReleasePlayer({ result, piece, footInset, modes }: { result: MouldResult; piece: MeshArrays | null; footInset: boolean; modes: ReactNode }) {
-  const [t, setT] = useState(0)
-  const [playing, setPlaying] = useState(false)
+  const playback = usePlayback(PLAY_TIME)
+  const { t } = playback
   const release = useMemo(() => releaseLayout(result, piece, footInset), [result, piece, footInset])
-  useEffect(() => {
-    if (!playing) return
-    let last = performance.now()
-    let frame = requestAnimationFrame(function tick(now) {
-      const step = Math.max(0, now - last) / PLAY_TIME
-      last = now
-      setT((was) => Math.min(1, was + step))
-      frame = requestAnimationFrame(tick)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [playing])
-  useEffect(() => {
-    if (t >= 1) setPlaying(false)
-  }, [t])
-  const toggle = () => {
-    if (!playing && t >= 1) setT(0)
-    setPlaying(!playing)
-  }
   const step = release.steps.find((s) => t < s.to) ?? release.steps[release.steps.length - 1]
   const caught = result.lockedParts
   return (
@@ -242,33 +246,14 @@ function ReleasePlayer({ result, piece, footInset, modes }: { result: MouldResul
         </Scene>
       </Above>
       <Bar>
-        <div className={`w-full max-w-md space-y-1.5 ${CARD}`}>
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg">
-              {playing ? <Pause size={15} /> : <Play size={15} />}
-            </button>
-            <input
-              type="range"
-              aria-label="How far the mould has come apart"
-              aria-valuetext={`${Math.round(t * 100)}%: ${step.label}`}
-              min={0}
-              max={1}
-              step={0.005}
-              value={t}
-              onChange={(e) => {
-                setPlaying(false)
-                setT(Number(e.target.value))
-              }}
-              className="min-w-0 flex-1 accent-accent"
-            />
-          </div>
+        <PlayerBar playback={playback} label="How far the mould has come apart" step={step.label}>
           <div className="flex justify-between gap-3">
             <span className="text-muted">{t <= 0 ? 'Closed' : t >= 1 ? 'Apart' : step.label}</span>
             <span className={`text-right font-medium ${caught.length ? 'text-danger' : ''}`}>
               {caught.length === 0 ? 'Every part lets go' : caught[0] === 'one-piece' ? 'The pot catches on the plaster' : `${caught.map((p) => PART_LABEL[p]).join(', ')} ${caught.length > 1 ? 'catch' : 'catches'} on the pot`}
             </span>
           </div>
-        </div>
+        </PlayerBar>
         {modes}
       </Bar>
     </>

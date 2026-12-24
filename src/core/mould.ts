@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
-import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, sideCount } from './defaults'
+import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RELIEF_CUTS, sideCount } from './defaults'
 import { castPot, recessDepth } from './pot'
 import { extend, extendWell, footDisc, footPlug, maxRadius, minDraft, revolve, REVOLVE_SEGMENTS, steepest, withGallery, type Profile } from './shape'
 import { checkRelease, wallSolid, type ReleaseCheck } from './wall'
@@ -94,19 +94,20 @@ export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, 
 }
 
 /**
- * Relief cuts: one down the axis (so the board can fold and the piece springs out of the plaster) and, where there is
- * room, one each side between the piece and `edge` (the keys, or the walls).
+ * Relief cuts, evenly spaced across a board `half` wide each side of the axis: one is in the middle, two are a third of
+ * the way in from each edge, and so on. A narrow board has room for fewer.
  */
-export function reliefCutPositions(radius: number, edge: number, cutWidth: number): number[] {
-  const side = (radius + edge) / 2
-  return side - radius >= 2 + cutWidth / 2 ? [-side, 0, side] : [0]
+export function reliefCutPositions(half: number, { reliefCutCount, reliefCutWidth }: Pick<Project['mould'], 'reliefCutCount' | 'reliefCutWidth'>): number[] {
+  const room = Math.floor((2 * half) / (reliefCutWidth + RELIEF_CUTS.between)) - 1
+  const count = Math.max(1, Math.min(reliefCutCount, room))
+  return Array.from({ length: count }, (_, i) => half * ((2 * (i + 1)) / (count + 1) - 1))
 }
 
 /** The piece shrunk by the relief skin (a normal offset, then revolved). `profile` must run on past any open end. */
 function insetPiece(api: ManifoldApi, profile: Profile, skin: number): Manifold {
   const s = scope()
   const section = [...profile, ...[...profile].reverse().map(([r, z]): [number, number] => [-r, z])]
-  const solid = api.Manifold.revolve(s.keep(s.keep(new api.CrossSection([section])).offset(-skin, 'Round')), REVOLVE_SEGMENTS)
+  const solid = api.Manifold.revolve(s.keep(s.keep(new api.CrossSection([section])).offset(-skin, 'Round', 2, 64)), REVOLVE_SEGMENTS)
   s.free()
   return solid
 }
@@ -276,8 +277,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const slope = Math.PI / 2 - Math.PI / count
   // On a slope a key needs to be shallower to pull straight off.
   const keys = keyGeometry(project, seamLength(m.blockShape, half, chamferFor(m, sides), slope), inset ? sides.zMin : 0, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
-  // A valley board folds along the axis, between its two wedges.
-  const reliefCuts = count > 2 ? [0] : reliefCutPositions(radius, half - m.keyInset - keys.radius, m.reliefCutWidth)
+  const reliefCuts = reliefCutPositions(half - chamferFor(m, sides), m)
   // Thick enough to keep a floor under the key dips.
   const floor = Math.max(m.boxFloorThickness, keys.depth - m.keyClearance + MIN_FLOOR_UNDER_KEY)
   const kit = castingKit(api, m, sides, floor, tmp)
@@ -292,13 +292,15 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const hollows = caps(keys.sphereRadius, -1).map((x) => onSlope(x, -1))
   // Raised keys reach past the parting face, into the other side.
   const bumps = caps(keys.sphereRadius - m.keyClearance, 1).map((x) => onSlope(tmp(x.mirror([0, 1, 0])), 1))
+  // The board has a dip for each raised key. Relief cuts stay the skin away from it.
+  const dips = keys.centres.map(([x, z]) => onSlope(tmp(tmp(Manifold.sphere(keys.sphereRadius - m.keyClearance + m.reliefSkin, KEY_SEGMENTS)).translate([x, -keys.sphereCentreY, z])), 1))
   const pourAround = (cut: Manifold) => tmp(Manifold.union([tmp(Manifold.difference([tmp(kit.pourSpace.subtract(cut)), ...(valley ? [valley.space] : []), ...hollows])), ...bumps]))
   const past = 2 * m.reliefSkin + OVERCUT
   const piece = { inset: tmp(insetPiece(api, extend([...disc, ...wall.inner, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
   // Every side is the same piece, unless the texture differs from one to the next.
   const cast = Array.from({ length: wall.sidesMatch ? 1 : count }, (_, i) => {
     const poured = pourAround(i === 0 ? formerCut : tmp(formerCut.rotate([0, 0, (-360 * i) / count])))
-    return { poured, board: kit.makeBoard(poured, piece, reliefCuts, undefined, valley?.board) }
+    return { poured, board: kit.makeBoard(poured, piece, reliefCuts, undefined, valley ?? undefined, dips) }
   })
 
   // --- Foot: poured from below, so its board lies against its top face, at z = -sunk, with what stands above that
@@ -373,7 +375,7 @@ function buildOnePiece(api: ManifoldApi, project: Project, detail: number): Moul
   const foot: Footprint = { halfWidth: half, zMin: -half, zMax: half, depth: fixed ? fixed.depth : top + t, squareEnds: false, outline: FACETS[m.blockShape].whole }
   /** Cup space to cast space: y = top - z. */
   const toCast = (x: Manifold) => tmp(tmp(tmp(x).rotate([90, 0, 0])).translate([0, top, 0]))
-  const reliefCuts = reliefCutPositions(well, half, m.reliefCutWidth)
+  const reliefCuts = reliefCutPositions(half - chamferFor(m, foot), m)
   const kit = castingKit(api, m, foot, m.boxFloorThickness, tmp)
   const poured = tmp(kit.pourSpace.subtract(toCast(wallSolid(api, wall, recess, extend(aboveRim, 0, OVERCUT)))))
   const inset = toCast(insetPiece(api, extend([...recess, ...wall.inner, ...aboveRim], 0, 2 * m.reliefSkin + OVERCUT), m.reliefSkin))
@@ -471,7 +473,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
       check(`${p.name} plaster`, p.plaster)
       return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume() }
     })
-    return { shape: toArrays(solids.shape), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, warnings }
+    return { shape: toArrays(solids.shape), cavity: toArrays(solids.cavity), parts, pieces, assembly, draftAngle: solids.draftAngle, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, warnings }
   } finally {
     deleteSolids(solids)
   }

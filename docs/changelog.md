@@ -8,6 +8,10 @@ What changed in each version of Mud Box, newest first. Your version number is in
   same walls and clips as a three-part mould.
 - **Preview** replaces the Plaster view. See the finished pot with any wall thickness, the plaster on its own, or play the mould
   coming off. A part that would catch turns red.
+- **Step by step**: the Assembled view can play the whole job with your own mould, from clipping the box to the finished pot.
+- **Relief cuts**: choose how many each side board has, from 1 to 9, evenly spaced.
+- **The air valve is off to begin with** for a mould with sides. Turn it on in **Parts**. One-piece moulds keep it. If you had it on for
+  a mould with sides, check it: this update turned it off.
 - **Plastic prototype**: download the finished pot at its fired size, to print and hold before you make the mould.
 - **Print beds**: the Pieces view can show every copy laid out on beds of your printer size.
 - **Bambu Studio plates**: download one 3MF with every piece laid out on build plates.

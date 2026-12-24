@@ -14,7 +14,8 @@ export function defaultTaperedCup(): TaperedCupParams {
 export const MIN_DRAFT = 3
 
 /** Starting values from the design doc, section 3. Most still need a real print or pour to confirm. */
-export function defaultMould(): MouldSettings {
+/** An air valve helps a one-piece block most. A mould with sides has small parts that flex off their boards. */
+export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings {
   return {
     plasterThickness: 30,
     blockShape: 'box',
@@ -29,13 +30,14 @@ export function defaultMould(): MouldSettings {
     clipClearance: 0.15,
     clipBrimEars: true,
     reliefCutWidth: 1,
+    reliefCutCount: 3,
     reliefSkin: 1.2,
     edgeChamfer: 5,
     sandingAllowance: 5,
     galleryHeight: 15,
     galleryLedge: 4,
     footStyle: 'outside',
-    airRelease: true,
+    airRelease: mouldType === 'one-piece',
     airSocketDiameter: 18,
   }
 }
@@ -270,6 +272,9 @@ export function defaultProject(): Project {
   return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould() }
 }
 
+/** Relief cuts in a board, and the least plastic left between two, mm. */
+export const RELIEF_CUTS = { min: 1, max: 9, between: 3 }
+
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
 export const KEY_MARGIN = 2
 export const MIN_FLOOR_UNDER_KEY = 1.2
@@ -418,8 +423,8 @@ export function maxEdgeChamfer(m: Pick<MouldSettings, 'plasterThickness' | 'keyR
   return Math.min((m.plasterThickness * MIN_SURROUND - 1) / corner, m.keyInset - m.keyRadius - 1, (2 * m.keyInset - Math.SQRT2 * (m.keyRadius + 1)) / corner)
 }
 
-export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSettings {
-  const d = defaultMould()
+export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType?: MouldType): MouldSettings {
+  const d = defaultMould(mouldType)
   const m = raw ?? {}
   const plasterThickness = num(m.plasterThickness, d.plasterThickness, 15, 80)
   // A key must fit in the plaster beside the piece, with a margin on both sides.
@@ -438,6 +443,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined): MouldSet
     clipClearance: num(m.clipClearance, d.clipClearance, 0.05, 0.5),
     clipBrimEars: typeof m.clipBrimEars === 'boolean' ? m.clipBrimEars : d.clipBrimEars,
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),
+    reliefCutCount: Math.round(num(m.reliefCutCount, d.reliefCutCount, RELIEF_CUTS.min, RELIEF_CUTS.max)),
     reliefSkin,
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset })),
@@ -472,6 +478,6 @@ export function normalizeProject(raw: unknown): Project {
     pot,
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
-    mould: sanitizeMould(r.mould),
+    mould: sanitizeMould(r.mould, mouldType),
   }
 }

@@ -1,0 +1,145 @@
+import type { Manifold } from 'manifold-3d'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { defaultProject, normalizeProject } from '../core/defaults'
+import { buildMould } from '../core/mould'
+import { castPiece } from '../core/piece'
+import type { FootStyle, MeshArrays, MouldType } from '../core/types'
+import { loadManifold, type ManifoldApi } from '../geom/manifold'
+import { COLORS } from './layout'
+import { bandRound, processLayout, type Actor, type Process } from './process'
+
+let api: ManifoldApi
+beforeAll(async () => {
+  api = await loadManifold()
+})
+const solid = (m: MeshArrays) => new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }))
+/** An actor as a solid, where it is. */
+function placed(a: Actor): Manifold {
+  const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => a.position.clone().set(v[0], v[1], v[2]).applyQuaternion(a.turn))
+  const p = a.position
+  return solid(a.mesh).transform([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, p.x, p.y, p.z, 1])
+}
+const overlap = (a: Actor, b: Actor) => placed(a).intersect(placed(b)).volume()
+function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number } = {}) {
+  const d = defaultProject()
+  const pot = { ...d.pot, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
+  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, airRelease: more.airRelease ?? mouldType === 'one-piece' } })
+  const result = buildMould(api, project)
+  const cast = castPiece(api, project, 5, 2, result.cavity)
+  return { result, cast, process: processLayout(result, cast.piece, cast.slip, footStyle === 'inset') }
+}
+/** The moment part way through the step whose label says this. */
+const moment = (p: Process, label: RegExp, u: number) => {
+  const s = p.steps.find((x) => label.test(x.label))!
+  return p.at(s.from + (s.to - s.from) * u)
+}
+const seen = (x: { actors: Actor[] }, what: Actor['what'], part?: string) => x.actors.filter((a) => a.what === what && a.opacity > 0 && (!part || a.part === part))
+
+describe('casting', () => {
+  it('fills the mould with the pot and the liquid inside it, and nothing twice', () => {
+    for (const kind of ['three-part', 'one-piece'] as const) {
+      const { result, cast } = make(kind)
+      const [cavity, piece, slip] = [result.cavity, cast.piece, cast.slip!].map(solid)
+      expect(piece.intersect(slip).volume()).toBeLessThan(1)
+      // All but the little that rounding the rim takes off.
+      const left = cavity.volume() - piece.volume() - slip.volume()
+      expect(left / cavity.volume()).toBeLessThan(0.01)
+      expect(left).toBeGreaterThan(-5)
+    }
+  })
+})
+
+describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside']] as const)('step by step: %s, %s foot', (kind, foot) => {
+  it('goes through every step with the same cast of things, and never jumps', () => {
+    const { process } = make(kind, foot)
+    expect(process.steps[0].from).toBe(0)
+    expect(process.steps[process.steps.length - 1].to).toBeCloseTo(1)
+    process.steps.slice(1).forEach((s, i) => expect(s.from).toBe(process.steps[i].to))
+    const keys = process.at(0).actors.map((a) => a.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    let last = process.at(0)
+    const n = 900
+    for (let i = 1; i <= n; i++) {
+      const now = process.at(i / n)
+      expect(now.actors.map((a) => a.key)).toEqual(keys)
+      now.actors.forEach((a, k) => {
+        const b = last.actors[k]
+        expect(Number.isFinite(a.position.length() + a.opacity)).toBe(true)
+        if (a.opacity > 0.05 && b.opacity > 0.05) expect(a.position.distanceTo(b.position), `${a.key} at ${i / n}`).toBeLessThan(30)
+      })
+      last = now
+    }
+  })
+
+  it('stands the boxes on the bench with the plaster in them', () => {
+    const { result, process } = make(kind, foot)
+    const now = moment(process, /^Let it set/, 0.5)
+    expect(seen(now, 'plaster')).toHaveLength(result.parts.length)
+    for (const { name } of result.parts) {
+      const [board] = seen(now, 'board', name)
+      const [plaster] = seen(now, 'plaster', name)
+      expect(placed(board).boundingBox().min[2]).toBeCloseTo(0, 2)
+      expect(placed(plaster).boundingBox().min[2]).toBeGreaterThan(0)
+      expect(overlap(board, plaster)).toBeLessThan(5)
+      for (const x of [...seen(now, 'wall', name), ...seen(now, 'clip', name)]) expect(overlap(x, plaster)).toBeLessThan(5)
+    }
+    // Boxes don't run into each other, even with their walls off to the sides.
+    const apart = moment(process, /^Clip/, 0.2).actors.filter((a) => a.what === 'wall')
+    apart.forEach((a, i) => apart.slice(i + 1).forEach((b) => a.part !== b.part && expect(overlap(a, b)).toBe(0)))
+  })
+
+  it('swaps the poured plaster for the finished part without moving it', () => {
+    const { result, process } = make(kind, foot)
+    const [before, after] = [moment(process, /^Sand/, 0.99), moment(process, /^(Close|Turn)/, 0)]
+    for (const { name } of result.parts) {
+      const [a, b] = [before, after].map((x) => placed(seen(x, 'plaster', name)[0]))
+      expect(b.subtract(a).volume()).toBeLessThan(5)
+    }
+  })
+
+  it('closes with nothing overlapping, and leaves the pot on the bench by itself', () => {
+    const { process } = make(kind, foot)
+    const closed = moment(process, /^Wait/, 1)
+    const parts = [...seen(closed, 'plaster'), ...seen(closed, 'shape'), ...seen(closed, 'slip')]
+    const floor = Math.min(...parts.map((a) => placed(a).boundingBox().min[2]))
+    expect(floor).toBeCloseTo(0, 2)
+    parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(60)))
+    const end = process.at(1)
+    expect(end.actors.filter((a) => a.opacity > 0).map((a) => a.key)).toEqual(['pot'])
+    expect(placed(seen(end, 'shape')[0]).boundingBox().min[2]).toBeCloseTo(0, 2)
+    expect(end.extras).toEqual([])
+  })
+
+  it('stays above the bench while it is tipped out', () => {
+    const { process } = make(kind, foot)
+    for (let u = 0; u <= 1; u += 0.05) for (const a of seen(moment(process, /^Pour out/, u), 'plaster')) expect(placed(a).boundingBox().min[2]).toBeGreaterThan(-0.5)
+    // Upside down, it is empty.
+    expect(seen(moment(process, /^Pour out/, 0.62), 'slip')).toEqual([])
+  })
+})
+
+describe('step by step', () => {
+  it('uses air only where there is a valve, and bands only on a mould with sides', () => {
+    const gun = (p: Process) => moment(p, /plaster off/, 0.4).extras.map((x) => x.key).filter((k) => k.endsWith('-gun'))
+    const banded = (p: Process) => p.at(0).actors.filter((a) => a.what === 'band').length
+    const [one, three, blown] = [make('one-piece').process, make('three-part').process, make('three-part', 'outside', { airRelease: true }).process]
+    expect([gun(one), gun(three), gun(blown)]).toEqual([['one-piece-gun'], [], ['foot-gun']])
+    expect([banded(one), banded(three)]).toEqual([0, 3])
+  })
+  it('turns a part red when it would catch as the mould opens', () => {
+    const { process } = make('three-part', 'outside', { amplitude: 3 })
+    const red = (label: RegExp, u: number) => moment(process, label, u).actors.filter((a) => a.color === COLORS.locking && a.opacity > 0).map((a) => a.part)
+    expect(red(/^Close/, 0.5)).toEqual([])
+    expect(red(/open the mould/, 0.7)).toEqual(['side-a', 'side-b'])
+  })
+  it('stretches a sound band round the outside of the sides', () => {
+    const { result } = make('four-part')
+    const sides = result.parts.filter((p) => p.name !== 'foot')
+    const band = solid(bandRound(sides.map((p) => p.plaster)))
+    expect(band.status()).toBe('NoError')
+    expect(band.volume()).toBeGreaterThan(0)
+    expect(band.genus()).toBe(1)
+    const round = band.translate([0, 0, 40])
+    for (const p of sides) expect(round.intersect(solid(p.plaster)).volume()).toBeLessThan(0.01)
+  })
+})

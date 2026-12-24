@@ -28,11 +28,13 @@ them down, so you need no brim in your slicer. Cut them off flush after printing
 Wet plaster can grip the board by suction. The air valve is a loose plug in the foot of the cup, held shut by the weight
 of the plaster. Blow air in from under the board and it lifts, and the air spreads between the plaster and the plastic.
 
+It is on to begin with for a one-piece mould, and off for a mould with sides.
+
 <Clip id="parts.airRelease" caption="The plug lifts and the block comes off. The walls and clips come off first." />
 
 - **Socket width** is how wide the hole under the board is. It is a cone, for a blow gun with a tapered rubber tip. Make
   it a little wider than the middle of your tip.
-- In a mould with sides, only the foot has it. On the sides it would leave a mark on the pot.
+- In a mould with sides, only the foot can have it. On the sides it would leave a mark on the pot.
 - Print the board with at least 4 walls (perimeters), so the channel doesn't leak.
 
 Read [Using the air release](./pouring-and-casting#air) before you try it.
@@ -44,5 +46,11 @@ easily. **Board thickness**: some boards come out thicker than this, to hold the
 
 ## Relief cuts {#relief-cuts}
 
-*Advanced.* Slots in the back of the board, so you can flex it off the set plaster. The **skin** is the plastic left over
-each cut. Thinner bends more easily, but may leak. A foot board has none.
+Slots in the back of the board, so you can flex it off the set plaster. A foot board has none.
+
+**Number of cuts** is 1 to 9, and 3 to start with. They are evenly spaced across the board: one is in the middle, two are each a
+third of the way in from the edge, three are at the quarters, and so on. More cuts bend more easily, but the board is less stiff
+under wet plaster. A narrow board gets fewer if there is no room for them all.
+
+*Advanced.* **Cut width** is how wide each slot is. The **skin** is the plastic left over each cut. Thinner bends more easily, but may
+leak.

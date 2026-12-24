@@ -25,6 +25,8 @@ export const HELP = {
   'export.threemf': { title: 'Bambu Studio project', body: 'One 3MF file with every piece already laid out on build plates, set up for the printer you pick here.', docs: 'review-and-export#threemf' },
   'view.closeUp': { title: 'Foot close-up', body: 'Zooms in on the foot, where the points of the foot ring are close together.', docs: 'pot#foot-ring' },
   'view.pieces': { title: 'Pieces view', body: 'One of each plastic piece, the way up it prints. A piece turns red if it is too big for your printer.', clip: true, docs: 'review-and-export#views' },
+  'assembled.boxes': { title: 'Boxes', body: 'Every box clipped together with its plaster in, pulled apart so you can see each one.', docs: 'review-and-export#views' },
+  'assembled.process': { title: 'Step by step', body: 'Plays the whole job with your own mould: clip the box, pour the plaster, take it out, close the mould, cast the slip, drain it and take out the pot. Drag the slider to look at any moment.', docs: 'review-and-export#step-by-step' },
   'view.assembled': { title: 'Assembled view', body: 'The plastic pieces clipped together with the plaster poured in. Use it to see how the parts go together.', clip: true, docs: 'review-and-export#views' },
   'export.download': { title: 'Download', body: 'One zip with an STL for every piece, a list of how many of each to print, and your saved design.', docs: 'review-and-export#download' },
   'ui.mode': { title: 'Simple and Advanced', body: 'Simple shows what a first mould needs. Advanced shows every setting. Switching never changes your design, and a setting you have changed stays in view.', docs: 'advanced#modes' },
@@ -87,6 +89,7 @@ export const HELP = {
   // Parts
   'parts.walls': { title: 'Wall thickness', body: 'Thickness of the plastic walls that hold the plaster. Thicker walls bow less; thinner ones print faster and flex off more easily.', docs: 'parts#board-and-walls' },
   'parts.board': { title: 'Board thickness', body: 'Thickness of the plastic board that carries the shape of the cup. Some boards come out thicker, to hold the foot or the keys.', docs: 'parts#board-and-walls' },
+  'parts.reliefCount': { title: 'Number of relief cuts', body: 'Slots in the back of each board, evenly spaced: one is in the middle, two are a third of the way in from each side, and so on. More of them make the board easier to flex, but less stiff under wet plaster.', docs: 'parts#relief-cuts' },
   'parts.relief': { title: 'Relief cuts', body: 'Slots in the back of the board, so you can flex it off the set plaster. The skin is the plastic left over each cut: thinner bends more easily, but may leak.', docs: 'parts#relief-cuts' },
   'parts.clips': { title: 'Clips', body: 'Each clip slides down a rail to hold the walls together. Once the plaster has set, pull them up by their handles.', clip: true, docs: 'parts#clips' },
   'parts.clipClearance': { title: 'Clip clearance', body: 'The gap between a clip and its rail. Printers differ: raise it if the clips are hard to slide on, lower it if they are loose.', docs: 'parts#clips' },

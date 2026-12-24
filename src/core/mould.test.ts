@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
 import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAT } from './defaults'
-import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
+import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, reliefCutPositions, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
 import type { MeshArrays } from './types'
@@ -18,7 +18,9 @@ const SHAPED = (['octagon', 'round'] as const).flatMap((shape) => (['three-part'
 /** A three-part mould's finished plaster, put together round the cup: side A, side B, foot. */
 const plaster = new Map<MouldSolids, Manifold[]>()
 /** The built-in cups at the size they are cast, so the numbers below are the mould's own. */
-const project = { ...defaultProject(), potSource: 'test-cup' as const, shrinkagePercent: 0 }
+const base = defaultProject()
+/** With an air valve on the foot, which a mould with sides doesn't start with. */
+const project = { ...base, potSource: 'test-cup' as const, shrinkagePercent: 0, mould: { ...base.mould, airRelease: true } }
 const { boxWallThickness: w, boxFloorThickness: f, keyClearance: c, clipClearance: k, reliefSkin, edgeChamfer, sandingAllowance } = project.mould
 const h = project.shape.height
 
@@ -438,6 +440,7 @@ describe.each([
   it('relief cuts run the length of the board and leave the set skin under the plaster', () => {
     for (const s of get().pours) {
       expect(s.reliefCuts).toHaveLength(s.name === 'foot' ? 0 : 3)
+      if (s.reliefCuts.length > 0) skinOver(s)
       const { min, max } = s.board.boundingBox()
       for (const x of s.reliefCuts) {
         const yCut = -reliefSkin - 0.3
@@ -447,8 +450,9 @@ describe.each([
           expect(Math.min(...hits)).toBeCloseTo(-AIR.radius - AIR.surround, 1)
           expect(Math.max(...hits)).toBeCloseTo(AIR.radius + AIR.surround, 1)
         } else expect(hits).toHaveLength(0)
-        // At each end of the plaster and through the middle. Beside the axis, stay clear of the slip well's flank.
-        const zs = s.foot.squareEnds ? (x === 0 ? [-5.5, project.shape.bellyHeight, h + 14] : [-5.5, project.shape.bellyHeight, h - 2]) : s.foot.outline && x !== 0 ? [-20, 20] : [s.foot.zMin + 7, 20, s.foot.zMax - 7]
+        // Beside the axis the piece leans, so the skin isn't measured straight up there (see skinOver).
+        if (x !== 0) continue
+        const zs = s.foot.squareEnds ? [-5.5, project.shape.bellyHeight, h + 14] : [s.foot.zMin + 7, 20, s.foot.zMax - 7]
         for (const z of zs) {
           const ys = s.board.rayCast([x, min[1] - 1, z], [x, max[1] + 1, z]).map((hit) => hit.position[1])
           expect(ys).toHaveLength(2)
@@ -469,6 +473,60 @@ describe.each([
       expect(worstOverhang(toArrays(solid), kind === 'board' && name !== 'foot-board' ? cut : undefined), name).toBeLessThanOrEqual(45.01)
     }
   })
+})
+
+/** The relief cuts themselves come exactly the skin's thickness from the plaster at their closest, keys and all. */
+function skinOver(s: MouldSolids['pours'][number], skin = reliefSkin) {
+  const { min, max } = s.board.boundingBox()
+  let closest = Infinity
+  for (const x of s.reliefCuts) {
+    // The board just outside the cut, clear of its edges, where the walls are.
+    const beside = s.board.rayCast([x + Math.sign(x || 1) * 2, min[1] + 0.3, min[2] - 1], [x + Math.sign(x || 1) * 2, min[1] + 0.3, max[2] + 1]).map((hit) => hit.position[2])
+    const [from, to] = [Math.min(...beside) + 5, Math.max(...beside) - 5]
+    const slab = using(api.Manifold.cube([0.4, 400, to - from]), (m) => m.translate([x - 0.2, min[1], from]))
+    const empty = api.Manifold.difference([slab, s.board, s.poured])
+    // Of everything empty there, the cut is what opens at the underside. So does the air valve, in the middle.
+    const parts = empty.decompose()
+    const cuts = parts.filter((p) => p.boundingBox().min[1] < min[1] + 0.01 && !(s.plug && x === 0 && Math.max(...[p.boundingBox()].flatMap((b) => [-b.min[2], b.max[2]])) < AIR.radius + AIR.surround))
+    expect(cuts.length).toBeGreaterThan(0)
+    const gap = Math.min(...cuts.map((p) => p.minGap(s.poured, 8)))
+    expect(gap).toBeGreaterThan(skin - 0.03)
+    closest = Math.min(closest, gap)
+    for (const m of [slab, empty, ...parts]) m.delete()
+  }
+  expect(closest).toBeLessThan(skin + 0.05)
+}
+
+describe('the number of relief cuts', () => {
+  it('spaces them evenly, and leaves some out of a board too narrow for them', () => {
+    const at = (reliefCutCount: number, half = 60) => reliefCutPositions(half, { reliefCutCount, reliefCutWidth: 1 }).map((x) => Math.round(x * 100) / 100)
+    expect(at(1)).toEqual([0])
+    // Each a third of the width in from its edge.
+    expect(at(2)).toEqual([-20, 20])
+    expect(at(3)).toEqual([-30, 0, 30])
+    expect(at(5)).toEqual([-40, -20, 0, 20, 40])
+    expect(at(9, 12)).toEqual([-8, -4, 0, 4, 8])
+    expect(normalizeProject({ mould: { reliefCutCount: 99 } }).mould.reliefCutCount).toBe(9)
+    expect(normalizeProject({ mould: { reliefCutCount: 2.4 } }).mould.reliefCutCount).toBe(2)
+    expect(normalizeProject({ mould: {} }).mould.reliefCutCount).toBe(3)
+  })
+  it.each([
+    ['one-piece', 1], ['one-piece', 2], ['one-piece', 9], ['three-part', 2], ['three-part', 4], ['three-part', 9], ['four-part', 2], ['four-part', 6], ['five-part', 3], ['five-part', 9],
+  ] as const)('keeps the skin and a sound board: %s with %i', (mouldType, reliefCutCount) => {
+    for (const blockShape of ['box', 'round'] as const) {
+      const p = { ...base, mouldType, mould: { ...base.mould, reliefCutCount, blockShape, airRelease: mouldType === 'one-piece' } }
+      const s = buildMouldSolids(api, p)
+      const [pour] = s.pours
+      expect(pour.reliefCuts).toHaveLength(reliefCutCount)
+      skinOver(pour)
+      for (const { name, solid } of s.print) {
+        expect(solid.status(), name).toBe('NoError')
+        expect(pieceCount(solid), name).toBe(1)
+      }
+      deleteSolids(s)
+    }
+    expect(buildMould(api, { ...base, mouldType, mould: { ...base.mould, reliefCutCount } }).warnings.filter((x) => !/taper|release|narrower/.test(x))).toEqual([])
+  }, 60_000)
 })
 
 describe.each(SHAPED)('block shapes: $type $shape', ({ type, shape, key }) => {
@@ -719,12 +777,16 @@ describe('brim ears', () => {
 })
 
 describe('air release', () => {
+  it('starts on for a one-piece mould only', () => {
+    for (const mouldType of ['one-piece', 'three-part', 'four-part', 'five-part'] as const) expect(normalizeProject({ mouldType, mould: {} }).mould.airRelease).toBe(mouldType === 'one-piece')
+    expect(normalizeProject({ mouldType: 'three-part', mould: { airRelease: true } }).mould.airRelease).toBe(true)
+  })
   it('can be left out, and is when the foot is too small', () => {
     for (const mouldType of ['one-piece', 'three-part'] as const) {
       const off = buildMould(api, { ...project, mouldType, mould: { ...project.mould, airRelease: false } })
       expect(off.warnings).toEqual([])
       expect(off.pieces.some((p) => p.kind === 'plug')).toBe(false)
-      const small = buildMould(api, normalizeProject({ mouldType, shape: { footDiameter: 20 }, taperedCup: { footDiameter: 15 } }))
+      const small = buildMould(api, normalizeProject({ mouldType, shape: { footDiameter: 20 }, taperedCup: { footDiameter: 15 }, mould: { airRelease: true } }))
       expect(small.warnings.some((x) => x.includes('air release'))).toBe(true)
       expect(small.pieces.some((p) => p.kind === 'plug')).toBe(false)
     }
@@ -775,7 +837,8 @@ describe('shrinkage', () => {
 
   it('leaves designs saved before it was added as they were', () => {
     for (const { raw, built } of old) {
-      const p = normalizeProject(raw)
+      // Every kind of mould started with an air valve then, and saved it.
+      const p = normalizeProject({ ...raw, mould: { airRelease: true, ...(raw as { mould?: object }).mould } })
       expect(p.shrinkagePercent).toBe(0)
       const s = buildMouldSolids(api, p)
       // Recorded to 0.1 mm³. The keys have moved, so what carries them may differ by rounding: a few mm³ in a litre.
@@ -784,7 +847,8 @@ describe('shrinkage', () => {
       near(s.cavity.volume(), built.cavity)
       // The keys have moved since, but each pair of sides still has as many bumps as hollows.
       near(sides.reduce((sum, x) => sum + x.plaster.volume(), 0), built.plaster, 10)
-      near(sides.reduce((sum, x) => sum + x.board.volume(), 0), built.boards, 10)
+      // The relief cuts are spaced differently now, which changes the back of the board only.
+      near(sides.reduce((sum, x) => sum + x.board.volume(), 0) / built.boards, 1, 0.05)
       if (built.foot.length) [s.pours[2].plaster, s.pours[2].board].forEach((x, i) => near(x.volume(), built.foot[i]))
       s.print.filter((x) => x.kind !== 'board').forEach((x, i) => near(x.solid.volume(), built.walls[i]))
       deleteSolids(s)

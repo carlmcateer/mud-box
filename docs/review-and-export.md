@@ -5,11 +5,27 @@
 - **Profile**: the pot from the side, where you [draw it](./pot#profile).
 - **Preview**: the finished pot, the plaster mould, or the mould coming off the pot. See below.
 - **Pieces**: the plastic pieces, the way up they print. A piece turns red if it is too big for the printer size you chose.
-- **Assembled**: the pieces clipped together with the plaster poured in.
+- **Assembled**: the pieces clipped together with the plaster poured in, or the whole job [step by step](#step-by-step).
 
 <Clip id="view.assembled" caption="The Assembled view." />
 
 On a computer, the corner of the view shows the key numbers and any warnings.
+
+## Step by step {#step-by-step}
+
+In the **Assembled** view, press **Step by step**, then **play**, to watch the whole job with your own mould:
+
+1. The boxes are clipped together, and the plaster is poured.
+2. The clips and walls come off, and the plaster comes off its board. If the board has an [air valve](./parts#air-release), a blow
+   gun lifts it.
+3. The back is sanded flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
+4. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out.
+5. The mould opens, and the pot is left. A part that would catch turns red, as in the [Preview](#release).
+
+Drag the slider to look at any moment, or use the arrows to jump from step to step. Turn and zoom the view at any time.
+
+The pot has the wall thickness and rim you chose in the [Preview](#finished-piece). Mould release and drying time aren't
+shown, and nor is the spare clay in the slip well, which you trim off.
 
 ## Preview {#preview}
 

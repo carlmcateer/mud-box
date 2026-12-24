@@ -147,6 +147,11 @@ function roundRim(wall: Wall, top: number, r: number): Wall {
  * thick to leave a hollow gives a solid pot. The rim's edges are rounded by `rimRadius`, or by half the wall if that is less.
  */
 export function finishedPiece(api: ManifoldApi, project: Project, wallThickness: number, rimRadius = 0, detail = 1): MeshArrays {
+  return castPiece(api, project, wallThickness, rimRadius, null, detail).piece
+}
+
+/** The same, with the slip still liquid inside it: the hollow, and all of the slip well. `cavity` is everything slip fills. */
+export function castPiece(api: ManifoldApi, project: Project, wallThickness: number, rimRadius: number, cavity: MeshArrays | null, detail = 1): { piece: MeshArrays; slip: MeshArrays | null } {
   const { wall, recess } = castPot(project, detail)
   const t = wallThickness * castScale(project.shrinkagePercent)
   const [rimLeast, top] = wall.inner[wall.inner.length - 1]
@@ -178,7 +183,11 @@ export function finishedPiece(api: ManifoldApi, project: Project, wallThickness:
     const aboveFloor = keep(api.Manifold.revolve(keep(underside.offset(-t, 'Round', 2, 64)), REVOLVE_SEGMENTS))
     const hollows: Manifold[] = openParts(inside).map((part) => keep(keep(wallSolid(api, asWall(wall, part))).intersect(aboveFloor)))
     const pot = keep(wallSolid(api, rounded ? roundRim(wall, top, r) : wall, recess))
-    return toArrays(hollows.length > 0 ? keep(api.Manifold.difference([pot, ...hollows])) : pot)
+    const piece = toArrays(hollows.length > 0 ? keep(api.Manifold.difference([pot, ...hollows])) : pot)
+    if (!cavity) return { piece, slip: null }
+    const all = keep(new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: cavity.positions, triVerts: cavity.indices })))
+    const well = keep(all.trimByPlane([0, 0, 1], top))
+    return { piece, slip: toArrays(keep(api.Manifold.union([well, ...hollows]))) }
   } finally {
     for (const x of free) x.delete()
   }

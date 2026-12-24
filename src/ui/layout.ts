@@ -20,7 +20,7 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'loc
   tooBig: '#dc2626',
 }
 /** How far each part is pulled away from the cup in the plaster and assembled views, mm: sides the way they come off. */
-function explode(result: MouldResult, name: PartName, by = 40): [number, number, number] {
+export function explode(result: MouldResult, name: PartName, by = 40): [number, number, number] {
   if (name === 'foot') return [0, 0, -70]
   const sides = result.parts.filter((p) => p.name.startsWith('side-'))
   const angle = sideAngle(sides.findIndex((p) => p.name === name), sides.length)
