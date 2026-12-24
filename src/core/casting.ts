@@ -183,8 +183,17 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const pourSpace = inside(0, full)
 
   // --- Board -----------------------------------------------------------------------------------------------------
-  /** How far the bead stands out, held to what the walls have room for. */
-  const bead = Math.max(0.3, Math.min(SEAT.bead, floor / 2 - SEAT.land, bottom + w - SEAT.behind))
+  /** How far the bead stands out: the same on every board, unless the board is too thin for it. */
+  const bead = Math.max(0.3, Math.min(SEAT.bead, floor / 2 - SEAT.land))
+  /**
+   * How much thicker the walls are where they go round the board, to leave `SEAT.behind` of PLA behind the bead's
+   * groove. The wedge of a bottom bevel gives room enough, so only walls without one need it: round an inset foot.
+   */
+  const stout = Math.max(0, bead + SEAT.behind - bottom - w)
+  /** From the plaster to the walls' outside at the board, which the rails and clips stand clear of. */
+  const base = w + stout
+  /** Where the thicker part ends, once it has leaned back in at 45°. */
+  const stoutTop = -floor / 2 + bead + stout
   /** The board's edge, moved in by `gap`: straight, with the bead at mid thickness. Square ends have no bead. */
   const boardEdge = (gap: number, y0: number, y1: number) => {
     const at = (inset: number, y: number) => outlineAt(bottom + gap + inset, y, squareEnds)
@@ -305,16 +314,18 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const L = RAIL.length
   /** Where the bead's slope starts, out from the wall. */
   const beadFrom = L - RAIL.beadLand - P
-  const skin = tmp(stack(w, w * (Math.SQRT2 - 1), -floor, full + w).intersect(box([-halfWidth - w - 1, -floor, zMin - w - 1], [0, full, zMax + w + 1])))
+  const wrap = stack(w, w * (Math.SQRT2 - 1), -floor, full + w)
+  const thick = stout > 0 ? tmp(wrap.add(loft(outlineAt(-base, -floor), outlineAt(-base, stoutTop - stout), outlineAt(-w, stoutTop)))) : wrap
+  const skin = tmp(thick.intersect(box([-halfWidth - base - 1, -floor, zMin - base - 1], [0, full, zMax + base + 1])))
   /** One rail half for the left wall on the high-z side, in (x, d), reaching in to the collar so it backs the lean. */
-  const inTo = -w - chamfer
+  const inTo = -base - chamfer
   const railSection = cs(new CrossSection([[[0, inTo], [0, L], [-F - P, L], [-F - P, beadFrom + P], [-F, beadFrom], [-F, inTo]]]))
-  const wholeRail = tmp(tmp(Manifold.extrude(cs(railSection.mirror([0, 1])), full + floor)).rotate([-90, 0, 0]).translate([0, -floor, zMax + w]))
+  const wholeRail = tmp(tmp(Manifold.extrude(cs(railSection.mirror([0, 1])), full + floor)).rotate([-90, 0, 0]).translate([0, -floor, zMax + base]))
   /** A pry slot's share of this rail, from y0 to y1, under a 45° roof so it prints without supports. */
   const prySlot = (y0: number, y1: number) => {
     const slope = (PRY.mouth - PRY.inner) / (L - PRY.from)
     const ring = (share: number, y: number) =>
-      ([[1, PRY.from], [-PRY.inner * share, PRY.from], [-(PRY.mouth + slope) * share, L + 1], [1, L + 1]] as const).map(([x, d]): Vec3 => [x, y, zMax + w + d])
+      ([[1, PRY.from], [-PRY.inner * share, PRY.from], [-(PRY.mouth + slope) * share, L + 1], [1, L + 1]] as const).map(([x, d]): Vec3 => [x, y, zMax + base + d])
     return loft(ring(1, y0), ring(1, y1), ring(0, y1 + PRY.mouth + slope + 0.05))
   }
   const slots = [prySlot(full - PRY.height, full + 1)]
@@ -328,7 +339,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const pourCut = inside(-floor - 1, full + 1)
   /** The V at the seam, reaching `h` past it from the left wall, up the whole wall and `past` its ends. */
   const seamV = (h: number, past: number) => {
-    const [y0, y1, at] = [-floor - past, full + past, zMax + w + SEAM.at]
+    const [y0, y1, at] = [-floor - past, full + past, zMax + base + SEAM.at]
     // It starts inside the flange, so the two are one piece.
     const ring = (y: number): Vec3[] => [[-0.5, y, at - h], [-0.5, y, at + h], [0, y, at - h], [0, y, at + h], [h, y, at]]
     return loft(ring(y0), ring(y1))
@@ -339,7 +350,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** The left wall's outside, where it is flat or gently curved: u runs along z. */
   const face = ((): Face => {
     const R = halfWidth + w
-    const [low, high] = [-floor, depth - chamfer]
+    const [low, high] = [stout > 0 ? stoutTop : -floor, depth - chamfer]
     if (foot.round) return { width: 1.9 * R, low, high, bent: true, at: (u, v, n) => [-(R + n) * Math.cos(u / R), v, zc + (R + n) * Math.sin(u / R)] }
     if (foot.outline && foot.outline.length > 8) {
       // Round the flats on either side of the middle one, as far as 45°.
@@ -364,7 +375,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const holder = (() => {
     const railTop = -floor + LABEL.sill + LABEL.height - LABEL.above
     if (!foot.shared || !m.amountsOnWalls || railTop > full) return null
-    const [half, x, out] = [LABEL.width / 2, -halfWidth - w, LABEL.proud]
+    const [half, x, out] = [LABEL.width / 2, -halfWidth - base, LABEL.proud]
     const [edge, outside] = [half + LABEL.gap, half + LABEL.gap + LABEL.rail]
     const lip = LABEL.land + LABEL.gap
     /** A section in (u, n) stood up from the bench, on the +u side or the other. */
@@ -375,7 +386,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     ])
     const sill = box([x - out, -floor, zc - outside], [x + 0.5, -floor + LABEL.sill, zc + outside])
     // A wall that isn't flat gets a flat place for it, down to the bench so that nothing overhangs.
-    const pad = foot.outline || foot.back ? [box([x, -floor, zc - outside], [x + 12, railTop, zc + outside])] : []
+    const pad = foot.outline || foot.back || stout > 0 ? [box([x, -floor, zc - outside], [x + 12, railTop, zc + outside])] : []
     return [...rails, sill, ...pad]
   })()
   const shell = tmp(Manifold.difference([tmp(Manifold.union([skin, railHigh, railLow, ...(holder ?? [])])), pourCut, boardEdge(0, -floor - 1, 0), grooveCut]))
@@ -397,7 +408,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       const section = (y: number) => ([[half, 0], [half, LABEL.land], [half - bevel, thick]] as const).flatMap(([u, n]): Vec3[] => [[u, y, n], [-u, y, n]])
       const flat: Face = { width: LABEL.width, low: 0, high: LABEL.height, bent: false, at: (u, v, n) => [u, v, thick + n] }
       const print = tmp(Manifold.union([loft(section(0), section(LABEL.height)), ...letterSolids(api, lettering, flat, keep)]))
-      return { ...plain, print, label: tmp(tmp(print.rotate([0, -90, 0])).translate([-halfWidth - w - LABEL.gap / 2, -floor + LABEL.sill, zc])), fits: true }
+      return { ...plain, print, label: tmp(tmp(print.rotate([0, -90, 0])).translate([-halfWidth - base - LABEL.gap / 2, -floor + LABEL.sill, zc])), fits: true }
     }
     const lettering = fitLetters(words, face.width - 2 * LETTERS.margin, face.high - face.low - 2 * LETTERS.margin)
     if (!lettering) return { ...plain, fits: false }
@@ -513,7 +524,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const handle = tmp(Manifold.difference([tmp(Manifold.union([flat(poly(outline), spineIn, spineOut), grip, key])), prongSlot, slotEnd]))
 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
-  const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - w])), tmp(x.translate([0, 0, zMax + w]))] as const
+  const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - base])), tmp(x.translate([0, 0, zMax + base]))] as const
 
   return { box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as readonly [Manifold, Manifold], written, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
 }

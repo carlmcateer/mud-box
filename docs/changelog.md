@@ -21,6 +21,8 @@ What changed in each version of Mud Box, newest first. Your version number is in
 - **Bambu Lab H2D** is a printer size, with its own 350 × 320 mm bed.
 - **A tighter box**, after the first real print. **Print the whole box again**: new pieces don't fit older ones.
   - The V round the board is much bigger, 5 mm wide and 2.5 mm deep, on a board that is now 6 mm thick.
+  - An inset foot has the same V as the other boards. Its walls are thicker at the bottom to make room, so if you printed its board and
+    walls from an earlier 0.3.0, print both again. Its clips haven't changed.
   - Each wall clicks onto the board.
   - A tongue and groove lines up the two walls at the seam and helps keep plaster in.
   - Clips fit 0.1 mm closer, and the air valve's plug fits closer and grips lightly, so it can't float up.

@@ -136,8 +136,8 @@ export const EARS = { radius: 9, thickness: 0.4, out: 3, overlap: 0.5 }
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
  * groove in them, so it can't drop out, lift or shift once the walls are clipped. Either wall still slides straight
- * off sideways. `fit` is the gap all round and `bead` how far the bead stands out, at most: it leaves `land` of straight
- * edge above and below it, and `behind` of wall.
+ * off sideways. `fit` is the gap all round and `bead` how far the bead stands out, less only on a thin board: it leaves
+ * `land` of straight edge above and below it. The walls are made thick enough there to leave `behind` of PLA.
  */
 export const SEAT = { fit: 0.2, bead: 2.5, land: 0.5, behind: 1.2 }
 

@@ -312,7 +312,9 @@ describe.each([
       const bb = wall.boundingBox()
       expect(bb.min[1]).toBeCloseTo(-s.floorThickness, 3)
       expect(bb.max[1]).toBeCloseTo(depth + sandingAllowance, 3)
-      expect(bb.max[2] - bb.min[2]).toBeCloseTo(zMax - zMin + 2 * w + 2 * RAIL.length, 3)
+      // Without a bevel at the board, the wall is thicker there to hold the groove, and the rails stand clear of that.
+      const stout = s.foot.round ? SEAT.bead + SEAT.behind - w : 0
+      expect(bb.max[2] - bb.min[2]).toBeCloseTo(zMax - zMin + 2 * (w + stout) + 2 * RAIL.length, 3)
       const zMid = (zMin + zMax) / 2
       const across = (y: number) => {
         const xs = wall.rayCast([-halfWidth - 20, y, zMid], [0, y, zMid]).map((hit) => hit.position[0])
@@ -388,6 +390,7 @@ describe.each([
       const handle = mould.print.find((p) => p.kind === 'handle' && p.name.startsWith(s.name.startsWith('side') ? 'side' : s.name))!.solid
       const { max } = handle.boundingBox()
       const top = s.foot.depth + sandingAllowance
+      const rails = s.walls[0].boundingBox()
       const centres = [top - PRY.height / 2, -s.floorThickness + PRY.lowFrom + PRY.height / 2].slice(0, top + s.floorThickness > 45 ? 2 : 1)
       const lean = (Math.atan((PRY.keyRoot - PRY.keyTip) / PRY.keyLength) * 90) / Math.PI
       for (const y of centres)
@@ -399,7 +402,7 @@ describe.each([
               (m) => m.rotate([0, 90 - lean, 0]),
               (m) => m.rotate([0, end === 1 ? 0 : 180, 0]),
               (m) => m.rotate([0, 0, turn]),
-              (m) => m.translate([0, y, end === 1 ? s.foot.zMax + w + PRY.from + 0.6 : s.foot.zMin - w - PRY.from - 0.6]),
+              (m) => m.translate([0, y, end === 1 ? rails.max[2] - RAIL.length + PRY.from + 0.6 : rails.min[2] + RAIL.length - PRY.from - 0.6]),
             ]
             return steps.reduce((m, step, i) => { const next = step(m); if (i > 0) m.delete(); return next }, handle)
           }
@@ -425,6 +428,19 @@ describe.each([
       expect(gap).toBeGreaterThan(SEAT.fit * 0.7)
       expect(gap).toBeLessThan(SEAT.fit + 0.01)
       ring.delete()
+    }
+  })
+
+  it('the V round the board is as deep on every board, with enough wall behind it', () => {
+    for (const s of get().pours) {
+      const [zMid, mid] = [(s.foot.zMin + s.foot.zMax) / 2, -s.floorThickness / 2]
+      /** Where a level line through the middle of a solid's left side goes in and out of it. */
+      const hits = (m: Manifold, y: number) => m.rayCast([-s.foot.halfWidth - 20, y, zMid], [-s.foot.halfWidth + 20, y, zMid]).map((hit) => hit.position[0]).sort((a, b) => a - b)
+      const straight = mid + SEAT.bead + 0.1
+      expect(hits(s.board, straight)[0] - hits(s.board, mid)[0]).toBeCloseTo(SEAT.bead, 2)
+      expect(hits(s.walls[0], straight)[1] - hits(s.walls[0], mid)[1]).toBeCloseTo(SEAT.bead, 2)
+      const [outside, groove] = hits(s.walls[0], mid)
+      expect(groove - outside).toBeGreaterThan(SEAT.behind - 0.01)
     }
   })
 
@@ -911,7 +927,8 @@ describe('shrinkage', () => {
       // The relief cuts, the bead, the snaps and the seam have changed since, which the plaster never sees.
       near(sides.reduce((sum, x) => sum + x.board.volume(), 0) / built.boards, 1, 0.05)
       if (built.foot.length) [s.pours[2].plaster, s.pours[2].board].forEach((x, i) => near(x.volume() / built.foot[i], 1, i === 0 ? 0.0001 : 0.05))
-      s.print.filter((x) => x.kind !== 'board').forEach((x, i) => near(x.solid.volume() / built.walls[i], 1, 0.05))
+      // An inset foot's walls are also thicker round the board, to hold the bead.
+      s.print.filter((x) => x.kind !== 'board').forEach((x, i) => near(x.solid.volume() / built.walls[i], 1, x.name === 'foot-wall' && p.mould.footStyle === 'inset' ? 0.2 : 0.05))
       deleteSolids(s)
     }
   }, 30_000)

@@ -70,7 +70,8 @@ round its edge.
 
 The pieces locate each other:
 
-- a V-shaped **bead** round the board sits in a groove in the walls;
+- a V-shaped **bead** round the board sits in a groove in the walls. It is the same size on every board, so the round walls of an inset
+  foot are thicker at the bottom to hold it;
 - a small **rib** near each end of a wall clicks into a notch in the board's edge;
 - a **tongue** up one end of each wall fits a groove in the other, which lines the seam up and helps keep plaster in.
 
