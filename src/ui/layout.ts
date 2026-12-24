@@ -53,6 +53,8 @@ function potItems(result: MouldResult, opacity: number, position: [number, numbe
     ...(result.locking ? [{ key: 'locking', mesh: result.locking, color: COLORS.locking, opacity: 1, position, what: 'locking' } satisfies Item] : []),
   ]
 }
+/** How big a view has to be to show something this tall from the usual angle. */
+const TALL = 0.72
 const heightOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 2 ? Math.max(most, v) : most), 0)
 
 const reachOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 0 ? Math.max(most, v) : most), 0)
@@ -126,7 +128,7 @@ export function releaseLayout(result: MouldResult, piece: MeshArrays | null, foo
       }),
     ],
     center: [0, 0, cup / 2 - 45],
-    size: (half + out) * 1.85,
+    size: Math.max((half + out) * 1.85, (Math.max(...result.parts.map((p) => heightOf(p.plaster))) + 95) * TALL),
     fitKey: `release-${result.parts.length}`,
   }
 }
@@ -192,12 +194,12 @@ export function layoutView(result: MouldResult, view: LayoutMode, bed: BedSize =
           : potItems(result, 1, [0, 0, boardHeight * 0.8 * open])),
       ],
       center: [0, 0, boardHeight * (withPieces ? 0.6 : 0.95)],
-      size: Math.max(boardWidth, boardLength) * 1.7,
+      size: Math.max(Math.max(boardWidth, boardLength) * 1.7, boardHeight * (withPieces ? 1.9 : 2.8) * TALL),
       fitKey: `one-piece-${view}`,
     }
   }
   // Frame on the board: its print size is (width, length, …) and the cup stands in the middle of its length.
-  const [boardW, boardL] = result.pieces[0].size
+  const [boardW, boardL, boardH] = result.pieces[0].size
   const cupTop = heightOf(result.shape)
   const items: Item[] = potItems(result, 0.85, [0, 0, 0])
   // Three or four boxes stand further out, or their walls would run into each other.
@@ -209,5 +211,5 @@ export function layoutView(result: MouldResult, view: LayoutMode, bed: BedSize =
     if (withPieces)
       result.assembly.filter((x) => x.side === p.name).forEach((x, i) => items.push({ key: `${p.name}-${i}`, mesh: x.mesh, color: COLORS[x.kind], opacity: x.kind === 'wall' ? 0.35 : 1, position, what: x.kind }))
   }
-  return { items, center: [0, 0, cupTop / 2 - 40], size: Math.max(boardW, boardL) * (manySides ? 3.1 : 2.3), fitKey: `cup-${manySides}` }
+  return { items, center: [0, 0, cupTop / 2 - 40], size: Math.max(Math.max(boardW, boardL) * (manySides ? 3.1 : 2.3), (boardH + 150) * TALL), fitKey: `cup-${manySides}` }
 }

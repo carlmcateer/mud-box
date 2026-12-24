@@ -115,10 +115,16 @@ function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
   const locked = useStore((s) => s.lockBubbles)
   const { setTexture, setLockBubbles } = useStore.getState()
   const fit = (v: number) => Math.min(Math.max(round(v), 4), 100)
-  const ratio = t.bubbleHeight / t.bubbleWidth
+  // A side stops at its limits, so the proportions are remembered until the sizes change some other way.
+  const kept = useRef({ width: 0, height: 0, ratio: 1 })
+  const ratio = kept.current.width === t.bubbleWidth && kept.current.height === t.bubbleHeight ? kept.current.ratio : t.bubbleHeight / t.bubbleWidth
+  const resize = (width: number, height: number) => {
+    kept.current = { width, height, ratio }
+    setTexture({ bubbleWidth: width, bubbleHeight: height })
+  }
   return (
     <>
-      <NumberField label="Bubble width" help="texture.bubbles" unit="mm" value={t.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => setTexture({ bubbleWidth: v, ...(locked ? { bubbleHeight: fit(v * ratio) } : {}) })} hint={`Rounded to ${around} round the pot${sides > 0 ? `: ${perSide(around, sides)}` : '.'}`} />
+      <NumberField label="Bubble width" help="texture.bubbles" unit="mm" value={t.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => (locked ? resize(v, fit(v * ratio)) : setTexture({ bubbleWidth: v }))} hint={`Rounded to ${around} round the pot${sides > 0 ? `: ${perSide(around, sides)}` : '.'}`} />
       <button
         type="button"
         aria-pressed={locked}
@@ -127,7 +133,7 @@ function BubbleSize({ t, sides }: { t: TextureSettings; sides: number }) {
       >
         {locked ? <Link size={13} /> : <Unlink size={13} />} {locked ? 'Proportions locked' : 'Lock proportions'}
       </button>
-      <NumberField label="Bubble height" help="texture.bubbles" unit="mm" value={t.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => setTexture({ bubbleHeight: v, ...(locked ? { bubbleWidth: fit(v / ratio) } : {}) })} />
+      <NumberField label="Bubble height" help="texture.bubbles" unit="mm" value={t.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => (locked ? resize(fit(v / ratio), v) : setTexture({ bubbleHeight: v }))} />
     </>
   )
 }

@@ -159,17 +159,34 @@ const withTexture = (project: Project, patch: Partial<TextureSettings>) => ({ pr
  * they would stay small when it gets thick again. It holds only until the settings change some other way (undo, a new design).
  */
 let asked: { mould: MouldSettings; wanted: MouldSettings } | null = null
-function changeMould(project: Project, patch: Partial<MouldSettings>): MouldSettings {
+function changeMould(project: Project, patch: Partial<MouldSettings>, mouldType = project.mouldType): MouldSettings {
   const wanted = { ...(asked?.mould === project.mould ? asked.wanted : project.mould), ...patch }
-  const mould = sanitizeMould(wanted, project.mouldType)
+  const made = sanitizeMould(wanted, mouldType)
+  const mould = same(made, project.mould) ? project.mould : made
   // A setting you change yourself goes only as far as it can now.
   asked = { mould, wanted: { ...wanted, ...Object.fromEntries(Object.keys(patch).map((k) => [k, mould[k as keyof MouldSettings]])) } }
   return mould
 }
 
+/** Whether two projects, or parts of them, hold the same values. */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>]
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every((k) => k in y && same(x[k], y[k]))
+}
+
 export const useStore = create<State>()(
   persist(
-    (set) => ({
+    (put) => {
+      // A change that changes nothing keeps the project it had, so it is not an undo step and nothing is rebuilt.
+      const set = (change: Partial<State> | ((s: State) => Partial<State>)) =>
+        put((s) => {
+          const next = typeof change === 'function' ? change(s) : change
+          return next.project && same(next.project, s.project) ? { ...next, project: s.project } : next
+        })
+      return {
       project: defaultProject(),
       theme: 'system',
       view: 'profile',
@@ -204,7 +221,7 @@ export const useStore = create<State>()(
       welcomeOpen: !NO_WELCOME,
       notice: null,
       setName: (name) => set((s) => ({ project: { ...s.project, name: name.slice(0, 80) } })),
-      restoreProject: (project) => set((s) => ({ project, selectedRingPoint: null, selectedPoint: s.selectedPoint !== null && s.selectedPoint < project.pot.points.length ? s.selectedPoint : null })),
+      restoreProject: (project) => set((s) => ({ project, selectedRingPoint: null, selectedAttractor: project.pot.texture.attractors.some((a) => a.id === s.selectedAttractor) ? s.selectedAttractor : null, selectedPoint: s.selectedPoint !== null && s.selectedPoint < project.pot.points.length ? s.selectedPoint : null })),
       loadProject: (p) => set({ project: normalizeProject(p), ...NOTHING_SELECTED }),
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setUiMode: (uiMode) => set({ uiMode }),
@@ -212,7 +229,7 @@ export const useStore = create<State>()(
       setWelcomeSnoozeUntil: (t) => set({ welcomeSnoozeUntil: sanitizeSnooze(t) }),
       setWelcomeOpen: (welcomeOpen) => set({ welcomeOpen }),
       notify: (notice) => set({ notice }),
-      setShrinkage: (shrinkagePercent) => set((s) => ({ project: normalizeProject({ ...s.project, shrinkagePercent }) })),
+      setShrinkage: (shrinkagePercent) => set((s) => ({ project: { ...s.project, shrinkagePercent: normalizeProject({ ...s.project, shrinkagePercent }).shrinkagePercent } })),
       // Each kind of mould needs different fades, and only a one-piece starts with an air valve. What you have set yourself stays.
       setMouldType: (mouldType) =>
         set((s) => {
@@ -223,7 +240,7 @@ export const useStore = create<State>()(
           const [mould, before, after] = [s.project.mould, defaultMould(s.project.mouldType), defaultMould(mouldType)]
           const airRelease = mould.airRelease === before.airRelease ? after.airRelease : mould.airRelease
           const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
-          return withTexture({ ...s.project, mouldType, mould: sanitizeMould({ ...mould, airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+          return withTexture({ ...s.project, mouldType, mould: changeMould(s.project, { airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
       setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, selectedPoint: patch.points ? null : s.selectedPoint, ...(patch.points ? { selectedRingPoint: null } : {}) })),
       setTexture: (patch) => set((s) => withTexture(s.project, patch)),
@@ -284,7 +301,8 @@ export const useStore = create<State>()(
       resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType) } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),
-    }),
+      }
+    },
     {
       name: STORAGE_KEY,
       version: 4,

@@ -193,8 +193,13 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
    * wall. They follow the edge, bead and all, and end just under the board's top so no plaster gets in.
    */
   const snaps = (gap: number, sides: number[]) => {
-    const [d, top, mid] = [Math.min(SNAP.at, halfWidth * SNAP.share), -SNAP.below, (zMin + zMax) / 2]
+    const [top, mid] = [-SNAP.below, (zMin + zMax) / 2]
     const over = 0.3
+    // Clear of the corners where the flat end stops, or the notch would leave slivers there. A round block has no flat.
+    const edge = blockOutline(foot, chamfer, bottom, squareEnds)
+    const end = Math.max(...edge.map(([, z]) => z))
+    const flat = Math.max(...edge.filter(([, z]) => z > end - 1e-6).map(([x]) => x)) - SNAP.height - over - 0.5
+    const d = Math.min(SNAP.at, halfWidth * SNAP.share, flat > 3 ? flat : Infinity)
     /** Where the wall's inside is at the high-z end, at x and y. */
     const face = (x: number, y: number) => {
       const ring = blockOutline(foot, chamfer, bottom - Math.max(0, bead - Math.abs(y + floor / 2)), squareEnds)

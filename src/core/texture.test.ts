@@ -73,6 +73,27 @@ describe('waves, bubbles and tiles', () => {
   })
 })
 
+describe('at the ends', () => {
+  it('a wrapped picture has its own top at the rim, not its bottom', () => {
+    // White, with a black bottom row.
+    const image = { name: 'line', width: 32, height: 32, data: btoa(String.fromCharCode(...Array.from({ length: 1024 }, (_, i) => (i >= 992 ? 0 : 255)))) }
+    const at = (height: number) => textureOffset({ ...defaultTexture(), type: 'image', image, seamFadeAngle: 0 }, { angle: 1.5, twist: 0, height, radius: 33 }, { height: 80, circumference: 207, sides: 2 })
+    expect(at(80)).toBeCloseTo(at(79.99), 6)
+  })
+
+  it('the air valve keeps inside the troughs at a narrow foot', () => {
+    const narrow = [[0, 12], [40, 20], [80, 30]].map(([height, radius]) => ({ height, radius, weight: 1 }))
+    for (const amplitude of [2, 3, 4]) {
+      const p = textured({ type: 'waves', count: 8, amplitude, footFadeHeight: 0 }, narrow, { mouldType: 'one-piece' })
+      const s = buildMouldSolids(api, { ...p, mould: { ...p.mould, airRelease: true }, pot: { ...p.pot, footRing: { ...p.pot.footRing, enabled: false } } })
+      const { plug, plaster } = s.pours[0]
+      if (plug) expect(volume(plug.intersect(plaster)), `${amplitude} mm`).toBeLessThan(0.01)
+      else expect(s.noRoomForAir).toBe(true)
+      deleteSolids(s)
+    }
+  })
+})
+
 describe('the release check', () => {
   const locks = (p: Project) => checkRelease(castPot(p).wall, 2)
 

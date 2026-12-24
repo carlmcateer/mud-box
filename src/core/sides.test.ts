@@ -293,3 +293,19 @@ it('casts a pot whose texture runs to the rim with the slip well outside it', ()
     deleteSolids(s)
   }
 }, 30_000)
+
+describe('small and awkward designs', () => {
+  const thin = [0, 30, 60].map((height) => ({ height, radius: 14, weight: 1 }))
+  it.each(['three-part', 'four-part', 'five-part'] as const)('make a foot board in one piece: %s', (mouldType) => {
+    for (const plasterThickness of [15, 17, 20, 25]) expect(buildMould(api, design(mouldType, { points: thin }, { footStyle: 'outside', plasterThickness }), 0.5).warnings.join()).not.toContain('more than one piece')
+  })
+
+  it('keep their raised keys, however big the clearance', () => {
+    for (const mouldType of ['three-part', 'four-part', 'five-part'] as const) {
+      const s = buildMouldSolids(api, normalizeProject(design(mouldType, {}, { keyRadius: 4, keyClearance: 1.4 })))
+      expect(s.keys!.depth - s.keys!.clearance).toBeGreaterThanOrEqual(s.keys!.depth / 2 - 1e-9)
+      expect(s.keys!.clearance).toBeGreaterThan(0)
+      deleteSolids(s)
+    }
+  })
+})

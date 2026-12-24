@@ -1,5 +1,5 @@
 // Shared with Mud Wire (src/ui/controls.tsx there).
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useStore } from '../state/store'
 import type { HelpId } from '../help/topics'
@@ -119,8 +119,10 @@ export function NumberField({
 }) {
   const id = useId()
   const [text, setText] = useState(String(value))
+  // While you type, what you typed stays: the design may only be able to go part of the way there.
+  const typing = useRef(false)
   useEffect(() => {
-    if (Number(text) !== value) setText(String(value))
+    if (!typing.current && Number(text) !== value) setText(String(value))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
   const commit = (s: string) => {
@@ -131,7 +133,9 @@ export function NumberField({
   }
   const leave = () => {
     const v = Number(text)
-    if (text.trim() !== '' && Number.isFinite(v) && (v < min || v > max)) onChange(Math.min(Math.max(v, min), max))
+    // Only something typed counts: the value itself may be outside what the field offers.
+    if (typing.current && text.trim() !== '' && Number.isFinite(v) && (v < min || v > max)) onChange(Math.min(Math.max(v, min), max))
+    typing.current = false
     setText(String(value))
   }
   return (
@@ -151,7 +155,10 @@ export function NumberField({
             min={min}
             max={max}
             step={step}
-            onChange={(e) => commit(e.target.value)}
+            onChange={(e) => {
+              typing.current = true
+              commit(e.target.value)
+            }}
             onBlur={leave}
             onKeyDown={(e) => e.key === 'Enter' && leave()}
             className="w-[4.5rem] bg-transparent px-2 py-1 text-right text-xs tabular-nums outline-none"
@@ -197,7 +204,7 @@ export function Segmented<T extends string>({
           {...helpHover(o.help)}
           disabled={o.disabled}
           aria-pressed={value === o.value}
-          onClick={() => onChange(o.value)}
+          onClick={() => value !== o.value && onChange(o.value)}
           className={`flex items-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
             size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-[13px]'
           } ${value === o.value ? 'bg-panel text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg'}`}

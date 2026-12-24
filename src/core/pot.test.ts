@@ -161,6 +161,8 @@ describe('a drawn pot', () => {
         const cup = normalizeProject({ mouldType, shape: { height, bellyHeight: height * 0.4 }, taperedCup: { height } })
         const [was, now] = [firedOutline(cup), buildProfile(cupAsPot(cup).points)]
         expect(now.rises).toBe(true)
+        // Only the cup for moulds with sides has a foot ring.
+        expect(cupAsPot(cup).footRing.enabled).toBe(mouldType !== 'one-piece')
         expect(now.height).toBeCloseTo(was.height, 0)
         // From just above the very edge of the foot, where the outline runs flat.
         for (let z = 2; z < was.height; z += 1) expect(Math.abs(radiusAt(now, z) - radiusAt(was, z)), `${mouldType} ${height} at ${z}`).toBeLessThan(0.6)

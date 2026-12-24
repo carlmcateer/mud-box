@@ -151,7 +151,10 @@ function taperedPoints(cup: TaperedCupParams): ControlPoint[] {
 export function cupAsPot(project: Pick<Project, 'mouldType' | 'shape' | 'taperedCup'>): PotDesign {
   const round = (v: number) => Math.round(v * 10) / 10
   const points = (project.mouldType === 'one-piece' ? taperedPoints(project.taperedCup) : fitPoints(cupProfile(project.shape), 7)).map((p) => ({ height: Math.max(0, round(p.height)), radius: round(p.radius), weight: 1 }))
-  return { points, footRing: ringFrom(project.shape.footRingDepth, project.shape.footRingWidth), texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+  const ring = ringFrom(project.shape.footRingDepth, project.shape.footRingWidth)
+  // The tapered cup's foot is flat.
+  const footRing = project.mouldType === 'one-piece' ? { ...ring, enabled: false } : ring
+  return { points, footRing, texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
 }
 
 /** Where a new foot ring point goes: before the first one further in, but never before the ring's edge. */

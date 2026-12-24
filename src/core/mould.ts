@@ -18,6 +18,8 @@ export interface KeyGeometry {
   /** Radius where a key meets the parting face, and how far it reaches in (less than set on a piece too small for it). */
   radius: number
   depth: number
+  /** How much smaller the raised keys are, all round. */
+  clearance: number
   /** Radius of the sphere whose cap forms the hollow, and the y of its centre (below the parting face). */
   sphereRadius: number
   sphereCentreY: number
@@ -74,7 +76,8 @@ export interface MouldSolids {
 /**
  * Key layout for parting faces `half` long from the pot's axis, with room for keys from `bottom` to `top`. A key is a
  * spherical cap. Seen face on, each plaster side has its raised keys on the right and its hollows on the left, so every
- * side fits the next one round the pot's axis. The raised keys are smaller by `keyClearance` all round.
+ * side fits the next one round the pot's axis. The raised keys are smaller by `clearance` all round: `keyClearance`, but
+ * never more than half the depth, or a shallow key would have nothing left to raise.
  */
 export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, bottom: number, top: number, steepest = Infinity): KeyGeometry {
   const r = Math.min(m.keyRadius, (top - bottom) / 2 - 3)
@@ -88,6 +91,7 @@ export function keyGeometry({ mould: m }: Pick<Project, 'mould'>, half: number, 
     centres: heights.map((z): [number, number] => [x, z]),
     radius: r,
     depth: d,
+    clearance: Math.min(m.keyClearance, d / 2),
     sphereRadius,
     sphereCentreY: d - sphereRadius,
   }
@@ -279,7 +283,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const keys = keyGeometry(project, seamLength(m.blockShape, half, chamferFor(m, sides), slope), inset ? sides.zMin : 0, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
   const reliefCuts = reliefCutPositions(half - chamferFor(m, sides), m)
   // Thick enough to keep a floor under the key dips.
-  const floor = Math.max(m.boxFloorThickness, keys.depth - m.keyClearance + MIN_FLOOR_UNDER_KEY)
+  const floor = Math.max(m.boxFloorThickness, keys.depth - keys.clearance + MIN_FLOOR_UNDER_KEY)
   const kit = castingKit(api, m, sides, floor, tmp)
   const aboveRim = inside.slice(cup.length)
   const formerCut = tmp(wallSolid(api, wall, extend(disc, OVERCUT, 0), extend(aboveRim, 0, OVERCUT)))
@@ -291,9 +295,9 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     keys.centres.map(([x, z]) => tmp(tmp(tmp(Manifold.sphere(r, KEY_SEGMENTS)).translate([side * x, keys.sphereCentreY, z])).intersect(capSlab)))
   const hollows = caps(keys.sphereRadius, -1).map((x) => onSlope(x, -1))
   // Raised keys reach past the parting face, into the other side.
-  const bumps = caps(keys.sphereRadius - m.keyClearance, 1).map((x) => onSlope(tmp(x.mirror([0, 1, 0])), 1))
+  const bumps = caps(keys.sphereRadius - keys.clearance, 1).map((x) => onSlope(tmp(x.mirror([0, 1, 0])), 1))
   // The board has a dip for each raised key. Relief cuts stay the skin away from it.
-  const dips = keys.centres.map(([x, z]) => onSlope(tmp(tmp(Manifold.sphere(keys.sphereRadius - m.keyClearance + m.reliefSkin, KEY_SEGMENTS)).translate([x, -keys.sphereCentreY, z])), 1))
+  const dips = keys.centres.map(([x, z]) => onSlope(tmp(tmp(Manifold.sphere(keys.sphereRadius - keys.clearance + m.reliefSkin, KEY_SEGMENTS)).translate([x, -keys.sphereCentreY, z])), 1))
   const pourAround = (cut: Manifold) => tmp(Manifold.union([tmp(Manifold.difference([tmp(kit.pourSpace.subtract(cut)), ...(valley ? [valley.space] : []), ...hollows])), ...bumps]))
   const past = 2 * m.reliefSkin + OVERCUT
   const piece = { inset: tmp(insetPiece(api, extend([...disc, ...wall.inner, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
@@ -379,8 +383,10 @@ function buildOnePiece(api: ManifoldApi, project: Project, detail: number): Moul
   const kit = castingKit(api, m, foot, m.boxFloorThickness, tmp)
   const poured = tmp(kit.pourSpace.subtract(toCast(wallSolid(api, wall, recess, extend(aboveRim, 0, OVERCUT)))))
   const inset = toCast(insetPiece(api, extend([...recess, ...wall.inner, ...aboveRim], 0, 2 * m.reliefSkin + OVERCUT), m.reliefSkin))
-  // In the flat middle of the cup's foot, high on the board and deep in the plaster.
-  const air = airRadius(m, recess[0]?.[0] ?? cup[0][0])
+  // In the flat middle of the cup's foot, high on the board and deep in the plaster. A texture can run right down to the
+  // foot, so the valve keeps inside its troughs for as far up as the plug's seat goes.
+  const seatTo = (recess[0]?.[1] ?? 0) + AIR.land + AIR.seat + AIR.chamber
+  const air = airRadius(m, Math.min(recess[0]?.[0] ?? cup[0][0], ...wall.inner.filter(([, z], i) => i === 0 || z <= seatTo).map(([r]) => r)))
   const valve = air > 0 ? kit.airValve(top - (recess[0]?.[1] ?? 0), air) : undefined
   const board = kit.makeBoard(poured, { inset, top: top + 2 }, reliefCuts, valve)
   const release = checkRelease(wall, 0)

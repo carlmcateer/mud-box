@@ -1,6 +1,7 @@
 import { prototypeMesh, type Cast } from '../core/piece'
 import { useEffect, useRef, useState } from 'react'
 import type { MeshArrays, Project } from '../core/types'
+import { useStore } from '../state/store'
 
 const newWorker = () => new Worker(new URL('../workers/mould.worker.ts', import.meta.url), { type: 'module' })
 
@@ -45,8 +46,23 @@ export function usePiece(project: Project, wallThickness: number, rimRadius: num
     if (!on) return
     if (!worker.current) {
       const w = newWorker()
-      w.onmessage = (e: MessageEvent<Partial<Cast>>) => {
+      // No pot is better than the last design's, which would look like this one's.
+      const failed = (why: string) => {
+        setMade(null)
+        useStore.getState().notify({ kind: 'error', text: `The finished pot could not be made for the preview: ${why}` })
+      }
+      w.onerror = (e) => {
+        // It may not run again, so the next change starts a new one.
+        w.terminate()
+        worker.current = null
+        running.current = false
+        next.current = null
+        failed(e.message || 'the worker stopped')
+      }
+      w.onmessage = (e: MessageEvent<Partial<Cast> & { error?: string }>) => {
         if (e.data.piece) setMade({ piece: e.data.piece, slip: e.data.slip ?? null, spare: e.data.spare ?? [] })
+        // With a newer one waiting, that one decides.
+        else if (e.data.error && !next.current) failed(e.data.error)
         running.current = next.current !== null
         if (next.current) w.postMessage(next.current)
         next.current = null

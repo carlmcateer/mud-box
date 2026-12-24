@@ -81,7 +81,8 @@ function imageValue(t: TextureSettings, turned: number, height: number, pot: Tex
   }
   if (t.imageRepeatHorizontal) x = frac(x)
   else if (x < 0 || x > 1) return 0
-  if (t.imageRepeatVertical) y = frac(y)
+  // The end of a repeat is the picture's top, not the bottom of the next one, or the rim would read the bottom row.
+  if (t.imageRepeatVertical) y = y > 0 && Number.isInteger(y) ? 1 : frac(y)
   else if (y < 0 || y > 1) return 0
   const light = brightness(t.image, x, y)
   return t.imageInvert ? light : 1 - light

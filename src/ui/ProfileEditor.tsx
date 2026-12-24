@@ -109,7 +109,7 @@ export function ProfileEditor() {
   const [drag, setDrag] = useState<number | null>(null)
   const [ringDrag, setRingDrag] = useState<number | null>(null)
   /** Close in on the foot, where the ring's points are only a few mm apart. */
-  const [closeUp, setCloseUp] = useState(false)
+  const [wantsCloseUp, setCloseUp] = useState(false)
   /** The attractor being dragged: one end, or all of it, from where the drag began. */
   const [dragged, setDragged] = useState<{ part: Part; x: number; z: number; from: Attractor } | null>(null)
   /** The view box when a drag began: refitting during it would pull the point away from the pointer. */
@@ -148,6 +148,8 @@ export function ProfileEditor() {
   const below = Math.max(0, -(fixedBox?.bottom ?? 0), ...ends.map(([, z]) => -z))
   const side = Math.max((outline.maxRadius + reach) * scale, fixedBox?.halfWidth ?? 0, ...points.map((p) => p.radius), ...ends.map(([x]) => Math.abs(x)), 10)
   const ringTop = Math.max(0, ...ringPoints.map((p) => p.height))
+  // Its button goes with the ring, so without one there would be no way back out.
+  const closeUp = wantsCloseUp && ringPoints.length > 0
   const liveBox: ViewBox = useMemo(() => {
     if (closeUp) {
       // From the axis to just past the foot, with the table near the bottom.

@@ -38,7 +38,9 @@ What changed in each version of Mud Box, newest first. Your version number is in
   mix side boards from before this version with new ones**: their keys are in different places. Walls and clips still fit.
 - One-piece moulds can use every shape and texture, with a warning when a mould with sides is needed. Upright waves run
   right to a flat rim, so they slide out of one.
-- Number fields no longer jump while you are typing.
+- Number fields no longer jump while you are typing, or change a value you only clicked into.
+- **Edit as a profile** keeps the flat foot of the built-in one-piece cup.
+- Choosing an option that is already chosen no longer clears Redo.
 
 ## 0.2.0 · 23 December 2026 {#v0-2-0}
 
