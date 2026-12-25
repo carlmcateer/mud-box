@@ -1,7 +1,7 @@
-import type { Manifold } from 'manifold-3d'
+import type { CrossSection, Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
-import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RELIEF_CUTS, SEAL, SEAM, sideCount } from './defaults'
+import { AIR, airDepth, BOX_SIZES, EARS, FOOT, FOOT_RING_STEP, HOLLOW, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, RAIL, RELIEF_CUTS, SEAL, SEAM, sideCount } from './defaults'
 import { hollowOut, type Grips } from './hollow'
 import { cutsFlat, goesOutward } from './textures'
 import { boxName } from './lettering'
@@ -211,12 +211,62 @@ function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids
   }
 }
 
+/** Where a brim ear's neck meets a piece on the bed, and which way it goes from there (a unit vector). */
+interface EarRoot { at: Point; way: Point }
+type Point = [number, number]
+
+/** The point of a piece's `edges` nearest `corner`, and straight out from there. */
+function cornerRoot(edges: Point[][], corner: Point, middle: Point): EarRoot {
+  let [at, away]: [Point, number] = [corner, Infinity]
+  for (const edge of edges)
+    edge.forEach(([x0, y0], i) => {
+      const [x1, y1] = edge[(i + 1) % edge.length]
+      const [dx, dy] = [x1 - x0, y1 - y0]
+      const t = Math.min(1, Math.max(0, ((corner[0] - x0) * dx + (corner[1] - y0) * dy) / (dx * dx + dy * dy || 1)))
+      const p: Point = [x0 + t * dx, y0 + t * dy]
+      const d = Math.hypot(corner[0] - p[0], corner[1] - p[1])
+      if (d < away) [at, away] = [p, d]
+    })
+  // On a sharp corner, straight out is halfway between its sides.
+  const way: Point = away > 0.1 ? [(corner[0] - at[0]) / away, (corner[1] - at[1]) / away] : [Math.sign(corner[0] - middle[0]) * Math.SQRT1_2, Math.sign(corner[1] - middle[1]) * Math.SQRT1_2]
+  return { at, way }
+}
+
+/** At every corner of a piece's box: `x` and `y` are where that starts and ends. */
+const cornerRoots = (edges: Point[][], x: Point, y: Point): EarRoot[] => x.flatMap((cx) => y.map((cy) => cornerRoot(edges, [cx, cy], [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2])))
+
+/**
+ * A wall's: on the side of each rail's bead, away from the `seam` where the wall meets the next one, and at its two far
+ * corners, which the rails stand out past. None is in the seam or where the board goes.
+ */
+const wallRoots = (seam: number) => (edges: Point[][], [x0, x1]: Point, [y0, y1]: Point): EarRoot[] => [
+  ...[y0 + EARS.neck / 2, y1 - EARS.neck / 2].map((y): EarRoot => ({ at: [seam + RAIL.flange + RAIL.beadProud, y], way: [1, 0] })),
+  ...[y0 + RAIL.length, y1 - RAIL.length].map((y) => cornerRoot(edges, [x1, y], [(x0 + x1) / 2, (y0 + y1) / 2])),
+]
+
+/**
+ * A side board's, `floor` thick: at the ends of its back, and inside its shell if it is hollow, halfway round on each
+ * side. The pot's axis is at x = 0. None touch the side the plaster is cast on, or stand in a groove.
+ */
+const boardRoots = (solid: Manifold, floor: number) => (_: Point[][], __: Point, [, back]: Point): EarRoot[] => {
+  const strip = solid.trimByPlane([0, 1, 0], back - 0.05)
+  const low = strip.slice(0.01)
+  const { min, max } = low.bounds()
+  low.delete()
+  strip.delete()
+  const ends = [min[0] + EARS.neck, max[0] - EARS.neck].map((x): EarRoot => ({ at: [x, back], way: [0, 1] }))
+  const [axis, k, from] = [back - floor, Math.SQRT1_2, HOLLOW.rise * 1.5]
+  // From just past a bar's top, out through the shell, which is at least twice `SEAL.in` thick here.
+  const hits = solid.rayCast([from * k, axis - from * k, 0.01], [500 * k, axis - 500 * k, 0.01]).map((hit) => hit.position[0] / k).sort((a, b) => a - b)
+  if (hits.length < 2 || hits[hits.length - 1] - hits[0] < 2 * SEAL.in - 0.5) return ends
+  return [...ends, ...[1, -1].map((side): EarRoot => ({ at: [side * hits[0] * k, axis - hits[0] * k], way: [-side * k, k] }))]
+}
+
 /**
  * Adds brim ears to a piece standing on the bed if it has little plastic there for its height, and takes over `solid`.
- * They only touch it from outside its whole outline, hollows included, so there is nothing to clear out of a groove or a
- * rail. A wall's outline meets the next wall's at `seam`, and they keep to its own side of that.
+ * Each is a whole disc clear of the piece, on a narrow neck from one of `roots`.
  */
-function withEars(api: ManifoldApi, m: Project['mould'], solid: Manifold, { out = EARS.near, radius = EARS.nearRadius, seam }: { out?: number; radius?: number; seam?: number } = {}): Manifold {
+function withEars(api: ManifoldApi, m: Project['mould'], solid: Manifold, roots: (edges: Point[][], x: Point, y: Point) => EarRoot[], radius = EARS.radius): Manifold {
   if (!m.brimEars) return solid
   const { Manifold, CrossSection } = api
   const s = scope()
@@ -226,26 +276,23 @@ function withEars(api: ManifoldApi, m: Project['mould'], solid: Manifold, { out 
     s.free()
     return solid
   }
-  const outline = s.keep(contact.hull())
-  const { min, max } = outline.bounds()
-  const points = outline.toPolygons().flat()
-  const discs = [min[0], max[0]].flatMap((x) =>
-    [min[1], max[1]].map((y) => {
-      // On the point of this quarter of the outline nearest the corner of its box, or the corner itself if it is only bevelled off.
-      const mine = points.filter((q) => Math.abs(q[0] - x) < (max[0] - min[0]) / 2 && Math.abs(q[1] - y) < (max[1] - min[1]) / 2)
-      const near = (mine.length > 0 ? mine : points).reduce((best, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(best[0] - x, best[1] - y) ? q : best))
-      const [px, py] = Math.hypot(near[0] - x, near[1] - y) < EARS.out ? [x, y] : near
-      const [sx, sy] = [x === min[0] ? -1 : 1, y === min[1] ? -1 : 1]
-      const at: [number, number] = [seam !== undefined && sx < 0 ? seam + EARS.rail : px + sx * out, py + sy * out]
-      return s.keep(s.keep(CrossSection.circle(radius, 64)).translate(at))
-    }),
-  )
-  // Kept out of its hollows, but for slivers along a side that hardly bends, which would part an ear from the piece.
-  const hollows = s.keep(s.keep(s.keep(outline.subtract(contact)).offset(-EARS.sliver / 2, 'Miter')).offset(EARS.sliver / 2, 'Miter'))
-  const blocked = s.keep(s.keep(outline.offset(-EARS.overlap, 'Miter')).add(hollows))
-  let flat = s.keep(s.keep(CrossSection.union(discs)).subtract(blocked))
-  if (seam !== undefined) flat = s.keep(flat.subtract(s.keep(s.keep(CrossSection.square([100, 2000])).translate([seam - 100, -1000]))))
-  const eared = solid.add(s.keep(Manifold.extrude(flat, EARS.thickness)))
+  const { min, max } = contact.bounds()
+  const near = s.keep(contact.offset(EARS.gap - 0.05, 'Miter'))
+  const ears: CrossSection[] = []
+  for (const { at, way } of roots(contact.toPolygons() as Point[][], [min[0], max[0]], [min[1], max[1]])) {
+    for (let r = radius; r >= EARS.least; r -= 0.5) {
+      const out = EARS.gap + r
+      const disc = s.keep(s.keep(CrossSection.circle(r, 64)).translate([at[0] + way[0] * out, at[1] + way[1] * out]))
+      // Clear of the piece and of the other ears, so that each comes off by itself.
+      const room = s.keep(disc.offset(EARS.gap / 2, 'Round'))
+      if (s.keep(disc.intersect(near)).area() > 0.01 || ears.some((e) => s.keep(e.intersect(room)).area() > 0.01)) continue
+      const long = EARS.overlap + EARS.gap + 0.5
+      const neck = s.keep(s.keep(s.keep(CrossSection.square([long, EARS.neck])).translate([-EARS.overlap, -EARS.neck / 2])).rotate((Math.atan2(way[1], way[0]) * 180) / Math.PI))
+      ears.push(s.keep(disc.add(s.keep(neck.translate(at)))))
+      break
+    }
+  }
+  const eared = solid.add(s.keep(Manifold.extrude(s.keep(CrossSection.union(ears)), EARS.thickness)))
   s.free()
   solid.delete()
   return eared
@@ -253,14 +300,14 @@ function withEars(api: ManifoldApi, m: Project['mould'], solid: Manifold, { out 
 /** A wall as it prints, turned so that the letters face you in the Pieces view. Its tongue stands out past the seam. */
 function printWall(api: ManifoldApi, m: Project['mould'], wall: Manifold): Manifold {
   const standing = onBed(wall, [90, 0, 180])
-  return withEars(api, m, standing, { seam: standing.boundingBox().min[0] + SEAM.height })
+  return withEars(api, m, standing, wallRoots(standing.boundingBox().min[0] + SEAM.height))
 }
 
 /** The walls and clips for `pours` pours in the same kit. */
 const printKit = (api: ManifoldApi, m: Project['mould'], kit: Kit, name: string, pours: number): MouldSolids['print'] => [
   { name: `${name}-wall`, kind: 'wall', count: 2 * pours, solid: printWall(api, m, kit.walls[0]) },
   ...(kit.labelPrint ? [{ name: `${name}-label`, kind: 'label' as const, count: pours, solid: copy(kit.labelPrint) }] : []),
-  { name: `${name}-clip-jaw`, kind: 'clip', count: 2 * pours, solid: withEars(api, m, onBed(kit.jaw, ON_CAP), { out: EARS.out, radius: EARS.radius }) },
+  { name: `${name}-clip-jaw`, kind: 'clip', count: 2 * pours, solid: withEars(api, m, onBed(kit.jaw, ON_CAP), cornerRoots, EARS.jawRadius) },
   { name: `${name}-clip-handle`, kind: 'handle', count: 2 * pours, solid: onBed(kit.handle, FLAT) },
 ]
 /** The plug prints on its face, so the pot's foot gets the bed's finish. */
@@ -270,7 +317,10 @@ const airRadius = (m: Project['mould'], flat: number) => {
   const r = Math.min(AIR.radius, flat - AIR.margin)
   return m.airRelease && r >= AIR.minRadius ? r : 0
 }
-const printBoard = (api: ManifoldApi, m: Project['mould'], name: string, board: Manifold, turn = UPRIGHT): MouldSolids['print'][number] => ({ name: `${name}-board`, kind: 'board', count: 1, solid: withEars(api, m, onBed(board, turn)) })
+const printBoard = (api: ManifoldApi, m: Project['mould'], name: string, board: Manifold, turn = UPRIGHT, floor?: number): MouldSolids['print'][number] => {
+  const solid = onBed(board, turn)
+  return { name: `${name}-board`, kind: 'board', count: 1, solid: withEars(api, m, solid, floor === undefined ? cornerRoots : boardRoots(solid, floor)) }
+}
 
 /**
  * Two, three or four matching sides that meet on the cup's axis, and a foot below them. Two are split at y = 0. More
@@ -400,7 +450,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
       }),
       pour(lowKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, plug: valve?.plug ?? null, reliefCuts: [], bends: [], toCup: footToCup }),
     ],
-    print: [...(wall.sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM))), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, 'foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(api, m, lowKit, 'foot', 1)],
+    print: [...(wall.sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor))), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, 'foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(api, m, lowKit, 'foot', 1)],
   }
   s.free()
   return solids

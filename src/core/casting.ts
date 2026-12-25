@@ -125,6 +125,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const { halfWidth, zMin, zMax, depth, squareEnds } = foot
   const w = m.boxWallThickness
   const k = m.clipClearance
+  /** The gap round the board, taken off the board: walls must not depend on it, so they fit a board of any clearance. */
+  const fit = m.boardClearance
   const tmp = (x: Manifold): Manifold => keep(x)
   const cs = (x: CrossSection): CrossSection => keep(x)
 
@@ -284,12 +286,12 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
    * (the piece shrunk by the skin) carries them up inside it. They also keep out of `dips`: the hollows for keys, grown by the skin.
    */
   const makeBoard = (poured: Manifold, piece?: { inset: Manifold; top: number }, reliefCuts: number[] = [], air?: { bore: Manifold; column: Manifold }, slopes?: ReturnType<typeof valley>, dips: Manifold[] = [], hollow?: Manifold) => {
-    const body = [boardEdge(SEAT.fit, -floor, 0), ...(slopes ? [slopes.board] : [])]
+    const body = [boardEdge(fit, -floor, 0), ...(slopes ? [slopes.board] : [])]
     // Kept inside the bevels, whose PLA belongs to the walls: the board stays flat there and free to flex.
     if (piece) {
       let over = loft(outlineAt(chamfer + 0.5, 0, squareEnds), outlineAt(chamfer + 0.5, piece.top, squareEnds))
       if (foot.back) over = tmp(over.intersect(withinBack(foot.back, -0.5)))
-      body.push(tmp(over.intersect(box([-halfWidth, -1, zMin + SEAT.fit], [halfWidth, piece.top + 1, zMax - SEAT.fit]))))
+      body.push(tmp(over.intersect(box([-halfWidth, -1, zMin + fit], [halfWidth, piece.top + 1, zMax - fit]))))
     }
     let reach = box([-halfWidth, -floor - OVERCUT, zMin - 1], [halfWidth, -m.reliefSkin, zMax + 1])
     // Inside the piece the cut starts just inside the plate cut, so they join.
@@ -299,7 +301,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     if (air || dips.length > 0) reach = tmp(Manifold.difference([reach, ...(air ? [air.column] : []), ...dips]))
     const c = m.reliefCutWidth / 2
     const cuts = reliefCuts.map((at) => tmp(reach.intersect(box([at - c, -floor - 2, zMin - 1], [at + c, (piece?.top ?? 0) + 1, zMax + 1]))))
-    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(ridge > 0 ? endV(SEAT.fit) : []), ...sealV(SEAT.fit), ...(hollow ? [hollow] : []), ...snaps(SNAP.gap + (ridge > 0 ? SNAP.slope : 0), [-1, 1]), ...(air ? [air.bore] : [])]))
+    return tmp(Manifold.difference([tmp(Manifold.union(body)), poured, ...cuts, ...(ridge > 0 ? endV(fit) : []), ...sealV(fit), ...(hollow ? [hollow] : []), ...snaps(Math.max(SNAP.gap, fit + SNAP.spare) + (ridge > 0 ? SNAP.slope : 0), [-1, 1]), ...(air ? [air.bore] : [])]))
   }
 
   /**
@@ -310,7 +312,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const reach = halfWidth + 5
     const half = [[0, -1], [reach, -1], [reach, reach * Math.tan(angle)], [0, 0]] as [number, number][]
     const under = [half, half.map(([x, y]): [number, number] => [-x, y]).reverse()].map((q) => tmp(tmp(Manifold.extrude(cs(new CrossSection([q])), zMax - zMin + 2)).translate([0, 0, zMin - 1])))
-    const f = SEAT.fit
+    const f = fit
     const within = tmp(stack(-f, -f * (Math.SQRT2 - 1), 0, depth).intersect(loft(outlineAt(bottom + f, 0, true), outlineAt(f, bottom + f, true), outlineAt(f, full, true))))
     return { angle, space: tmp(Manifold.union(under)), board: tmp(within.intersect(tmp(Manifold.union(under)))) }
   }

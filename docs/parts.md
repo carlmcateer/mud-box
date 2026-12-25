@@ -20,12 +20,15 @@ screwdriver, to spread them.
 
 ## Brim ears {#brim-ears}
 
-Some pieces are tall and stand on very little plastic, so they can come loose from the bed. Brim ears are thin discs at their corners
+Some pieces are tall and stand on very little plastic, so they can come loose from the bed. Brim ears are thin discs round them
 that hold them down, so you need no brim in your slicer. Mud Box adds them to any piece that needs them: the clip jaws, the walls and
 the [hollow side boards](#hollow-boards), but not to pieces that lie flat.
 
-**Cut them off flush after printing**, before you fit anything together. They are 0.4 mm thick, and only touch the outside of a piece, so
-nothing is left in a groove, on a clip's rail or where two walls meet.
+Each ear stands clear of the piece, on a **neck 2 mm wide**. **Snip through the neck**, flush with the piece, before you fit anything
+together. They are 0.4 mm thick, so side cutters or a craft knife will do. Take most care on the rails, where the clips slide.
+
+None are in a groove or where two walls meet. A side board has two on the back of its plate and two **inside** its hollow
+shell, which you reach from the end, so none touch the face the plaster is cast on.
 
 They are on to begin with. Turn them all off with **Brim ears** in **Parts**, under **Print bed**.
 
@@ -89,6 +92,14 @@ The pieces locate each other:
 - a **bead** round the pot on the ends of the side walls goes into a groove in a [hollow board](#hollow-boards), and keeps plaster out of
   the hollow. It runs down into the ridge along the board, so the two make one bead. The ends of the walls spring out as it slides into
   place. A fixed box only has the ridge, because its walls fit every design.
+
+### Board clearance {#board-clearance}
+
+**Board clearance** is the gap between each board and the walls round it, 0.1 mm to start with. It is with the clip clearance in **Parts**,
+under **Clips and fit**. Lower it if a board rattles in its walls, and raise it if the walls won't close round it, 0.05 mm at a time.
+
+The gap is taken off the board. **Only print the boards again** when you change it: the walls and clips you have still fit. The foot board is
+the smallest, so try a new clearance on that one first.
 
 ### Snaps {#snaps}
 

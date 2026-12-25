@@ -2,6 +2,25 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.5.5 · 25 December 2026 {#v0-5-5}
+
+- **Brim ears snip off.** Each one is now a whole disc that stands clear of the piece, joined by a neck 2 mm wide, so there is only the neck
+  to cut. They were joined along the edge of the piece before.
+- On a wall they have moved off the ends of the rails to the side. On a side board, the two outer ones are on the back of the plate.
+- Nothing else about the pieces has changed, so they fit the ones from 0.5.4.
+
+## 0.5.4 · 24 December 2026 {#v0-5-4}
+
+- **Boards fit closer in their walls.** The foot board moved about in a test print, so the gap round every board is now 0.1 mm instead of 0.2 mm.
+- **Board clearance** is a new setting for that gap, in **Parts** under **Clips and fit**, from 0.05 to 0.4 mm. See
+  [Board clearance](./parts#board-clearance).
+- **Only print the boards again.** Walls and clips from 0.5.1 onwards still fit.
+
+## 0.5.3 · 24 December 2026 {#v0-5-3}
+
+- **Brim ears keep off the cast face of a side board.** The two at the front are now inside the hollow shell, so cutting them off can't mark
+  the face that shapes the plaster. Nothing else has changed, so pieces from 0.5.1 and 0.5.2 still fit.
+
 ## 0.5.2 · 24 December 2026 {#v0-5-2}
 
 - **Brim ears on every piece that needs them**, not only the clip jaws. The wall of an inset foot came off the bed in a test print, so any piece

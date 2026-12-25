@@ -73,7 +73,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
             return Math.min(...zs.filter((z) => (i === 0 ? z > end - 0.5 : z < end + 0.5)).map((z) => Math.abs(z - end)))
           }
           expect(near(ring)).toBeCloseTo(SEAL.height, 1)
-          expect(near(board)).toBeCloseTo(SEAL.height + 0.2, 1)
+          expect(near(board)).toBeCloseTo(SEAL.height + defaultProject().mould.boardClearance, 1)
         }
       })
       // It is one bead with the ridge along the board: what stands in from each end of a wall is a single piece.

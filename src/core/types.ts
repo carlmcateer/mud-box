@@ -207,6 +207,8 @@ export interface MouldSettings {
   keyInset: number
   /** Gap between each clip and the rails it slides over, all round. */
   clipClearance: number
+  /** Gap between each board's edge and the walls round it, V included. It comes off the board, so the walls never change. */
+  boardClearance: number
   /** Thin discs that hold every piece with little plastic on the bed for its height. Cut off after printing. */
   brimEars: boolean
   /** Width of each relief cut in the board's underside. */

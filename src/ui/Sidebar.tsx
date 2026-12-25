@@ -1,6 +1,6 @@
 import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { HOLLOW, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
+import { BOARD_CLEARANCE, HOLLOW, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
@@ -565,12 +565,13 @@ function PartsTab() {
   const { setMould } = useStore.getState()
   return (
     <>
-      <Section title="Clips" icon={<Paperclip size={15} />} help="parts.clips">
+      <Section title="Clips and fit" icon={<Paperclip size={15} />} help="parts.clips">
         <NumberField label="Clip clearance" help="parts.clipClearance" unit="mm" value={mould.clipClearance} min={0} max={0.5} step={0.05} onChange={(v) => setMould({ clipClearance: v })} />
+        <NumberField label="Board clearance" help="parts.boardClearance" unit="mm" value={mould.boardClearance} min={BOARD_CLEARANCE.min} max={BOARD_CLEARANCE.max} step={0.05} onChange={(v) => setMould({ boardClearance: v })} />
       </Section>
       <Section title="Print bed" icon={<Printer size={15} />} help="parts.brimEars">
         <Check label="Brim ears" help="parts.brimEars" checked={mould.brimEars} onChange={(brimEars) => setMould({ brimEars })} />
-        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Cut them off flush after printing.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
+        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Snip them off flush after printing.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
       </Section>
       <Section title="Words on the box" icon={<Droplets size={15} />} help="parts.amounts">
         <Check label="Name and plaster amounts" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />

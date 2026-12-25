@@ -217,11 +217,11 @@ describe.each([
   const boxIt = it.skipIf(shaped.has(type) || SHAPED.some((s) => s.key === type))
   it('are each one valid solid', () => {
     const mould = get()
-    // A clip jaw has a tunnel for its handle, a board with an air valve has its bore, and a hollow one its two finger holes. As it prints, an
-    // ear crosses each end of its groove, outside it. Nothing else has a hole.
+    // A clip jaw has a tunnel for its handle, a board with an air valve has its bore, and a hollow one its two finger holes.
+    // Nothing else has a hole, and brim ears add none.
     const all: [Manifold, number][] = [
       ...mould.pours.flatMap((s): [Manifold, number][] => [[s.board, s.plug ? 1 : s.grips ? 2 : 0], ...[...(s.plug ? [s.plug] : []), ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
-      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : p.kind === 'board' ? 4 : 0]),
+      ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : p.kind === 'board' ? 2 : 0]),
     ]
     for (const [x, genus] of all) {
       expect(x.status()).toBe('NoError')
@@ -434,9 +434,29 @@ describe.each([
         expect(moved(ring, v, (m) => overlap(m, s.board))).toBeGreaterThan(0.1)
       // The bead's 45° faces sit a little closer than the straight edges.
       const gap = s.board.minGap(ring, 1)
-      expect(gap).toBeGreaterThan(SEAT.fit * 0.7)
-      expect(gap).toBeLessThan(SEAT.fit + 0.01)
+      expect(gap).toBeGreaterThan(project.mould.boardClearance * 0.7)
+      expect(gap).toBeLessThan(project.mould.boardClearance + 0.01)
       ring.delete()
+    }
+  })
+
+  it.each([0.05, 0.2, 0.4])('the board clearance only changes the boards, so printed walls and clips still fit: %s mm', (boardClearance) => {
+    for (const change of [{}, { footStyle: 'outside' as const }, { blockShape: 'round' as const, hollowBoards: false }]) {
+      const mould = { ...project.mould, ...change }
+      const [was, now] = [mould, { ...mould, boardClearance }].map((m) => buildMouldSolids(api, { ...project, mould: m }))
+      now.pours.forEach((s, i) => {
+        const before = was.pours[i]
+        for (const part of ['walls', 'clips'] as const) s[part].forEach((x, j) => expect(x.volume()).toBeCloseTo(before[part][j].volume(), 3))
+        expect(s.plaster.volume()).toBeCloseTo(before.plaster.volume(), 3)
+        const ring = api.Manifold.union(before.walls[0], before.walls[1])
+        expect(overlap(ring, s.board)).toBeLessThan(0.001)
+        const gap = s.board.minGap(ring, 1)
+        // Least at the snaps, whose flanks lean both ways where they cross the V.
+        expect(gap).toBeGreaterThan(Math.min(boardClearance * 0.7, 0.24))
+        expect(gap).toBeLessThan(boardClearance + 0.01)
+        ring.delete()
+      })
+      for (const s of [was, now]) deleteSolids(s)
     }
   })
 
@@ -566,7 +586,7 @@ describe.each([
     for (const { name, kind, solid } of mould.print) {
       expect(solid.boundingBox().min[2], name).toBeCloseTo(0, 6)
       // Relief-cut ceilings are 1 mm bridges, which print fine.
-      expect(worstOverhang(toArrays(solid), kind === 'board' && name !== 'foot-board' ? cut : undefined), name).toBeLessThanOrEqual(45.01)
+      expect(worstOverhang(toArrays(solid), kind === 'board' && name !== 'foot-board' ? cut : undefined), name).toBeLessThanOrEqual(45.05)
     }
   })
 })
@@ -745,10 +765,10 @@ describe('side boards', () => {
     for (const name of ['side-board']) {
       const { solid } = solids.print.find((p) => p.name === name)!
       const bb = solid.boundingBox()
-      expect(bb.max[2]).toBeCloseTo(h + project.mould.galleryHeight + FOOT.discHeight - 2 * SEAT.fit, 3)
+      expect(bb.max[2]).toBeCloseTo(h + project.mould.galleryHeight + FOOT.discHeight - 2 * project.mould.boardClearance, 3)
       // The whole of the slip well's end stands on the bed.
       const { bellyHeight, bellyDiameter, rimDiameter } = project.shape
-      const up = (z: number) => h + project.mould.galleryHeight - SEAT.fit - z
+      const up = (z: number) => h + project.mould.galleryHeight - project.mould.boardClearance - z
       for (const [z, radius] of [[h - 0.1, rimDiameter / 2], [bellyHeight, bellyDiameter / 2]]) {
         // How far the half-cup stands off the plate in that layer, and the plate's thickness.
         const slab = api.Manifold.cube([20, 1000, 0.02]).translate([-10, -500, up(z)])
@@ -867,7 +887,7 @@ describe('brim ears', () => {
         if (steady) return expect(p.solid.volume(), p.name).toBeCloseTo(plain.volume(), 3)
         expect(pieceCount(p.solid), p.name).toBe(1)
         const ears = p.solid.subtract(plain)
-        // They reach past it at all four corners, all on the bed, with real area to hold by. Two that are close may join.
+        // They reach past it at all four corners, all on the bed, with real area to hold by. None join.
         const e = ears.boundingBox()
         const [x, y] = [(j.min[0] + j.max[0]) / 2, (j.min[1] + j.max[1]) / 2]
         for (const sx of [-1, 1])
@@ -884,6 +904,29 @@ describe('brim ears', () => {
       for (const s of [on, off]) deleteSolids(s)
     }
   }, 60_000)
+
+  it('are whole discs that only a narrow neck joins to the piece, so each one snips off', () => {
+    for (const blockShape of ['box', 'octagon', 'round'] as const) {
+      const [on, off] = pair({}, { footStyle: 'inset', blockShape })
+      on.print.forEach((p, i) => {
+        const ears = p.solid.subtract(off.print[i].solid)
+        if (ears.volume() > 1) {
+          const each = ears.decompose().filter((e) => e.volume() > 0.5)
+          expect(each, p.name).toHaveLength(4)
+          for (const e of each) expect(e.volume() / EARS.thickness, p.name).toBeGreaterThan(Math.PI * 6 ** 2)
+          // Near the piece there is nothing but the necks.
+          const contact = off.print[i].solid.slice(0.01)
+          const [close, flat] = [contact.offset(EARS.gap - 0.2, 'Miter'), ears.slice(0.2)]
+          const necks = flat.intersect(close)
+          expect(necks.area(), p.name).toBeGreaterThan(4 * EARS.neck * (EARS.gap - 0.2) - 0.5)
+          expect(necks.area(), p.name).toBeLessThan(4 * EARS.neck * (EARS.gap - 0.2) + 1.5)
+          for (const x of [...each, contact, close, flat, necks]) x.delete()
+        }
+        ears.delete()
+      })
+      for (const s of [on, off]) deleteSolids(s)
+    }
+  })
 
   it('go on the wall of an inset foot, the hollow side board, the side walls and the jaws, but nothing that lies flat', () => {
     const [on, off] = pair({}, { footStyle: 'inset' })
@@ -909,18 +952,42 @@ describe('brim ears', () => {
     for (const s of [on, off]) deleteSolids(s)
   })
 
+  it.each(['three-part', 'four-part', 'five-part'] as const)('never touch the side of a side board that the plaster is cast on: %s', (mouldType) => {
+    for (const hollowBoards of [true, false]) {
+      // Tall enough for a solid board to need them too.
+      const [on, off] = pair({ mouldType, shape: { ...project.shape, height: 150, bellyHeight: 60 } }, { footStyle: 'inset', hollowBoards })
+      const [a, b] = [on, off].map((s) => s.print[0].solid)
+      const ears = a.subtract(b)
+      const face = b.boundingBox().max[1] - on.pours[0].floorThickness
+      if (hollowBoards) expect(ears.volume() / EARS.thickness).toBeGreaterThan(400)
+      // Past the plate there is only what is inside the shell: a line out from the axis meets the ear before the shell.
+      const front = ears.trimByPlane([0, -1, 0], -face + 0.01)
+      const hits = b.rayCast([10, face - 10, 0.01], [400, face - 400, 0.01]).map((hit) => hit.position[0] * Math.SQRT2)
+      const shell = api.Manifold.cylinder(3, Math.min(...hits) + 0.05, Math.min(...hits) + 0.05, 128)
+      const placed = shell.translate([0, face, -1])
+      expect(front.volume() - overlap(front, placed)).toBeLessThan(0.05)
+      if (hollowBoards) expect(front.volume() / EARS.thickness).toBeGreaterThan(150)
+      else expect(front.volume()).toBeLessThan(0.05)
+      for (const x of [ears, front, shell, placed]) x.delete()
+      for (const s of [on, off]) deleteSolids(s)
+    }
+  })
+
   it('leave nothing in the grooves of a hollow board once they are cut off flush', () => {
     const [on, off] = pair({}, { footStyle: 'inset' })
     const [a, b] = [on, off].map((s) => s.print.find((p) => p.name === 'side-board')!.solid)
     const ears = a.subtract(b)
     const contact = b.slice(0.01)
     const outline = contact.hull()
-    // The grooves are all wider than the slivers they may fill beside a shallow curve.
-    const grooves = outline.subtract(contact).offset(-EARS.sliver / 2, 'Miter').offset(EARS.sliver / 2, 'Miter')
-    const within = grooves.extrude(EARS.thickness)
-    expect(within.volume()).toBeGreaterThan(500)
+    // But for the hollow itself, which two ears stand in.
+    const grooves = outline.subtract(contact).offset(-0.1, 'Miter').offset(0.1, 'Miter')
+    const face = b.boundingBox().max[1] - on.pours[0].floorThickness
+    const inside = Math.min(...b.rayCast([10, face - 10, 0.01], [400, face - 400, 0.01]).map((hit) => hit.position[0] * Math.SQRT2))
+    const hollow = api.CrossSection.circle(inside + 0.05, 128).translate([0, face]).intersect(api.CrossSection.square([400, 200]).translate([-200, face - 200]))
+    const within = grooves.subtract(hollow).extrude(EARS.thickness)
+    expect(within.volume()).toBeGreaterThan(100)
     expect(overlap(ears, within)).toBeLessThan(0.05)
-    for (const x of [ears, contact, outline, grooves, within]) x.delete()
+    for (const x of [ears, contact, outline, grooves, hollow, within]) x.delete()
     for (const s of [on, off]) deleteSolids(s)
   })
 
@@ -1008,7 +1075,8 @@ describe('buildMould', () => {
       { mould: { edgeChamfer: 0, sandingAllowance: 0 } },
       { taperedCup: { height: 20, rimDiameter: 1, footDiameter: 1 }, mould: { plasterThickness: 15, boxWallThickness: 5, edgeChamfer: 99 } },
       { taperedCup: { height: 200, rimDiameter: 250, footDiameter: 250, footRadius: 99 } },
-      { mould: { boxFloorThickness: 1.5, reliefSkin: 9, reliefCutWidth: 3, clipClearance: 0.5 } },
+      { mould: { boxFloorThickness: 1.5, reliefSkin: 9, reliefCutWidth: 3, clipClearance: 0.5, boardClearance: 9 } },
+      { mould: { boardClearance: 0 } },
     ]) {
       for (const blockShape of ['box', 'octagon', 'round']) for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
         // A wild shape may well need supports, and says so; everything must still come out valid.

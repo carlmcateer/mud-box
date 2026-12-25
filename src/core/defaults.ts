@@ -34,6 +34,8 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     keyInset: 15,
     // 0.15 was loose on the first real print.
     clipClearance: 0.05,
+    // 0.2 let the foot board rattle in its walls in the second real print.
+    boardClearance: 0.1,
     brimEars: true,
     reliefCutWidth: 1,
     // A one-piece block comes off with its air valve.
@@ -131,30 +133,33 @@ export const PRY = {
 }
 
 /**
- * Brim ears: thin discs, two layers thick at 0.2 mm, at the corners of a piece that stands on little plastic for its
- * height: less than `steady` mm² on the bed for each mm (the inset foot's wall came loose at 10). `overlap` fuses them to
- * its outline, and they fill hollows narrower than `sliver`. A clip jaw's are centred `out` beyond its corners both ways,
- * so they join along a short edge. Others are only `near` beyond, and a little smaller, so that the walls still fit a
- * 180 mm bed and the ears cost no more beds for the usual mug. A wall's keep `rail` mm along from its seam.
+ * Brim ears: thin discs, two layers thick at 0.2 mm, round a piece that stands on little plastic for its height: less
+ * than `steady` mm² on the bed for each mm (the inset foot's wall came loose at 10). Each stands clear of the piece by
+ * `gap`, on a neck `neck` wide that is all there is to cut, and goes `overlap` into it. A clip jaw's are a bit smaller:
+ * at 8 and 7 the usual mug took a third bed. Any is made smaller, down to `least`, where there isn't room.
  */
-export const EARS = { radius: 9, thickness: 0.4, out: 2, near: 0.5, nearRadius: 8, rail: 6, overlap: 0.5, sliver: 0.8, steady: 20 }
+export const EARS = { radius: 7, jawRadius: 6, least: 3, thickness: 0.4, gap: 1.5, neck: 2, overlap: 0.5, steady: 20 }
 
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
  * groove in them, so it can't drop out, lift or shift once the walls are clipped. Either wall still slides straight
- * off sideways. `fit` is the gap all round and `bead` how far the bead stands out, less only on a thin board: it leaves
- * `land` of straight edge above and below it. The walls are made thick enough there to leave `behind` of PLA.
+ * off sideways. The gap all round is a setting, `boardClearance`. `bead` is how far the bead stands out, less only on a
+ * thin board: it leaves `land` of straight edge above and below it. The walls are thick enough there to leave `behind`.
  * A side board stands on one of its square ends to print, so there the groove is in the board and the walls have the
  * ridge. It leaves `endLand` above and below, two lines wide on the bed, so it is a little smaller than the bead.
  */
-export const SEAT = { fit: 0.2, bead: 2.5, land: 0.5, endLand: 0.8, behind: 1.2 }
+export const SEAT = { bead: 2.5, land: 0.5, endLand: 0.8, behind: 1.2 }
+
+/** The gap can't be 0: the grooves in a board are cut by it. */
+export const BOARD_CLEARANCE = { min: 0.05, max: 0.4 }
 
 /**
  * What clicks each wall home on the board: an upright rib inside each of its ends, `snapHeight` high (a setting, from
- * `least` to `most`) with 45° flanks, that springs into a notch in the board's edge, `gap` bigger, and `slope` more where
- * that crosses a side board's groove. `at` is how far from the seam it is, or this share of a small block's half width.
+ * `least` to `most`) with 45° flanks, that springs into a notch in the board's edge, `gap` bigger, or `spare` more than the
+ * board's own clearance if that is more, so that a notch never holds the board. It is `slope` more where it crosses a
+ * side board's groove. `at` is how far from the seam it is, or this share of a small block's half width.
  */
-export const SNAP = { least: 0.5, most: 2.5, gap: 0.3, slope: 0.06, at: 10, share: 0.25, below: 0.4 }
+export const SNAP = { least: 0.5, most: 2.5, gap: 0.3, spare: 0.2, slope: 0.06, at: 10, share: 0.25, below: 0.4 }
 
 /**
  * The V where the two walls meet: a tongue up one end of each wall and a groove up the other, so both are the same
@@ -569,6 +574,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     boxFloorThickness,
     snapHeight: num(m.snapHeight, d.snapHeight, SNAP.least, SNAP.most),
     clipClearance: num(m.clipClearance, d.clipClearance, 0, 0.5),
+    boardClearance: num(m.boardClearance, d.boardClearance, BOARD_CLEARANCE.min, BOARD_CLEARANCE.max),
     // Only the clips had them once, under another name.
     brimEars: bool(m.brimEars, bool((m as { clipBrimEars?: unknown }).clipBrimEars, d.brimEars)),
     reliefCutWidth: num(m.reliefCutWidth, d.reliefCutWidth, 0.4, 3),

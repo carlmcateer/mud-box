@@ -119,6 +119,10 @@ Part of that piece isn't joined to the rest. Usually two settings are fighting e
 **A wall won't click onto the board.** Clean any strings or blobs out of the notches in the board's edge and the groove in the wall.
 A light rub with sandpaper on the wall's small ribs makes it easier.
 
+**A board rattles in its walls, or they won't close round it.** Change the [board clearance](./parts#board-clearance) by 0.05 mm and print
+the foot board to test it. If it is only tight along the bottom edge, the first layer has spread: scrape that edge, or turn up elephant foot
+compensation in your slicer.
+
 **The clips won't slide on, or are loose.** Change the [clip clearance](./parts#clips) by 0.05 mm and print one jaw to
 test it.
 
