@@ -218,15 +218,18 @@ describe.each([
   it('are each one valid solid', () => {
     const mould = get()
     // A clip jaw has a tunnel for its handle, a board with an air valve has its bore, and a hollow one its two finger holes.
-    // Nothing else has a hole, and brim ears add none.
+    // Nothing else has a hole. Those between the tabs of brim ears don't count, so a printed piece is cut just above them.
     const all: [Manifold, number][] = [
       ...mould.pours.flatMap((s): [Manifold, number][] => [[s.board, s.plug ? 1 : s.grips ? 2 : 0], ...[...(s.plug ? [s.plug] : []), ...s.walls, ...s.handles, s.plaster, s.poured].map((x): [Manifold, number] => [x, 0]), ...s.clips.map((x): [Manifold, number] => [x, 1])]),
       ...mould.print.map((p): [Manifold, number] => [p.solid, p.kind === 'clip' || (p.kind === 'board' && !p.name.startsWith('side')) ? 1 : p.kind === 'board' ? 2 : 0]),
     ]
+    const eared = new Set(mould.print.map((p) => p.solid))
     for (const [x, genus] of all) {
       expect(x.status()).toBe('NoError')
       expect(pieceCount(x)).toBe(1)
-      expect(x.genus()).toBe(genus)
+      const bare = eared.has(x) ? x.trimByPlane([0, 0, 1], EARS.thickness + 0.01) : x
+      expect(bare.genus()).toBe(genus)
+      if (bare !== x) bare.delete()
     }
   })
 
@@ -887,15 +890,11 @@ describe('brim ears', () => {
         if (steady) return expect(p.solid.volume(), p.name).toBeCloseTo(plain.volume(), 3)
         expect(pieceCount(p.solid), p.name).toBe(1)
         const ears = p.solid.subtract(plain)
-        // They reach past it at all four corners, all on the bed, with real area to hold by. None join.
+        // They reach out past it, all on the bed, but no further than they need to.
         const e = ears.boundingBox()
-        const [x, y] = [(j.min[0] + j.max[0]) / 2, (j.min[1] + j.max[1]) / 2]
-        for (const sx of [-1, 1])
-          for (const sy of [-1, 1]) {
-            const corner = api.Manifold.cube([500, 500, 2]).translate([sx < 0 ? x - 500 : x, sy < 0 ? y - 500 : y, -1])
-            expect(overlap(ears, corner) / EARS.thickness, `${p.name} ${sx} ${sy}`).toBeGreaterThan(50)
-            corner.delete()
-          }
+        const reach = [j.min[0] - e.min[0], j.min[1] - e.min[1], e.max[0] - j.max[0], e.max[1] - j.max[1]]
+        expect(Math.max(...reach), p.name).toBeGreaterThan(EARS.gap + 1)
+        expect(Math.max(...reach), p.name).toBeLessThan(EARS.gap + EARS.width + 0.05)
         expect(e.min[2]).toBeCloseTo(0, 4)
         expect(e.max[2]).toBeCloseTo(EARS.thickness, 4)
         expect(ears.volume() / EARS.thickness, p.name).toBeGreaterThan(300)
@@ -905,24 +904,38 @@ describe('brim ears', () => {
     }
   }, 60_000)
 
-  it('are whole discs that only a narrow neck joins to the piece, so each one snips off', () => {
+  it('are strips that only narrow tabs join to the piece, so each one snips off', () => {
     for (const blockShape of ['box', 'octagon', 'round'] as const) {
       const [on, off] = pair({}, { footStyle: 'inset', blockShape })
       on.print.forEach((p, i) => {
-        const ears = p.solid.subtract(off.print[i].solid)
-        if (ears.volume() > 1) {
-          const each = ears.decompose().filter((e) => e.volume() > 0.5)
-          expect(each, p.name).toHaveLength(4)
-          for (const e of each) expect(e.volume() / EARS.thickness, p.name).toBeGreaterThan(Math.PI * 6 ** 2)
-          // Near the piece there is nothing but the necks.
-          const contact = off.print[i].solid.slice(0.01)
-          const [close, flat] = [contact.offset(EARS.gap - 0.2, 'Miter'), ears.slice(0.2)]
-          const necks = flat.intersect(close)
-          expect(necks.area(), p.name).toBeGreaterThan(4 * EARS.neck * (EARS.gap - 0.2) - 0.5)
-          expect(necks.area(), p.name).toBeLessThan(4 * EARS.neck * (EARS.gap - 0.2) + 1.5)
-          for (const x of [...each, contact, close, flat, necks]) x.delete()
+        const [eared, contact] = [p.solid.slice(0.2), off.print[i].solid.slice(0.2)]
+        const flat = eared.subtract(contact)
+        if (flat.area() > 1) {
+          const [close, most] = [contact.offset(EARS.gap - 0.2, 'Round', 2, 64), contact.offset(EARS.gap - 0.1, 'Round', 2, 64)]
+          const [inGap, clear] = [flat.intersect(close), flat.subtract(most)]
+          const [tabs, strips] = [inGap, clear].map((c) => c.decompose().filter((x) => x.area() > 0.2))
+          for (const tab of tabs) {
+            expect(tab.area() / (EARS.gap - 0.2), p.name).toBeGreaterThan(EARS.tab * 0.8)
+            expect(tab.area() / (EARS.gap - 0.2), p.name).toBeLessThan(EARS.tab * 1.35)
+          }
+          // Every strip is held in two places or more, and there aren't too many tabs to snip.
+          for (const strip of strips) {
+            const near = strip.offset(0.3, 'Round', 2, 64)
+            expect(tabs.filter((tab) => {
+              const both = tab.intersect(near)
+              const touches = both.area() > 0.01
+              both.delete()
+              return touches
+            }).length, p.name).toBeGreaterThanOrEqual(2)
+            near.delete()
+          }
+          expect(tabs.length, p.name).toBeLessThanOrEqual(30)
+          // The four necks before were 8 mm in all, and the foot wall came off the bed.
+          const join = inGap.area() / (EARS.gap - 0.2)
+          expect(join, p.name).toBeGreaterThan(p.name === 'foot-wall' ? 16 : 12)
+          for (const x of [close, most, inGap, clear, ...tabs, ...strips]) x.delete()
         }
-        ears.delete()
+        for (const x of [eared, contact, flat]) x.delete()
       })
       for (const s of [on, off]) deleteSolids(s)
     }
@@ -942,6 +955,9 @@ describe('brim ears', () => {
       const ears = a.subtract(b)
       const [e, j] = [ears.boundingBox(), b.boundingBox()]
       expect(e.min[0]).toBeGreaterThan(j.min[0] + SEAM.height - 0.001)
+      // Nor on the ends of its rails.
+      expect(e.min[1]).toBeGreaterThan(j.min[1] - 0.001)
+      expect(e.max[1]).toBeLessThan(j.max[1] + 0.001)
       expect(a.boundingBox().max[1] - a.boundingBox().min[1]).toBeLessThan(180)
       // Nothing in the middle, where the board goes, nor beside a rail under its bead, where the clip runs.
       const mid = (j.min[1] + j.max[1]) / 2

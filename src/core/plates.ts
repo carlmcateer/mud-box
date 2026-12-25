@@ -108,16 +108,14 @@ export function packPlates(pieces: PieceResult[], bed: BedSize): Plate[] {
     const [cos, sin] = [[1, 0], [0, 1], [-1, 0], [0, -1]][turn]
     return { turn: turn * 90, x: x - (cos * cx - sin * cy), y: y - (sin * cx + cos * cy) }
   }
-  const area = (p: PieceResult) => p.size[0] * p.size[1]
-  const order = pieces.map((_, i) => i).sort((a, b) => area(pieces[b]) - area(pieces[a]))
+  const area = (i: number) => pieces[i].size[0] * pieces[i].size[1]
+  const length = (i: number) => Math.max(pieces[i].size[0], pieces[i].size[1])
   interface Open {
     taken: Uint8Array
     cells: { piece: number; copy: number; turn: number; x: number; y: number }[]
     /** Pieces that found no room here, so their other copies won't either. */
     full: Set<number>
   }
-  const open: Open[] = []
-  const alone: Plate[] = []
   const blocked = (x: number, y: number) => keepsClear(bed) && left + x * CELL < KEEP_CLEAR.x && front + y * CELL < KEEP_CLEAR.y
   const start = (): Open => {
     const taken = new Uint8Array(n * rows)
@@ -138,31 +136,49 @@ export function packPlates(pieces: PieceResult[], bed: BedSize): Plate[] {
     })
     return best as { turn: number; x: number; y: number; far: number } | null
   }
-  for (const piece of order)
-    for (let copy = 0; copy < pieces[piece].count; copy++) {
-      let done = false
-      for (let i = 0; i <= open.length && !done; i++) {
-        const plate = open[i] ?? start()
-        if (plate.full.has(piece)) continue
-        const spot = place(plate, piece)
-        if (!spot) {
-          plate.full.add(piece)
-          continue
+  /** Fills beds with the pieces one at a time, those with the most `size` first. Gives up, with null, once it needs `limit` beds. */
+  const fill = (size: (piece: number) => number, limit: number) => {
+    const open: Open[] = []
+    const alone: Plate[] = []
+    const order = pieces.map((_, i) => i).sort((a, b) => (size(a) === size(b) ? 0 : size(b) - size(a)))
+    for (const piece of order)
+      for (let copy = 0; copy < pieces[piece].count; copy++) {
+        if (open.length + alone.length >= limit) return null
+        let done = false
+        for (let i = 0; i <= open.length && !done; i++) {
+          const plate = open[i] ?? start()
+          if (plate.full.has(piece)) continue
+          const spot = place(plate, piece)
+          if (!spot) {
+            plate.full.add(piece)
+            continue
+          }
+          const { w, h, solid } = shapes[piece].turns[spot.turn]
+          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid[y * w + x]) plate.taken[(spot.y + y) * n + spot.x + x] = 1
+          plate.cells.push({ piece, copy, turn: spot.turn, x: spot.x, y: spot.y })
+          if (i === open.length) open.push(plate)
+          done = true
         }
-        const { w, h, solid } = shapes[piece].turns[spot.turn]
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid[y * w + x]) plate.taken[(spot.y + y) * n + spot.x + x] = 1
-        plate.cells.push({ piece, copy, turn: spot.turn, x: spot.x, y: spot.y })
-        if (i === open.length) open.push(plate)
-        done = true
+        // Too big for the margins: a bed of its own, in the middle.
+        if (!done) {
+          const [x, y] = pieces[piece].size
+          const [w, d] = [most.x[1] - most.x[0], most.y[1] - most.y[0]]
+          const turn = (x > w || y > d) && y <= w && x <= d ? 1 : 0
+          alone.push({ items: [{ piece, copy, ...origin(piece, turn, (most.x[0] + most.x[1]) / 2, (most.y[0] + most.y[1]) / 2) }], tooBig: !fitsBed(pieces[piece].size, bed) })
+        }
       }
-      // Too big for the margins: a bed of its own, in the middle.
-      if (!done) {
-        const [x, y] = pieces[piece].size
-        const [w, d] = [most.x[1] - most.x[0], most.y[1] - most.y[0]]
-        const turn = (x > w || y > d) && y <= w && x <= d ? 1 : 0
-        alone.push({ items: [{ piece, copy, ...origin(piece, turn, (most.x[0] + most.x[1]) / 2, (most.y[0] + most.y[1]) / 2) }], tooBig: !fitsBed(pieces[piece].size, bed) })
-      }
-    }
+    return open.length + alone.length < limit ? { open, alone } : null
+  }
+  // Which goes first can make a bed's difference, so try a few ways. The first is kept unless another needs fewer beds.
+  // The last two start with the biggest piece and then go up from the smallest, which fills the inside of the walls first.
+  const thenUp = (size: (i: number) => number) => {
+    const biggest = Math.max(...pieces.map((_, i) => size(i)))
+    return (i: number) => (size(i) === biggest ? Infinity : -size(i))
+  }
+  const { open, alone } = [length, thenUp(area), thenUp(length)].reduce(
+    (best, size) => fill(size, best.open.length + best.alone.length) ?? best,
+    fill(area, Infinity)!,
+  )
   return [
     ...open.map(({ cells }): Plate => {
       const span = (from: (c: (typeof cells)[number]) => number, size: (c: (typeof cells)[number]) => number) => [Math.min(...cells.map(from)), Math.max(...cells.map((c) => from(c) + size(c)))]

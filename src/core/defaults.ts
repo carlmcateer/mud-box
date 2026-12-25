@@ -133,12 +133,14 @@ export const PRY = {
 }
 
 /**
- * Brim ears: thin discs, two layers thick at 0.2 mm, round a piece that stands on little plastic for its height: less
- * than `steady` mm² on the bed for each mm (the inset foot's wall came loose at 10). Each stands clear of the piece by
- * `gap`, on a neck `neck` wide that is all there is to cut, and goes `overlap` into it. A clip jaw's are a bit smaller:
- * at 8 and 7 the usual mug took a third bed. Any is made smaller, down to `least`, where there isn't room.
+ * Brim ears: strips on the bed beside a piece that stands on little plastic for its height, less than `steady` mm² for
+ * each mm. Each strip is `width` wide, follows the piece's edge `gap` away from it, and is joined to it by tabs `tab`
+ * wide that go `overlap` into it: the tabs are all there is to snip. They are at most `pitch` apart, or further on a long
+ * strip, which has about `most`. Notches up to twice `bridge` wide are passed straight by. They were four discs, each on
+ * one neck 2 mm wide, and an inset foot's wall came off the bed: a piece only pulls on an ear through its join, so there
+ * is much more of that now, and three layers of it (at 0.2 mm) so that it bends less.
  */
-export const EARS = { radius: 7, jawRadius: 6, least: 3, thickness: 0.4, gap: 1.5, neck: 2, overlap: 0.5, steady: 20 }
+export const EARS = { width: 5, gap: 1.5, tab: 1.5, pitch: 8, most: 14, thickness: 0.6, overlap: 0.5, bridge: 5, steady: 20 }
 
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a

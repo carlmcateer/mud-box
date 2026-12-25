@@ -3,10 +3,10 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.5.5',
+  version: '0.5.6',
   bullets: [
     'Boards fit closer in their walls, and you can set the gap: Board clearance, in the Parts tab.',
-    'Brim ears hold every tall, thin piece to the bed. Each is on a narrow neck, so it snips off.',
+    'Brim ears hold tall, thin pieces to the bed better and take less room. Snip their small tabs after printing.',
     'Side boards are now hollow, with finger grips on the back. Squeeze them to free the plaster.',
     'One bead runs along the board and round the pot, to keep plaster out of the hollow.',
     'Bigger snaps hold the walls to the board, and teeth in the seam stop the walls sliding up or down.',

@@ -261,7 +261,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.heading('1. Put the box together', 420)
   s.pictures([{ image: images.walls, caption: 'The walls push on from either side' }, { image: images.clips, caption: 'The clips slide down the rails' }])
   s.steps([
-    `Make the clips.|Push a handle down through each clip jaw until it snaps.${mould.brimEars ? ' Snip the thin brim ears off every piece first, flush.' : ''}`,
+    `Make the clips.|Push a handle down through each clip jaw until it snaps.${mould.brimEars ? ' First snip the tabs of the thin brim ears flush with every piece.' : ''}`,
     'Fit the walls.|Push two walls onto the board, one from each side, until they click. The V round the board fits into the walls on every side, and the tongue on the end of each wall goes into the groove in the other.',
     'Add the clips.|Slide a clip down each rail until its top rests on the wall.',
     ...(label ? ['Add the label.|Drop it into the holder on the outside of a wall. It says how much plaster and water that box takes.'] : []),

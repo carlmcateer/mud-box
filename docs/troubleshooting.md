@@ -126,7 +126,8 @@ compensation in your slicer.
 **The clips won't slide on, or are loose.** Change the [clip clearance](./parts#clips) by 0.05 mm and print one jaw to
 test it.
 
-**A piece came off the bed.** Turn on [brim ears](./parts#brim-ears), and clean the bed. If it still comes loose, add a brim in your slicer as well.
+**A piece came off the bed.** Turn on [brim ears](./parts#brim-ears). Wash the plate with washing-up liquid and hot water, dry it, and keep your
+fingers off it. Then try a slower first layer. If it still comes loose, add a brim in your slicer as well.
 
 ## Plaster {#plaster}
 

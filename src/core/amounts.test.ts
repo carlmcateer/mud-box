@@ -177,12 +177,14 @@ describe.each(KINDS)('amounts on the walls: %s, %s', (kind, blockShape) => {
       for (const x of [...of(a, 'label'), ...of(a, 'wall')]) {
         expect(x.solid.status()).toBe('NoError')
         expect(pieceCount(x.solid), x.name).toBe(1)
-        expect(x.solid.genus(), x.name).toBe(0)
+        // The gaps between the tabs of a wall's brim ears are holes too, so the walls are checked without them below.
+        if (x.kind === 'label') expect(x.solid.genus(), x.name).toBe(0)
         expect(x.solid.boundingBox().min[2]).toBeCloseTo(0, 6)
         expect(overhang(toArrays(x.solid)), x.name).toBeLessThanOrEqual(45.05)
       }
       for (const { label, walls, clips, handles, poured, board } of a.pours) {
         for (const x of [...walls, ...clips, ...handles, poured, board]) expect(volumeOf(label!.intersect(x))).toBeLessThan(0.001)
+        for (const wall of walls) expect(wall.genus()).toBe(0)
         // It lifts straight out, but can't fall forwards, sideways or through.
         const moved = (v: [number, number, number]) => volumeOf(label!.translate(v).intersect(walls[0]))
         for (const up of [1, 10, LABEL.height]) expect(moved([0, up, 0])).toBeLessThan(0.001)

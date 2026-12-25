@@ -2,6 +2,15 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.5.6 · 25 December 2026 {#v0-5-6}
+
+- **Brim ears hold better and take less room.** The wall of an inset foot still came off the bed in a test print. Each ear was a disc on one
+  narrow neck, so there was little to hold the piece by. Now it is a thin strip along the edge of the piece, joined by a row of small tabs.
+  On that wall there is more than twice as much join, and the strip reaches out 6.5 mm instead of 15.5 mm.
+- Snip every tab flush with the piece, and the strip comes away. See [Brim ears](./parts#brim-ears).
+- **Some moulds need fewer print beds.** Mud Box now tries a few ways of laying the pieces out and keeps the best.
+- Nothing else about the pieces has changed, so they fit the ones from 0.5.5. Only print again what came off the bed.
+
 ## 0.5.5 · 25 December 2026 {#v0-5-5}
 
 - **Brim ears snip off.** Each one is now a whole disc that stands clear of the piece, joined by a neck 2 mm wide, so there is only the neck

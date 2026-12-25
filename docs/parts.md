@@ -20,14 +20,15 @@ screwdriver, to spread them.
 
 ## Brim ears {#brim-ears}
 
-Some pieces are tall and stand on very little plastic, so they can come loose from the bed. Brim ears are thin discs round them
+Some pieces are tall and stand on very little plastic, so they can come loose from the bed. Brim ears are thin strips beside them
 that hold them down, so you need no brim in your slicer. Mud Box adds them to any piece that needs them: the clip jaws, the walls and
 the [hollow side boards](#hollow-boards), but not to pieces that lie flat.
 
-Each ear stands clear of the piece, on a **neck 2 mm wide**. **Snip through the neck**, flush with the piece, before you fit anything
-together. They are 0.4 mm thick, so side cutters or a craft knife will do. Take most care on the rails, where the clips slide.
+Each strip follows the edge of the piece, 1.5 mm away from it, and is joined to it by a row of small tabs, each 1.5 mm wide. **Snip through
+every tab**, flush with the piece, before you fit anything together, and the strip comes away. They are 0.6 mm thick, so side cutters or a
+craft knife will do. Take most care on the rails, where the clips slide.
 
-None are in a groove or where two walls meet. A side board has two on the back of its plate and two **inside** its hollow
+None are in a groove, where two walls meet, or inside a wall. A side board has one behind its plate and two **inside** its hollow
 shell, which you reach from the end, so none touch the face the plaster is cast on.
 
 They are on to begin with. Turn them all off with **Brim ears** in **Parts**, under **Print bed**.

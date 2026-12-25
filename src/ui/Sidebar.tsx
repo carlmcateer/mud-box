@@ -571,7 +571,7 @@ function PartsTab() {
       </Section>
       <Section title="Print bed" icon={<Printer size={15} />} help="parts.brimEars">
         <Check label="Brim ears" help="parts.brimEars" checked={mould.brimEars} onChange={(brimEars) => setMould({ brimEars })} />
-        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Snip them off flush after printing.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
+        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Snip their small tabs flush after printing.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
       </Section>
       <Section title="Words on the box" icon={<Droplets size={15} />} help="parts.amounts">
         <Check label="Name and plaster amounts" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />
