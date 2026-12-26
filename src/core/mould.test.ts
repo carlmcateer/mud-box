@@ -1148,31 +1148,33 @@ describe('buildMould', () => {
     for (const p of r.pieces) expect(p.print.indices.length).toBeGreaterThan(0)
   })
 
-  it('still builds at the clamped extremes', () => {
-    for (const raw of [
-      { mould: { plasterThickness: 15, keyRadius: 99, keyDepth: 0, keyInset: 0 } },
-      { shape: { height: 20, footDiameter: 10, bellyDiameter: 10, rimDiameter: 10 }, mould: { boxWallThickness: 0.8 } },
-      { shape: { height: 300, footDiameter: 250, bellyDiameter: 120, rimDiameter: 250 } },
-      { mould: { edgeChamfer: 99, sandingAllowance: 99, boxWallThickness: 5 } },
-      { mould: { edgeChamfer: 99, plasterThickness: 80, keyInset: 99, keyRadius: 3 } },
-      { shape: { height: 20 }, mould: { plasterThickness: 80, keyRadius: 99, keyDepth: 99, edgeChamfer: 99, galleryHeight: 0 } },
-      { shape: { footRingDepth: 99, footRingWidth: 0, footDiameter: 250 }, mould: { galleryHeight: 99, galleryLedge: 99, plasterThickness: 15, edgeChamfer: 99 } },
-      { shape: { footRingDepth: 0, footRingWidth: 99, footDiameter: 10 }, mould: { galleryLedge: 0 } },
-      { shape: { footRingDepth: 99, footRingWidth: 99, footDiameter: 10 } },
-      { mould: { airSocketDiameter: 99 } },
-      { mould: { edgeChamfer: 0, sandingAllowance: 0 } },
-      { taperedCup: { height: 20, rimDiameter: 1, footDiameter: 1 }, mould: { plasterThickness: 15, boxWallThickness: 5, edgeChamfer: 99 } },
-      { taperedCup: { height: 200, rimDiameter: 250, footDiameter: 250, footRadius: 99 } },
-      { mould: { boxFloorThickness: 1.5, reliefSkin: 9, reliefCutWidth: 3, clipClearance: 0.5, boardClearance: 9 } },
-      { mould: { boardClearance: 0 } },
-    ]) {
-      for (const blockShape of ['box', 'octagon', 'round']) for (const [mouldType, footStyle] of [['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']]) {
-        // A wild shape may well need supports, and says so; everything must still come out valid.
-        const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle, blockShape } }))
-        expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release') && !x.includes('plaster amounts')), JSON.stringify([blockShape, mouldType, footStyle, raw])).toEqual([])
-      }
+  /** Settings far past their limits, which `normalizeProject` brings back to the edge of them. */
+  const EXTREMES = [
+    { mould: { plasterThickness: 15, keyRadius: 99, keyDepth: 0, keyInset: 0 } },
+    { shape: { height: 20, footDiameter: 10, bellyDiameter: 10, rimDiameter: 10 }, mould: { boxWallThickness: 0.8 } },
+    { shape: { height: 300, footDiameter: 250, bellyDiameter: 120, rimDiameter: 250 } },
+    { mould: { edgeChamfer: 99, sandingAllowance: 99, boxWallThickness: 5 } },
+    { mould: { edgeChamfer: 99, plasterThickness: 80, keyInset: 99, keyRadius: 3 } },
+    { shape: { height: 20 }, mould: { plasterThickness: 80, keyRadius: 99, keyDepth: 99, edgeChamfer: 99, galleryHeight: 0 } },
+    { shape: { footRingDepth: 99, footRingWidth: 0, footDiameter: 250 }, mould: { galleryHeight: 99, galleryLedge: 99, plasterThickness: 15, edgeChamfer: 99 } },
+    { shape: { footRingDepth: 0, footRingWidth: 99, footDiameter: 10 }, mould: { galleryLedge: 0 } },
+    { shape: { footRingDepth: 99, footRingWidth: 99, footDiameter: 10 } },
+    { mould: { airSocketDiameter: 99 } },
+    { mould: { edgeChamfer: 0, sandingAllowance: 0 } },
+    { taperedCup: { height: 20, rimDiameter: 1, footDiameter: 1 }, mould: { plasterThickness: 15, boxWallThickness: 5, edgeChamfer: 99 } },
+    { taperedCup: { height: 200, rimDiameter: 250, footDiameter: 250, footRadius: 99 } },
+    { mould: { boxFloorThickness: 1.5, reliefSkin: 9, reliefCutWidth: 3, clipClearance: 0.5, boardClearance: 9 } },
+    { mould: { boardClearance: 0 } },
+  ]
+  // One test for each kind of mould and block: together they take minutes, and GitHub's machines are slow.
+  const KINDS = (['box', 'octagon', 'round'] as const).flatMap((blockShape) => ([['three-part', 'outside'], ['three-part', 'inset'], ['one-piece', 'outside']] as const).map(([mouldType, footStyle]) => ({ blockShape, mouldType, footStyle })))
+  it.each(KINDS)('still builds at the clamped extremes: $blockShape, $mouldType, $footStyle foot', ({ blockShape, mouldType, footStyle }) => {
+    for (const raw of EXTREMES) {
+      // A wild shape may well need supports, and says so; everything must still come out valid.
+      const { warnings } = buildMould(api, normalizeProject({ ...raw, mouldType, mould: { ...raw.mould, footStyle, blockShape } }))
+      expect(warnings.filter((x) => !x.includes('supports') && !x.includes('air release') && !x.includes('plaster amounts')), JSON.stringify(raw)).toEqual([])
     }
-  }, 180_000)
+  }, 120_000)
 })
 
 describe('shrinkage', () => {
