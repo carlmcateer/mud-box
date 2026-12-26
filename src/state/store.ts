@@ -4,7 +4,8 @@ import type { CurveNode } from '../core/curve'
 import { START_KINDS, startChoice, startHandle, startPoints } from '../core/catalogue'
 import { resizeToHold } from '../core/capacity'
 import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
-import { cupAsPot, CURVE_LIMITS, handleFor, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
+import { clampSeam } from '../core/seam'
+import { cupAsPot, CURVE_LIMITS, firedOutline, handleFor, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
 import { defaultFades, defaultMould, defaultProject, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
@@ -144,6 +145,8 @@ interface State {
   notify: (n: Notice | null) => void
   setMouldType: (t: MouldType) => void
   setShrinkage: (percent: number) => void
+  /** Puts a two-part mould's seam at a fired height, or back to following the pot's widest place with null. */
+  setSeamHeight: (height: number | null) => void
   setShape: (patch: Partial<TestCupParams>) => void
   setPot: (patch: Partial<PotDesign>) => void
   setTexture: (patch: Partial<TextureSettings>) => void
@@ -186,6 +189,12 @@ interface State {
 const withPot = (project: Project, pot: PotDesign, stretch: boolean) => {
   const now = sanitizePot(pot)
   return { project: { ...project, pot: sanitizePot({ ...now, handle: handleFor(project.pot, now, stretch) }) } }
+}
+
+const withSeam = (was: Project, { project }: { project: Project }) => {
+  if (was.seamHeight === null) return { project }
+  const [before, after] = [was, project].map((p) => p.pot.points[p.pot.points.length - 1].height)
+  return { project: { ...project, seamHeight: clampSeam(Math.round(((was.seamHeight * after) / before) * 10) / 10, after) } }
 }
 
 const NOTHING_SELECTED: Pick<State, 'picked' | 'pickedStretch' | 'pickedGuide' | 'selectedAttractor'> = { picked: [], pickedStretch: null, pickedGuide: null, selectedAttractor: null }
@@ -317,7 +326,9 @@ export const useStore = create<State>()(
         }),
       setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
-      resizePot: (to) => set((s) => withPot(s.project, { ...s.project.pot, points: 'holds' in to ? resizeToHold(s.project.pot, to.holds, s.pieceWall) : resizePoints(s.project.pot.points, to, s.lockProportions) }, true)),
+      setSeamHeight: (height) => set((s) => ({ project: { ...s.project, seamHeight: height === null ? null : clampSeam(height, firedOutline(s.project).height) } })),
+      // A seam put somewhere by hand stays as far up the pot as it was.
+      resizePot: (to) => set((s) => withSeam(s.project, withPot(s.project, { ...s.project.pot, points: 'holds' in to ? resizeToHold(s.project.pot, to.holds, s.pieceWall) : resizePoints(s.project.pot.points, to, s.lockProportions) }, true))),
       startKind: null,
       startFrom: (id) =>
         set((s) => {
@@ -331,7 +342,7 @@ export const useStore = create<State>()(
           const own = pot.handle.enabled && !START_HANDLES.some((h) => same(h(pot.points[pot.points.length - 1].height), pot.handle))
           const next = withPot(s.project, { ...pot, points }, true).project
           const handle = !made.enabled ? { ...next.pot.handle, enabled: false } : own ? next.pot.handle : made
-          return { project: { ...next, pot: sanitizePot({ ...next.pot, handle }) }, ...NOTHING_SELECTED, startKind: choice.kind.id }
+          return { project: { ...next, seamHeight: null, pot: sanitizePot({ ...next.pot, handle }) }, ...NOTHING_SELECTED, startKind: choice.kind.id }
         }),
       editCurve: (curve, change, picks) =>
         set((s) => {
@@ -366,7 +377,7 @@ export const useStore = create<State>()(
       setMould: (patch) => set((s) => ({ project: { ...s.project, mould: changeMould(s.project, patch) } })),
       setPlaster: (patch) => set((s) => ({ project: { ...s.project, plaster: sanitizePlaster({ ...s.project.plaster, ...patch }) } })),
       newProject: () => set({ project: defaultProject(), view: 'profile', startKind: null, ...NOTHING_SELECTED }),
-      resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType) } })),
+      resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType), seamHeight: null } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),
       }

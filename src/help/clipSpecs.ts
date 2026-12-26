@@ -38,6 +38,7 @@ const drawn = (preset: string, pot: Partial<PotDesign> | { texture: Partial<PotD
 const facedFour = (texture: Partial<PotDesign['texture']>) => normalizeProject({ ...drawn('Cup', { texture: { seamFadeAngle: 0, ...texture } as PotDesign['texture'] }), mouldType: 'four-part' })
 const three = (p?: Patch) => make('three-part', p)
 const one = (p?: Patch) => make('one-piece', p)
+const two = (seamHeight: number | null = null) => normalizeProject({ ...defaultProject(), mouldType: 'two-part', seamHeight, mould: { ...defaultProject().mould, airRelease: true, reliefCutCount: 0 } })
 
 const handled = (section: string, width: number, thickness: number, more: Partial<CupHandle> = {}): Partial<PotDesign> => {
   const size = { width, thickness }
@@ -54,7 +55,7 @@ export const CLIPS: ClipSpec[] = [
   { id: 'view.preview', view: 'plaster', designs: [{ project: three(), caption: 'The finished plaster mould' }], spin: 60, open: (u) => 0.15 + 0.85 * u },
   { id: 'view.pieces', view: 'pieces', designs: [{ project: one(), caption: 'What you print' }], spin: 40, el: 32 },
   { id: 'view.assembled', view: 'assembled', designs: [{ project: one(), caption: 'Clipped together, plaster in' }], spin: 60 },
-  { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: three(), caption: 'Three-part' }, { project: make('four-part'), caption: 'Four-part' }, { project: make('five-part'), caption: 'Five-part' }], seconds: 10, el: 30, spin: 25, open: (u) => 0.1 + 0.9 * u },
+  { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: two(), caption: 'Two-part' }, { project: three(), caption: 'Three-part' }, { project: make('four-part'), caption: 'Four-part' }, { project: make('five-part'), caption: 'Five-part' }], seconds: 12, el: 30, spin: 25, open: (u) => 0.1 + 0.9 * u },
   {
     id: 'form.presets', view: 'plaster', seconds: 15, el: 12, spin: 20, move: potAlone,
     designs: START_KINDS.map((k) => {
@@ -78,6 +79,7 @@ export const CLIPS: ClipSpec[] = [
   { id: 'pot.belly', view: 'plaster', designs: [60, 72, 84].map((bellyDiameter) => ({ project: three({ shape: { bellyDiameter } }), caption: `Belly ${bellyDiameter} mm` })), open: () => still },
   { id: 'mould.footStyle', view: 'plaster', designs: [{ project: three({ mould: { footStyle: 'outside' } }), caption: 'Outside: a slab underneath' }, { project: three(), caption: 'Inset: a plug inside the sides' }], seconds: 7, el: 12, open: (u) => u },
   { id: 'pot.footRing', view: 'plaster', designs: [0, 3, 7].map((depth) => ({ project: drawn('Cup', { footRing: { enabled: depth > 0, points: [{ height: 0, inset: 6, ...curveShape() }, { height: depth, inset: 7, ...curveShape('rounded') }, { height: depth, inset: 12, ...curveShape() }] } }), caption: depth ? `Foot ring ${depth} mm deep` : 'Flat underside' })), el: -28, move: (x) => (x.what === 'shape' ? [0, 0, 0] : null) },
+  { id: 'mould.seam', view: 'plaster', designs: [{ project: two(), caption: 'At the widest place: both halves let go' }, { project: two(18), caption: 'Too low: the red part catches' }], seconds: 7, el: 10, spin: 25, open: (u) => u },
   { id: 'mould.slipWell', view: 'plaster', designs: [5, 15, 30].map((galleryHeight) => ({ project: three({ mould: { galleryHeight } }), caption: `Well ${galleryHeight} mm high` })), el: 34, open: () => still },
   { id: 'mould.blockShape', view: 'plaster', designs: (['box', 'octagon', 'round'] as const).map((blockShape) => ({ project: one({ mould: { blockShape } }), caption: { box: 'Box', octagon: 'Octagon', round: 'Round' }[blockShape] })), spin: 25, el: 32, open: (u) => u },
   { id: 'mould.boxSize', view: 'assembled', designs: (['small', 'medium', 'large'] as const).map((boxSize, i) => ({ project: one({ taperedCup: { height: 60, rimDiameter: 65, footDiameter: 48 }, mould: { boxSize } }), caption: ['Small', 'Medium', 'Large'][i] })) },
@@ -122,6 +124,9 @@ export const PROCESS_CLIPS: ProcessClip[] = [
   { id: 'make.trim', project: sided, steps: ['trim'], caption: 'Trim the spare clay' },
   { id: 'make.open', project: sided, steps: ['open', 'done'], caption: 'Take the pot out' },
   { id: 'make.handleSlip', project: mug, steps: ['slip', 'wait', 'drain'], caption: 'The handle fills from the cup', poster: 0.3 },
+  { id: 'make.wellPlug', project: two(), steps: ['box', 'pour', 'set', 'well'], caption: 'The plug keeps the reservoir clear', poster: 0.45 },
+  { id: 'make.closeHalves', project: two(), steps: ['close', 'band'], caption: 'Put the top half on and strap it' },
+  { id: 'make.openHalves', project: two(), steps: ['trim', 'open', 'done'], caption: 'Trim it, then lift the top half off', poster: 0.6 },
   { id: 'make.air', project: onePiece, steps: ['unclip', 'pry', 'strip', 'lift'], caption: 'Lift it off with air', poster: 0.8 },
 ]
 

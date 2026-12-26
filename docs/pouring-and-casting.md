@@ -14,8 +14,9 @@ will grip the plastic.
 3. Slide a clip down each rail.
 4. If the board has an air valve, smear the plug and its seat with petroleum jelly and press it in flush. It should stay put when you tip
    the board.
-5. If the box has a [label](./parts#amounts), drop it into the holder on the outside of a wall.
-6. Apply the mould release.
+5. For the top half of a two-part mould, push the stem of the **reservoir plug** into the hole in the rim, until the plug sits flat all round.
+6. If the box has a [label](./parts#amounts), drop it into the holder on the outside of a wall.
+7. Apply the mould release, to any plugs as well.
 
 <Clip id="make.box" caption="The walls go on from the sides, then the clips slide down." />
 
@@ -85,14 +86,16 @@ draw the slip. Use the same ratio for every part of a mould, so that they all so
 Wait until the plaster has got hot and then **cooled** until it is barely warm. Don't move it while it is heating up, because it can crack, and
 the plastic goes soft when it is hot.
 
-1. Pull the clips up by their handles.
-2. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
-3. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift. If you used [end plugs](./parts#end-plugs), pull them out now.
-4. Lift the plaster off the board. For a side, turn it over and squeeze the two bars on the
+1. For the top half of a two-part mould, pull the **reservoir plug** straight up and out. Don't twist it.
+2. Pull the clips up by their handles.
+3. Push the key on the end of a handle into the slots in each seam. Turn it gently to spread the walls.
+4. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift. If you used [end plugs](./parts#end-plugs), pull them out now.
+5. Lift the plaster off the board. For the top half of a two-part mould, turn it over and push the shape and its board out with your thumbs, through the opening
+   the plug left. For a side, turn it over and squeeze the two bars on the
    back of the [board](./parts#hollow-boards) together a few times. For the others, use the air release if they grip. A solid board flexes along its relief cuts: bend its edges away from the plaster.
 <Clip id="make.release" caption="Clips up, a key turned in each seam, walls off sideways, then flex the boards to free the plaster." />
 
-5. Sand the raised back down to the edge of the chamfer.
+6. Sand the raised back down to the edge of the chamfer.
 
 <Clip id="make.sand" caption="Take the back down flat." />
 
@@ -110,6 +113,15 @@ Press the rubber tip of the blow gun into the socket under the board and give sh
 spreads under the plaster. If it doesn't move at 15 psi, stop and flex or tap it off.
 
 <Clip id="make.air" caption="The plug lifts, and the block comes off the board." />
+
+<Clip id="make.wellPlug" caption="The top half of a two-part mould: the plug sits on the rim while you pour, then comes out first." />
+
+## Close a two-part mould {#close-halves}
+
+Stand the bottom half on the bench with its opening up, and lower the top half onto it. It only fits one way round. Put two strong rubber bands over the top and
+under the bottom, one on each side of the opening. The [guide](./review-and-export#guide) says what size.
+
+<Clip id="make.closeHalves" caption="The top half goes on, then a band on each side of the opening." />
 
 ## Close a mould with sides {#close}
 
@@ -140,8 +152,14 @@ The clips here show a mould cut in half, so you can see inside.
 
 <Clip id="make.trim" caption="Trim round the slip well, down to the rim." />
 
+   In a two-part mould, always do this **before** you open it. The spare clay sits on the ledge and would hold the top half on.
+
 5. Take the cup out once it has shrunk away from the plaster, or sooner if it has a [handle](./handles#cast). For a mould with sides, open it as
    described under [Foot part](./mould#foot-part).
 
 <Clip id="make.open" caption="Take off the bands, pull the sides away, and lift the pot off the foot." />
+
+For a two-part mould, take the bands off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.
+
+<Clip id="make.openHalves" caption="Trim the spare clay, lift the top half off, then take the pot out of the bottom half." />
 

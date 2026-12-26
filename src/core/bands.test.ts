@@ -32,5 +32,14 @@ describe('rubber bands', () => {
     expect(around).toBeLessThanOrEqual(4 * 160)
   }, 60_000)
 
+  it('go over the top and under the bottom of two halves', () => {
+    const b = bandsFor('two-part', { boxSize: 'medium' })!
+    expect(b.count).toBe(2)
+    // 160 mm across and 260 mm tall, less the bevels.
+    expect(b.around).toBeGreaterThan(2 * (160 + 260) * 0.93)
+    expect(b.around).toBeLessThanOrEqual(2 * (160 + 260))
+    expect(bandsFor('three-part')!.count).toBe(3)
+  }, 60_000)
+
   it('are not needed for a one-piece mould', () => expect(bandsFor('one-piece')).toBeNull(), 60_000)
 })

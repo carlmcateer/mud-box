@@ -17,7 +17,7 @@ export function defaultTaperedCup(): TaperedCupParams {
 export const MIN_DRAFT = 3
 
 /** Starting values from the design doc, section 3. Most still need a real print or pour to confirm. */
-/** An air valve helps a one-piece block most. A mould with sides has small parts that flex off their boards. */
+/** An air valve helps a one-piece block, or a two-part mould's bottom half, most. A mould with sides has small parts that flex off their boards. */
 export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings {
   return {
     plasterThickness: 30,
@@ -41,8 +41,8 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     boardClearance: 0.1,
     brimEars: true,
     reliefCutWidth: 1,
-    // A one-piece block comes off with its air valve.
-    reliefCutCount: mouldType === 'one-piece' ? 0 : 3,
+    // A block poured over the whole foot comes off with its air valve.
+    reliefCutCount: sideCount(mouldType) === 0 ? 0 : 3,
     reliefSkin: 1.2,
     hollowBoards: true,
     shellThickness: 3,
@@ -53,7 +53,7 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     galleryHeight: 15,
     galleryLedge: 4,
     footStyle: 'inset',
-    airRelease: mouldType === 'one-piece',
+    airRelease: sideCount(mouldType) === 0,
     airSocketDiameter: 18,
     amountsOnWalls: true,
   }
@@ -364,15 +364,15 @@ export function defaultCupHandle(potHeight = 80): CupHandle {
 }
 
 /** How many sides a mould pulls apart into, besides its foot. */
-export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'three-part': 2, 'four-part': 3, 'five-part': 4 })[t]
+export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'two-part': 0, 'three-part': 2, 'four-part': 3, 'five-part': 4 })[t]
 
 /** The foot part is round, so with one the texture fades out over at least this much, fired mm. */
 export const MIN_ROUND_FADE = 1
 /**
  * The fades each kind of mould starts with. Two sides run almost along the pull at their seams, so a texture must fade
- * there; three or four don't, and nor do flat faces that meet at the seam. A one-piece mould has no foot part, and there a fade is what locks upright waves in.
+ * there; three or four don't, and nor do flat faces that meet at the seam. A one-piece or two-part mould has no foot part, and there a fade is what locks upright waves in.
  */
-export const defaultFades = (t: MouldType, texture?: Pick<TextureSettings, 'type' | 'fluteCut'>): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 || (texture?.type === 'flutes' && texture.fluteCut === 'flat') ? 0 : 45, footFadeHeight: t === 'one-piece' ? 0 : 4 })
+export const defaultFades = (t: MouldType, texture?: Pick<TextureSettings, 'type' | 'fluteCut'>): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 || (texture?.type === 'flutes' && texture.fluteCut === 'flat') ? 0 : 45, footFadeHeight: sideCount(t) === 0 ? 0 : 4 })
 
 /** How many flutes to start with, for each cut, and the fewest and most. */
 export const FLUTES = { scooped: 24, flat: 12, min: 6, max: 120 }
@@ -408,7 +408,7 @@ export function defaultTexture(): TextureSettings {
 }
 
 export function defaultProject(): Project {
-  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), plaster: defaultPlaster(), guides: [] }
+  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), seamHeight: null, plaster: defaultPlaster(), guides: [] }
 }
 
 /**
@@ -443,6 +443,14 @@ export const END_PLUG = { depth: 12, bevel: 1, web: 4, pocket: 16, skin: 3, narr
  * for `along` its ends, which leaves two lines of PLA on each side of the groove.
  */
 export const SEAL = { height: 1, in: 2, along: 3 }
+
+/**
+ * The loose plug that forms the slip well of a two-part mould's top half, mm. Its stem, in a socket in the pot's rim,
+ * is `stemGap` clear all round, but for ribs that press into the socket by `grip` so that it can't float. It stands
+ * `above` the poured plaster, so none runs over it. Where there is room, two pockets leave a `web` across it to pinch;
+ * otherwise it stands `knob` above the plaster.
+ */
+export const WELL_PLUG = { stem: 10, stemRadius: 10, leastStem: 2.5, stemGap: 0.15, grip: 0.04, ribs: 4, around: 3, above: 2, knob: 14, web: 10, pocket: 16, deep: 14, least: 10, edge: 3 }
 
 /** Relief cuts in a board, and the least plastic left between two, mm. */
 export const RELIEF_CUTS = { min: 0, max: 9, between: 3 }
@@ -726,7 +734,7 @@ export function normalizeProject(raw: unknown): Project {
   // Nothing saved is a new design. A saved one is old if fields are missing, and must still build the same mould.
   if (!raw || typeof raw !== 'object') return defaultProject()
   const r = raw as Partial<Project>
-  const mouldType = oneOf<MouldType>(r.mouldType, ['one-piece', 'three-part', 'four-part', 'five-part'], 'three-part')
+  const mouldType = oneOf<MouldType>(r.mouldType, ['one-piece', 'two-part', 'three-part', 'four-part', 'five-part'], 'three-part')
   const pot = sanitizePot(r.pot)
   // Saved when one fade did both ends, which locked every texture into a one-piece mould.
   if (mouldType === 'one-piece' && (r.pot?.texture as { edgeFadeHeight?: number } | undefined)?.edgeFadeHeight === 4) pot.texture.footFadeHeight = 0
@@ -740,6 +748,7 @@ export function normalizeProject(raw: unknown): Project {
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould, mouldType),
+    seamHeight: typeof r.seamHeight === 'number' && Number.isFinite(r.seamHeight) ? num(r.seamHeight, 0, 0, 300) : null,
     plaster: sanitizePlaster(r.plaster),
     guides: sanitizeGuides(r.guides),
   }

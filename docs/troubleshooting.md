@@ -34,6 +34,29 @@ The pot has to slide out of the plaster without rubbing. Make the rim wider or t
 
 Here the texture is the cause: lower its amplitude, or use upright waves with the rim and foot fades at 0.
 
+### A half of the mould catches {#seam-catches}
+
+*"The pot gets wider above the seam, so the top half holds on to it. Move the seam to 34.3 mm, where the pot is widest."*
+
+*"The pot gets narrower below the seam, so the bottom half holds on to it. No level seam will let this shape out, so change to a three-part mould."*
+
+In a [two-part mould](./mould#seam), the pot must be widest at the seam. If moving the seam is enough, press **Move the seam**. A pot that gets wide, narrow and wide
+again has no such place: use a **three-part** mould. One that widens all the way up needs only a **one-piece** mould.
+
+### Nearly straight walls {#nearly-straight}
+
+*"The pot is nearly straight for 40 mm of the top half, so it may stick there. Give it a taper of at least 3°, or change to a three-part mould."*
+
+Each half of a two-part mould has to slide off along the wall. A short upright stretch, as at the widest place of a ball, is fine. Over a longer one the plaster rubs. The limit is
+15 mm in each half, which is a guess until it has been tested.
+
+### A texture in a two-part mould {#texture-two-part}
+
+*"The texture holds on to the mould above or below the seam. Change to a three-part mould, or use upright waves or flutes with no fades."*
+
+Each half moves straight up or down, so nothing may stick out past something narrower on its way. Upright **waves** and **flutes** work, with the **rim fade**, the **foot fade** and
+both smooth bands at 0.
+
 ### The texture locks near the seam {#texture-locks}
 
 *"The texture locks into the mould near the seam. Lower the amplitude, use fewer waves, or widen the seam fade."*
@@ -191,6 +214,11 @@ mould release.
 
 **A key snapped off the plaster.** Make the keys longer: see [Keys](./mould#keys). Round ones 12 mm across, which Mud Box made before
 0.5.7, were too small. All the sides must be cast with the same keys.
+
+**The halves of a two-part mould won't close.** Turn the top half round: it only fits one way, because one of its four keys is the other way up from the rest.
+
+**The reservoir plug won't come out.** Pull straight up on the web between its two pockets, with pliers if you need to. Don't twist it. Do it before you
+take the walls off. Next time, put more mould release on it.
 
 **The sides won't close.** Look for plaster crumbs in the key hollows. If they are clean, raise the
 [key clearance](./mould#keys).

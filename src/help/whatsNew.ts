@@ -3,8 +3,10 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.8.0',
+  version: '0.9.0',
   bullets: [
+    'Two-part moulds: a top and a bottom, split across the pot. They suit round shapes, and need fewer pieces than a three-part mould.',
+    'Drag the seam up or down in the Profile view, or let it follow the widest place.',
     'Start from what you are making: mugs, cups, bowls, plates, vases, moon jars and more, in their usual sizes. It is at the top of the Form tab.',
     'See what your pot holds in ml and oz, or type an amount and the shape scales to it.',
     'Cups can have handles, cast in one with the cup in a three-part mould. Turn one on at the bottom of the Form tab.',

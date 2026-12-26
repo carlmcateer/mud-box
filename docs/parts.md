@@ -66,7 +66,7 @@ of the plaster. Blow air in from under the board and it lifts, and the air sprea
 Small pips on the plug's stem grip the hole lightly, so it doesn't float up while you pour. It should push in with a finger.
 If it is stiff, sand the pips.
 
-It is on to begin with for a one-piece mould, and off for a mould with sides.
+It is on to begin with for a one-piece mould and the bottom half of a two-part one, and off for a mould with sides.
 
 <Clip id="parts.airRelease" caption="The plug lifts and the block comes off. The walls and clips come off first." />
 
@@ -153,7 +153,7 @@ Turn off **Hollow, with finger grips** for a solid board with [relief cuts](#rel
 ## Relief cuts {#relief-cuts}
 
 Slots in the back of a solid board, so you can flex it off the set plaster. Side boards only have them if you turn
-[hollow boards](#hollow-boards) off. A foot board has none, and nor does a one-piece mould to begin with: its air valve does the job. Plaster that
+[hollow boards](#hollow-boards) off. A foot board has none, and nor does a one-piece or two-part mould to begin with: its air valve does the job. Plaster that
 leaks into a cut stops it closing, so clean them out after each pour.
 
 <Clip id="parts.reliefCount" caption="The back of a side board with 1, 3 and 6 cuts, 2 mm wide." />

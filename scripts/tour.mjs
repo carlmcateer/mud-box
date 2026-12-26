@@ -309,6 +309,25 @@ const SCENES = {
     await t.settle(2500)
     await t.hold(1.4)
   } },
+  'tour.seam': { state: { sidebarTab: 'mould', view: 'profile', project: { mouldType: 'two-part' } }, run: async () => {
+    const seam = async () => Number(await js(`document.querySelector('[data-seam]').dataset.seam`))
+    const top = await js(`(() => { const p = JSON.parse(localStorage['mud-box-v1']).state.project.pot.points; return p[p.length - 1].height })()`)
+    await t.say('The seam follows the widest place')
+    await t.hold(1)
+    await t.say('Drag it. Red parts would catch')
+    await t.drag(await t.mm(48, await seam()), await t.mm(48, top * 0.72))
+    await t.hold(0.9)
+    await t.say('Put it back')
+    await t.click('Follow the widest place')
+    await t.hold(0.8)
+    await t.say('See both halves in the Preview')
+    await t.click('Preview')
+    await t.click('Release')
+    await t.settle(1500)
+    await t.click('Play')
+    await t.watch(4)
+    await t.hold(0.5)
+  } },
   'tour.corners': { state: { sidebarTab: 'form', view: 'profile' }, run: async () => {
     await t.drag(await t.mm(32.5, 45), await t.mm(40, 45))
     await t.say('Make it a rounded corner')
@@ -379,7 +398,7 @@ try {
       const { preset, mouldType, ...rest } = saved.state.project
       const p = { ...defaultProject(), ...rest, mouldType: mouldType ?? 'three-part' }
       if (preset) p.pot.points = PRESETS.find((x) => x.name === preset).points
-      if (mouldType === 'one-piece') p.mould = { ...p.mould, airRelease: true, reliefCutCount: 0 }
+      if (mouldType === 'one-piece' || mouldType === 'two-part') p.mould = { ...p.mould, airRelease: true, reliefCutCount: 0 }
       localStorage['mud-box-v1'] = JSON.stringify({ ...saved, state: { ...saved.state, project: p } })
     })()`)
     await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: SCENES[id].sharp ?? 1.5, mobile: false })

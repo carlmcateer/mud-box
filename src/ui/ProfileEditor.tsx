@@ -5,6 +5,7 @@ import { canCastHandle, handleEdges, sweepHandle } from '../core/cupHandle'
 import { sideCount } from '../core/defaults'
 import { crossings, followsEdge, guideLine, guidePosition, guideRefs, snapPlace, type GuideLine, type SnapHint } from '../core/guides'
 import { builtTexture, castScale, firedOutline, fitFootRing, fixedBoxOutline, nodesOf, type CurveId } from '../core/pot'
+import { catches, clampSeam, restingSeam, seamAt } from '../core/seam'
 import { edgeWeight, goesInward, goesOutward, gradientWeight, textureReach, textureWeight, viewAngle } from '../core/textures'
 import type { Attractor, Guide, PointKind } from '../core/types'
 import { useStore } from '../state/store'
@@ -39,6 +40,7 @@ type Gesture =
   | { do: 'box'; add: boolean }
   | { do: 'pan' }
   | { do: 'guide'; id: string; from: Guide }
+  | { do: 'seam'; from: number }
   | { do: 'new-guide'; kind: 'height' | 'radius' }
   | { do: 'attractor'; part: Part; from: Attractor }
 
@@ -53,14 +55,17 @@ interface Live {
 export function ProfileEditor() {
   const project = useStore((s) => s.project)
   const { picked, pickedCurve, pickedStretch, pickedGuide, selectedAttractor, drafting } = useStore()
-  const { pick, pickStretch, pickGuide, clearPicks, editCurve, deletePicked, addGuide, setGuide, removeGuide, selectAttractor, setAttractor } = useStore.getState()
-  const { mouldType, potSource, pot, shape, taperedCup, shrinkagePercent, mould, guides } = project
+  const { pick, pickStretch, pickGuide, clearPicks, editCurve, deletePicked, addGuide, setGuide, removeGuide, selectAttractor, setAttractor, setSeamHeight } = useStore.getState()
+  const { mouldType, potSource, pot, shape, taperedCup, shrinkagePercent, mould, seamHeight, guides } = project
   const drawn = potSource === 'profile'
   const texture = useMemo(() => builtTexture(pot.texture, mouldType), [pot.texture, mouldType])
   const attractors = drawn ? texture.attractors : []
   const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
   const scale = castScale(shrinkagePercent)
   const foot = outline.curve[0][0]
+  /** How high a two-part mould's seam is, and where it goes back to. */
+  const seam = mouldType === 'two-part' ? seamAt(seamHeight, outline.curve) : null
+  const widest = restingSeam(outline.curve)
   /** The curves as nodes, and how their rounded corners came out. */
   const nodes = useMemo(() => ({ outline: drawn ? nodesOf(pot, 'outline') : [], ring: drawn && pot.footRing.enabled ? nodesOf(pot, 'ring') : [], handle: drawn && pot.handle.enabled ? nodesOf(pot, 'handle') : [] }), [drawn, pot])
   const corners = useMemo(() => ({ outline: outline.corners ?? new Map(), ring: nodes.ring.length > 1 ? sampleCurve(nodes.ring).corners : new Map(), handle: nodes.handle.length > 1 ? sampleCurve(nodes.handle).corners : new Map() }), [outline, nodes])
@@ -74,7 +79,7 @@ export function ProfileEditor() {
   /** The hollow as it will be made. */
   const ring = useMemo(() => (drawn && outline.rises ? fitFootRing({ ...pot, texture }, outline, sideCount(mouldType)) : null), [drawn, pot, texture, outline, mouldType])
   const hollow = ring?.curve ?? []
-  const fixedBox = fixedBoxOutline(mouldType, mould, outline.height * scale)
+  const fixedBox = fixedBoxOutline(mouldType, mould, outline.height * scale, (seam ?? 0) * scale)
   const refs = drawn ? guideRefs(pot.points) : { foot, rim: outline.curve[outline.curve.length - 1][0], height: outline.height }
   const lines = drafting.guidesShown ? guides.map((g) => ({ g, line: guideLine(g, guides, refs) })) : []
 
@@ -294,6 +299,14 @@ export function ProfileEditor() {
         setGuide(g.id, { distance: Math.round((to - origin) * 1000) / 1000 })
         return setLive({ hints: s.hints.filter((h) => !('guide' in h) && h.axis === (from.kind === 'height' ? 'y' : 'x')) })
       }
+      case 'seam': {
+        const s = snapped([outline.maxRadius, g.from + dy], e, undefined, { also: [[outline.maxRadius, widest]] })
+        const to = clampSeam(s.y, outline.height)
+        setSeamHeight(to)
+        // Held short of an end, it isn't on what it snapped to.
+        const hints = to === s.y ? s.hints.filter((h) => 'guide' in h ? lines.some(({ line }) => line.id === h.guide && line.kind === 'height') : h.axis === 'y') : []
+        return setLabel([Math.max(at[0], box.x + 60 * px), to], `Seam ${+to.toFixed(2)} mm`, hints)
+      }
       case 'attractor': {
         const { part, from } = g
         const first = { distanceFromAxis: tenth(from.distanceFromAxis + dx), height: tenth(from.height + dy) }
@@ -351,6 +364,8 @@ export function ProfileEditor() {
 
   const addAt = (e: { clientX: number; clientY: number; metaKey: boolean; ctrlKey: boolean }) => {
     const [x, y] = toPot(e)
+    // On the seam, away from the pot's outline: it goes back to the widest place.
+    if (seam !== null && Math.abs(y - seam) < 6 * px && (!drawn || nearest([Math.abs(x), y]).distance > 10 * px)) return setSeamHeight(null)
     if (!drawn || nearNode([x, y], 12 * px)) return
     const at: XY = [Math.abs(x), y]
     const n = nearest(at)
@@ -463,10 +478,10 @@ export function ProfileEditor() {
     const back = outline.curve.map(([r, z], i) => `${Math.max(goesInward(texture.type) ? r - here[i] : r, 0)},${-z}`).reverse()
     return `M${[...out, ...back].join('L')}Z`
   }, [outline, texture, reach, mouldType])
-  /** Where the wall leans in, which holds a pot in a one-piece mould. */
+  /** Where the wall holds on: it leans in, for a one-piece mould, or goes the wrong way below or above the seam. */
   const leansIn = useMemo(
-    () => (mouldType === 'one-piece' ? outline.curve.flatMap(([r, z], i, all) => (i > 0 && r < all[i - 1][0] - 1e-6 ? [`M${all[i - 1][0]},${-all[i - 1][1]}L${r},${-z}`] : [])).join('') : ''),
-    [outline, mouldType],
+    () => (seam !== null ? Object.values(catches(outline.curve, seam)).flat().map(([a, b]) => `M${a[0]},${-a[1]}L${b[0]},${-b[1]}`).join('') : mouldType === 'one-piece' ? outline.curve.flatMap(([r, z], i, all) => (i > 0 && r < all[i - 1][0] - 1e-6 ? [`M${all[i - 1][0]},${-all[i - 1][1]}L${r},${-z}`] : [])).join('') : ''),
+    [outline, mouldType, seam],
   )
   /** Right along the curve and across its flat middle. */
   const ringLine = (sign: number) => `M${hollow.map(([r, z]) => `${sign * r},${-z}`).join('L')}`
@@ -627,6 +642,16 @@ export function ProfileEditor() {
             )
           }),
         )}
+        {seam !== null && (
+          <g>
+            <line x1={box.x} x2={box.x + box.w} y1={-seam} y2={-seam} stroke="var(--fg)" strokeWidth={1.5} strokeDasharray="12 4" vectorEffect="non-scaling-stroke" opacity={0.75} pointerEvents="none" />
+            <line x1={box.x} x2={box.x + box.w} y1={-seam} y2={-seam} stroke="transparent" strokeWidth={13} vectorEffect="non-scaling-stroke" className="cursor-ns-resize" data-seam={seam} onPointerDown={(e) => takes(e) && begin(e, { do: 'seam', from: seam })} />
+            {/* While it is dragged, the reading by the pointer says it. */}
+            <g transform={near([box.x + box.w, seam], -8, -6)} pointerEvents="none" opacity={live?.label?.text.startsWith('Seam') ? 0 : 1}>
+              <text textAnchor="end" fontSize={11} fill="var(--fg)" stroke="var(--panel)" strokeWidth={3} paintOrder="stroke" className="font-semibold">{`Seam ${+seam.toFixed(1)} mm${seamHeight === null ? ', at the widest place' : ''}`}</text>
+            </g>
+          </g>
+        )}
         {lines.map(({ g, line }) => {
           const far = 2 * Math.hypot(box.w, box.h)
           const [x1, y1, x2, y2] = line.kind === 'height' ? [box.x, -line.y, box.x + box.w, -line.y] : line.kind === 'radius' ? [line.x, box.y, line.x, box.y + box.h] : [line.x - line.dx * far, -(line.y - line.dy * far), line.x + line.dx * far, -(line.y + line.dy * far)]
@@ -750,14 +775,15 @@ export function ProfileEditor() {
         )}
       </svg>
       <Rulers box={box} size={size} markers={markers} onPull={(kind, e) => drawn && takes(e) && begin(e, { do: 'new-guide', kind })} />
-      {(scale > 1 || fixedBox || leansIn || hollow.length > 0 || grip.length > 0) && (
+      {(scale > 1 || fixedBox || seam !== null || leansIn || hollow.length > 0 || grip.length > 0) && (
         <div className="pointer-events-none absolute left-11 top-8 hidden flex-wrap md:flex gap-x-3 gap-y-1 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
           <Key mark="h-2 rounded-sm bg-accent">Fired size</Key>
           {scale > 1 && <Key mark="h-0 border-t border-dashed border-muted">Mould size (+{((scale - 1) * 100).toFixed(0)}%)</Key>}
           {hollow.length > 0 && <Key mark="h-0.5 bg-[#0d9488]">Foot ring</Key>}
           {grip.length > 0 && <Key mark="h-0.5 bg-[#8b5cf6]">{casts ? 'Handle' : 'Handle: needs a three-part mould'}</Key>}
+          {seam !== null && <Key mark="h-0 border-t border-dashed border-fg">Seam: drag it, or double-click to follow the widest place</Key>}
           {fixedBox && <Key mark="h-0 border-t border-dashed border-danger">Plaster block</Key>}
-          {leansIn && <Key mark="h-0.5 bg-danger">Leans in: needs a mould with sides</Key>}
+          {leansIn && <Key mark="h-0.5 bg-danger">{seam !== null ? 'Catches on the mould' : 'Leans in: needs a mould with sides'}</Key>}
         </div>
       )}
       {drawn && !busy && !typing && <PickBar ref={bar} curve={picks.length > 0 || pickedStretch !== null ? pickedCurve : 'outline'} nodes={picks.length > 0 || pickedStretch !== null ? mine : nodes.outline} corners={corners[pickedCurve]} at={menu} typeGuide={typeGuide} onAdded={() => setMenu(null)} onFit={() => { setMenu(null); view.fit() }} />}

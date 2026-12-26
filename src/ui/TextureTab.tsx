@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import { defaultFades, FLUTES, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
 import { buildProfile } from '../core/profile'
 import { bubblesAround, cutsFlat, flutesAround, goesOutward, textureBand, textureReach, TEXTURES, wavesAround } from '../core/textures'
-import type { Attractor, TextureSettings } from '../core/types'
+import type { Attractor, MouldType, TextureSettings } from '../core/types'
 import { loadTextureImage, TEXTURE_IMAGE_ACCEPT, textureImageUrl } from '../io/textureImage'
 import { useStore } from '../state/store'
 import { Adv, Button, Check, NumberField, Row, Section, Segmented } from './controls'
@@ -80,7 +80,7 @@ export function TextureTab() {
           </>
         )}
       </Section>
-      {on && <SmoothBands t={t} onePiece={onePiece} />}
+      {on && <SmoothBands t={t} mouldType={mouldType} />}
       {on && (
         <Section title="Letting go of the mould" icon={<Unlink size={15} />} help="texture.release">
           <NumberField
@@ -91,11 +91,11 @@ export function TextureTab() {
             min={0}
             max={90}
             onChange={(v) => setTexture({ seamFadeAngle: v })}
-            hint={onePiece ? 'Does nothing in a one-piece mould, which has no seam.' : cutsFlat(t) ? 'Flat faces let go without it, because a ridge lies on every seam.' : sides === 2 ? 'Smooths the texture away towards the two seams, where it would lock into the plaster.' : `Smooths the texture away towards the ${sides} seams. With this many sides, most textures let go without it.`}
+            hint={mouldType === 'two-part' ? 'Does nothing in a two-part mould, whose seam is level.' : onePiece ? 'Does nothing in a one-piece mould, which has no seam.' : cutsFlat(t) ? 'Flat faces let go without it, because a ridge lies on every seam.' : sides === 2 ? 'Smooths the texture away towards the two seams, where it would lock into the plaster.' : `Smooths the texture away towards the ${sides} seams. With this many sides, most textures let go without it.`}
           />
-          <NumberField label="Rim fade" help="texture.edgeFade" unit="mm" value={t.rimFadeHeight} min={0} max={50} step={0.5} onChange={(v) => setTexture({ rimFadeHeight: v })} hint={t.rimFadeHeight === 0 ? 'The texture runs right to the rim, which is cut off flat.' : onePiece ? 'Fading out here can lock the pot into a one-piece mould. 0 runs the texture right to the rim.' : 'Smooths the texture away over this height below the rim.'} />
+          <NumberField label="Rim fade" help="texture.edgeFade" unit="mm" value={t.rimFadeHeight} min={0} max={50} step={0.5} onChange={(v) => setTexture({ rimFadeHeight: v })} hint={t.rimFadeHeight === 0 ? 'The texture runs right to the rim, which is cut off flat.' : onePiece ? `Fading out here can lock the pot into a ${mouldType} mould. 0 runs the texture right to the rim.` : 'Smooths the texture away over this height below the rim.'} />
           <Adv inUse={t.footFadeHeight !== defaultFades(mouldType, t).footFadeHeight}>
-            <NumberField label="Foot fade" help="texture.edgeFade" unit="mm" value={Math.max(t.footFadeHeight, leastFoot)} min={leastFoot} max={50} step={0.5} onChange={(v) => setTexture({ footFadeHeight: v })} hint={onePiece ? (t.footFadeHeight > 0 ? 'Fading out here can lock the pot into a one-piece mould. 0 runs the texture right to the foot.' : undefined) : 'At least 1 mm, because the foot part is round.'} />
+            <NumberField label="Foot fade" help="texture.edgeFade" unit="mm" value={Math.max(t.footFadeHeight, leastFoot)} min={leastFoot} max={50} step={0.5} onChange={(v) => setTexture({ footFadeHeight: v })} hint={onePiece ? (t.footFadeHeight > 0 ? `Fading out here can lock the pot into a ${mouldType} mould. 0 runs the texture right to the foot.` : undefined) : 'At least 1 mm, because the foot part is round.'} />
           </Adv>
         </Section>
       )}
@@ -147,13 +147,13 @@ function FluteCount({ t, sides }: { t: TextureSettings; sides: number }) {
 }
 
 /** Parts of the pot the texture leaves alone, with a clear edge. */
-function SmoothBands({ t, onePiece }: { t: TextureSettings; onePiece: boolean }) {
+function SmoothBands({ t, mouldType }: { t: TextureSettings; mouldType: MouldType }) {
   const { height } = usePotSize()
   const { setTexture } = useStore.getState()
   const band = textureBand(t, height)
   const max = Math.max(1, Math.floor(height))
   const used = t.plainFoot + t.plainRim > 0
-  const hint = band.to - band.from < 1 ? 'There is no room left for the texture.' : onePiece && used ? 'A texture that stops short usually locks the pot into a one-piece mould.' : 'The texture stops at a clear edge here. 0 runs it to the end.'
+  const hint = band.to - band.from < 1 ? 'There is no room left for the texture.' : sideCount(mouldType) === 0 && used ? `A texture that stops short usually locks the pot into a ${mouldType} mould.` : 'The texture stops at a clear edge here. 0 runs it to the end.'
   return (
     <Section title="Smooth bands" icon={<AlignVerticalSpaceAround size={15} />} help="texture.band">
       <NumberField label="Smooth below the rim" help="texture.band" unit="mm" value={round(t.plainRim)} min={0} max={max} step={0.5} onChange={(v) => setTexture({ plainRim: v })} />

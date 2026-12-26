@@ -68,14 +68,15 @@ seam, and each face turns away from it.
 A **four-part** or **five-part** mould has more sides, so each one pulls away more squarely. Most textures let go with no seam
 fade at all, and run right round the pot. Mud Box sets the seam fade to 0 when you choose one, unless you have changed it.
 
-**In a one-piece mould** the pot has to slide straight up, so nothing on it may stick out below something narrower. Upright
+**In a one-piece or two-part mould** the pot has to slide straight up, so nothing on it may stick out below something narrower. Upright
 **waves** and **flutes** work if the pot itself widens all the way up, like the Tumbler, and both fades below and both smooth bands are 0. Other textures nearly
-always lock, and need a mould with sides. The seam fade does nothing here, because there is no seam.
+always lock, and need a mould with sides. The seam fade does nothing here, because there is no upright seam. In a two-part mould
+the pot may also narrow above the [seam](./mould#seam).
 
 **Rim fade** and **foot fade** smooth the texture away over the height you set.
 
 - **Rim fade** starts at 0: the texture runs right to the top and is cut off flat there.
-- **Foot fade** (Advanced) starts at 0 in a one-piece mould. With a foot part it starts at 4 mm and can't go below 1 mm,
+- **Foot fade** (Advanced) starts at 0 in a one-piece or two-part mould. With a foot part it starts at 4 mm and can't go below 1 mm,
   because the foot part is round.
 
 ## Z gradient {#gradient}

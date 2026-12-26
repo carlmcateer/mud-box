@@ -48,7 +48,7 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 - **Start from the usual things** to slip cast, in their usual sizes: mugs in oz and ml, bowls, plates, vases, moon jars and more.
 - **Draw the profile** with sharp, rounded and smooth points, exact sizes, snapping, rulers and guides.
 - **Allow for shrinkage.** Type the fired size, and the mould is made bigger for your clay.
-- **One-piece, three-part, four-part and five-part moulds**, with a foot ring, a slip well and keys.
+- **One-piece, two-part, three-part, four-part and five-part moulds**, with a foot ring, a slip well and keys.
 - **Handles** cast in one with the cup, in a three-part mould: draw the centre line, then choose a section, a size and flares.
 - **Textures**: waves, flutes, facets, bubbles or your own picture. Unless the texture has to differ from side to side, one side board makes them all.
 - **Check that it lets go.** Anything that would lock into the plaster turns red before you print it.

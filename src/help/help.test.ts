@@ -46,7 +46,7 @@ describe('help', () => {
   })
 
   it('every warning is explained in Troubleshooting, in its own words', () => {
-    const source = read('src/core/mould.ts') + read('src/core/pot.ts') + read('src/core/printBed.ts')
+    const source = read('src/core/mould.ts') + read('src/core/pours.ts') + read('src/core/twoPart.ts') + read('src/core/pot.ts') + read('src/core/printBed.ts')
     const docs = read('docs/troubleshooting.md').replace(/\s+/g, ' ')
     for (const w of WARNING_HELP) {
       expect(source, w.says).toContain(w.says)
@@ -75,7 +75,7 @@ describe('help', () => {
 describe('download everything', () => {
   it('holds every piece, the print list and a design that opens again', async () => {
     const api = await loadManifold()
-    for (const mouldType of ['one-piece', 'three-part'] as const) {
+    for (const mouldType of ['one-piece', 'two-part', 'three-part'] as const) {
       const project = { ...defaultProject(), name: 'Test mug', mouldType }
       const result = buildMould(api, project)
       const files = unzipSync(mouldZip(project, result))

@@ -4,6 +4,7 @@ import { BOX_SIZES, defaultCupHandle, PRESETS } from './defaults'
 import { castScale, resizePoints } from './pot'
 import { fitsBed, type BedSize } from './printBed'
 import { buildProfile } from './profile'
+import { catches, holdsOn, restingSeam, STRAIGHT, straightIn } from './seam'
 import type { ControlPoint, CupHandle, MouldType, PotDesign, Project } from './types'
 
 /**
@@ -26,8 +27,8 @@ export interface StartSize {
 }
 export interface StartVariation {
   name: string
-  /** `one-piece` widens all the way up, so any mould will do. */
-  suits: 'one-piece' | 'three-part'
+  /** `one-piece` widens all the way up, so any mould will do. `two-part` is too round for a side board to print without supports. */
+  suits: 'one-piece' | 'two-part' | 'three-part'
   sizes: StartSize[]
 }
 export interface StartKind {
@@ -100,6 +101,14 @@ const FLARED_NECK = preset('Vase')
 const SHOULDERED = smooth([0, 0.29], [0.35, 0.42], [0.64, 0.5], [0.88, 0.3], [1, 0.27])
 /** As near a ball as a side board can print: from the shoulder up it is a cone, just steep enough to need no supports. */
 const MOON = smooth([0, 0.21], [0.105, 0.35], [0.264, 0.453], [0.494, 0.5], [0.724, 0.45], [0.875, 0.35], [1, 0.245])
+/** A true ball, cut off level at the foot and the rim. Its height is `FULL_TALL` of its width. */
+const [FULL_FOOT, FULL_RIM] = [0.23, 0.245]
+const [FOOT_ANGLE, RIM_ANGLE] = [-Math.acos(2 * FULL_FOOT), Math.acos(2 * FULL_RIM)]
+const FULL_TALL = (Math.sin(RIM_ANGLE) - Math.sin(FOOT_ANGLE)) / 2
+const FULL = smooth(
+  ...[FOOT_ANGLE, FOOT_ANGLE * 0.67, FOOT_ANGLE * 0.33, 0, RIM_ANGLE * 0.33, RIM_ANGLE * 0.67, RIM_ANGLE].map((a): [number, number] => [(Math.sin(a) - Math.sin(FOOT_ANGLE)) / 2 / FULL_TALL, Math.cos(a) / 2]),
+)
+const ball = (name: string, diameter: number) => across(name, FULL, diameter, FULL_TALL * diameter)
 const BOTTLE = preset('Bottle')
 const FLASK = smooth([0, 0.4], [0.35, 0.5], [0.72, 0.26], [0.88, 0.17], [1, 0.21])
 const JAR = smooth([0, 0.4], [0.35, 0.5], [0.7, 0.49], [1, 0.42])
@@ -134,7 +143,7 @@ export const START_KINDS: StartKind[] = [
   kind('Bowl', 'bowl-round-cereal', ['Round', 'one-piece', ml('Rice', 300, BOWL, 124, 60), ml('Cereal', 600, BOWL, 124, 60), ml('Ramen', 1000, BOWL, 124, 60)], ['Shallow', 'one-piece', across('Pasta', SHALLOW, 210, 46), across('Serving', SHALLOW, 240, 60)]),
   kind('Plate', 'plate-coupe-side-plate', ['Coupe', 'one-piece', ...plates(COUPE)], ['Rimmed', 'one-piece', ...plates(RIMMED)]),
   kind('Vase', 'vase-flared-neck-bud', ['Flared neck', 'three-part', ...vases(FLARED_NECK, 77 / 120)], ['Shouldered', 'three-part', ...vases(SHOULDERED, 0.62)], ['Cylinder', 'three-part', ...vases(CYLINDER, 0.42)]),
-  kind('Moon jar', 'moon-jar-round-small', ['Round', 'three-part', across('Small', MOON, 120, 121), across('Medium', MOON, 180, 182), across('Large', MOON, 230, 232)]),
+  kind('Moon jar', 'moon-jar-round-small', ['Round', 'three-part', across('Small', MOON, 120, 121), across('Medium', MOON, 180, 182), across('Large', MOON, 230, 232)], ['Full round', 'two-part', ball('Small', 120), ball('Medium', 160), ball('Large', 200)]),
   kind('Bottle', 'bottle-straight-bud-bottle', ['Straight', 'three-part', tall('Bud bottle', BOTTLE, 60, 140), ml('Carafe', 750, BOTTLE, 60, 140)], ['Flask', 'three-part', ml('Sake flask', 300, FLASK, 80, 145), ml('Large flask', 500, FLASK, 80, 145)]),
   kind('Candle jar', 'candle-jar-straight-10-oz', ['Straight', 'three-part', ...candles(CYLINDER)], ['Rounded', 'three-part', ...candles(JAR)]),
   kind('Planter', 'planter-tapered-small', ['Tapered', 'one-piece', ...planters(POT)], ['Rounded', 'three-part', ...planters(JAR)]),
@@ -194,11 +203,20 @@ export function startingFrom(pot: PotDesign, wall: number): StartChoice | null {
   return best?.choice ?? null
 }
 
+/** Whether a two-part mould, split where the pot is widest, lets go of this shape. It is judged at its size in the mould, as the warnings are. */
+function splitsAcross(points: ControlPoint[], shrinkagePercent: number): boolean {
+  const k = castScale(shrinkagePercent)
+  const curve = buildProfile(points).curve.map(([r, z]): [number, number] => [r * k, z * k])
+  const seam = restingSeam(curve)
+  const straight = straightIn(curve, seam)
+  return !holdsOn(catches(curve, seam)) && Math.max(straight.bottom, straight.top) <= STRAIGHT.most
+}
+
 /** The kind of mould a variation needs or could use instead of the one in use, or null when it is right already. A handle needs three parts. */
-export function betterMould({ variation, size }: StartChoice, mouldType: MouldType): MouldType | null {
+export function betterMould({ variation, size }: StartChoice, { mouldType, shrinkagePercent }: Pick<Project, 'mouldType' | 'shrinkagePercent'>, points: ControlPoint[]): MouldType | null {
   if (size.handle) return mouldType === 'three-part' ? null : 'three-part'
-  if (variation.suits === 'one-piece') return mouldType === 'one-piece' ? null : 'one-piece'
-  return mouldType === 'one-piece' ? 'three-part' : null
+  if (variation.suits !== 'three-part') return mouldType === variation.suits ? null : variation.suits
+  return mouldType === 'one-piece' || (mouldType === 'two-part' && !splitsAcross(points, shrinkagePercent)) ? 'three-part' : null
 }
 
 /**
@@ -207,14 +225,17 @@ export function betterMould({ variation, size }: StartChoice, mouldType: MouldTy
  */
 export function tooBigFor(size: StartSize, points: ControlPoint[], { mould: m, mouldType, shrinkagePercent }: Pick<Project, 'mould' | 'mouldType' | 'shrinkagePercent'>, bed: BedSize): boolean {
   const k = castScale(shrinkagePercent)
-  const { height, maxRadius } = buildProfile(points)
+  const { height, maxRadius, curve } = buildProfile(points)
   const box = BOX_SIZES.find((b) => b.name === m.boxSize)
   const across = Math.max(2 * maxRadius * k + 2 * m.plasterThickness, box?.width ?? 0)
   const deep = height * k + m.galleryHeight + m.plasterThickness
   // A clip's handle reaches the length of the wall's flange and past it, and prints flat.
   const clip = (flange: number) => fitsBed([76, flange + 39, 8], bed)
-  if (mouldType === 'one-piece') {
-    const depth = Math.max(deep, box?.depth ?? 0)
+  if (mouldType === 'one-piece' || mouldType === 'two-part') {
+    // Two halves split at the widest place, each with walls like a one-piece mould's.
+    const seam = restingSeam(curve) * k
+    const half = Math.max(seam + m.plasterThickness, height * k - seam + m.galleryHeight)
+    const depth = Math.max(mouldType === 'two-part' ? half : deep, box?.depth ?? 0)
     return !fitsBed([across + 22, across / 2 + 10, depth + 11], bed) || !clip(depth)
   }
   const tall = Math.max(deep, box?.height ?? 0)

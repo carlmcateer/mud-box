@@ -33,7 +33,7 @@ export const HELP = {
 
   // Start
   'start.design': { title: 'Your design', body: 'Mud Box remembers your design in this browser. Save it as a file to keep a copy, or to open it on another computer.', docs: 'getting-started#save' },
-  'start.mouldType': { title: 'Kind of mould', body: 'One-piece is a single block of plaster, for a shape that widens all the way up and pulls straight out. The others split into two, three or four sides and a foot, so the pot can have a belly. More sides let bolder textures go.', clip: true, docs: 'getting-started#choose' },
+  'start.mouldType': { title: 'Kind of mould', body: 'One-piece is a single block of plaster, for a shape that widens all the way up and pulls straight out. Two-part is a top and a bottom, for a shape that gets wider and then narrower. The others split into two, three or four sides and a foot, so the pot can have a belly. More sides let bolder textures go.', clip: true, docs: 'getting-started#choose' },
   'start.printer': { title: 'Printer size', body: 'How big a piece your printer can make. It never changes the mould: it only warns you about pieces that will not fit.', docs: 'getting-started#printer' },
 
   // Form
@@ -88,6 +88,7 @@ export const HELP = {
   'attractor.outside': { title: 'Away from grow attractors', body: 'How much texture is left where no grow attractor reaches. 0 is smooth, 100 is full strength everywhere.', docs: 'texture#attractors' },
 
   // Mould
+  'mould.seam': { title: 'Seam', body: 'Where the top and bottom halves meet. The pot lets go if it is widest there, so the seam follows the widest place until you move it. Drag the line in the Profile view, or type its height.', clip: true, docs: 'mould#seam' },
   'mould.blockShape': { title: 'Block shape', body: 'The outside shape of the plaster. A box is easy to strap and stack; an octagon or round block uses less plaster and dries more evenly.', clip: true, docs: 'mould#block-shape' },
   'mould.boxSize': { title: 'Box size', body: 'Fit makes the smallest box for this design. S, M and L are fixed sizes, so the walls and clips you print can be used again for other designs.', clip: true, docs: 'mould#box-size' },
   'mould.plasterThickness': { title: 'Plaster thickness', body: 'Plaster beside the cup and under its foot. Thicker plaster takes in more water before it needs drying, but is heavier.', clip: true, docs: 'mould#thickness' },

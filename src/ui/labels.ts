@@ -28,6 +28,21 @@ const PIECE_LABEL: Record<string, string> = {
   'one-piece-label': 'Label',
   'one-piece-clip-jaw': 'Clip jaw',
   'one-piece-clip-handle': 'Clip handle',
+  'bottom-half-board': 'Bottom board',
+  'bottom-half-air-plug': 'Bottom air plug',
+  'bottom-half-wall': 'Bottom wall',
+  'bottom-half-label': 'Bottom label',
+  'bottom-half-clip-jaw': 'Bottom clip jaw',
+  'bottom-half-clip-handle': 'Bottom clip handle',
+  'top-half-board': 'Top board',
+  'top-half-well-plug': 'Top reservoir plug',
+  'top-half-wall': 'Top wall',
+  'top-half-label': 'Top label',
+  'top-half-clip-jaw': 'Top clip jaw',
+  'top-half-clip-handle': 'Top clip handle',
+  'half-wall': 'Wall',
+  'half-clip-jaw': 'Clip jaw',
+  'half-clip-handle': 'Clip handle',
 }
 export const pieceLabel = (name: string) => PIECE_LABEL[name] ?? name
 /** A piece's name on one or two lines, split where the longer line is shortest, so that names side by side don't run together. */
@@ -37,10 +52,11 @@ export function labelLines(label: string): string[] {
   const longest = (lines: string[]) => Math.max(...lines.map((l) => l.length))
   return splits.reduce((best, lines) => (longest(lines) < longest(best) ? lines : best), [label])
 }
-export const PART_LABEL: Record<PartName, string> = { 'side-a': 'Side A', 'side-b': 'Side B', 'side-c': 'Side C', 'side-d': 'Side D', foot: 'Foot', 'one-piece': 'Whole mould' }
+export const PART_LABEL: Record<PartName, string> = { 'side-a': 'Side A', 'side-b': 'Side B', 'side-c': 'Side C', 'side-d': 'Side D', foot: 'Foot', 'one-piece': 'Whole mould', 'bottom-half': 'Bottom half', 'top-half': 'Top half' }
 
 export function sharingNote(mouldType: MouldType, { sidesMatch, handled }: Pick<MouldResult, 'sidesMatch' | 'handled'>): string {
   if (mouldType === 'one-piece') return 'Let the plaster dry fully before casting.'
+  if (mouldType === 'two-part') return 'The two halves have their own boards. In a fixed box size they can share walls and clips if you pour one at a time: then print half as many.'
   const sides = sideCount(mouldType)
   const [count, fewer] = [['two', 'half as many'], ['three', 'a third as many'], ['four', 'a quarter as many']][sides - 2]
   if (!sidesMatch) return `${handled ? 'The handle' : 'The texture'} makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The foot has its own.`

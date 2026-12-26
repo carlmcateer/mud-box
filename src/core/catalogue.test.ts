@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadManifold, type ManifoldApi } from '../geom/manifold'
 import { capacityOf, FLUID_OUNCE, resizeToHold } from './capacity'
 import { betterMould, START_KINDS, startChoice, startHandle, startingFrom, startPoints, tooBigFor } from './catalogue'
-import { defaultFootRing, defaultPot, defaultProject, normalizeProject, PRESETS, sanitizePot } from './defaults'
+import { defaultFootRing, defaultMould, defaultPot, defaultProject, normalizeProject, PRESETS, sanitizePot } from './defaults'
 import { buildMould } from './mould'
 import { castPiece } from './piece'
 import { bedOf, fitsBed } from './printBed'
@@ -54,11 +54,16 @@ describe('the lists', () => {
     expect(startWith('cup-rounded-starting-cup').points).toEqual(PRESETS[0].points)
   })
   it('suggest the mould that suits', () => {
-    const better = (id: string, mouldType: MouldType) => betterMould(startChoice(id)!, mouldType)
+    const better = (id: string, mouldType: MouldType) => betterMould(startChoice(id)!, { ...defaultProject(), mouldType }, startWith(id).points)
     expect(better('mug-straight-standard', 'four-part')).toBe('three-part')
     expect(better('plate-coupe-side-plate', 'three-part')).toBe('one-piece')
     expect(better('moon-jar-round-small', 'one-piece')).toBe('three-part')
     expect(better('moon-jar-round-small', 'four-part')).toBeNull()
+    // A true ball needs a seam across it. Other shapes keep theirs, unless a level seam won't let them out.
+    for (const type of ['one-piece', 'three-part'] as const) expect(better('moon-jar-full-round-small', type)).toBe('two-part')
+    for (const id of ['moon-jar-full-round-small', 'moon-jar-round-small', 'cup-rounded-starting-cup']) expect(better(id, 'two-part'), id).toBeNull()
+    for (const id of ['vase-flared-neck-bud', 'vase-cylinder-bud']) expect(better(id, 'two-part'), id).toBe('three-part')
+    expect(better('bowl-round-cereal', 'two-part')).toBe('one-piece')
   })
 })
 
@@ -115,11 +120,11 @@ describe('what a pot holds', () => {
 const GROUPS: [string, string[]][] = [['drinking', ['Mug', 'Cup', 'Tumbler']], ['eating', ['Bowl', 'Plate', 'Candle jar']], ['keeping', ['Vase', 'Moon jar', 'Bottle', 'Planter']]]
 describe.each(GROUPS)('builds for %s', (_, kinds) => {
   it.each(ALL.filter((x) => kinds.includes(x.kind.name)).map((x) => [x.id, x.variation.suits] as const))('%s in a %s mould', (id, mouldType) => {
-    for (const type of mouldType === 'one-piece' ? (['one-piece', 'three-part'] as const) : ([mouldType] as const)) {
-      const project = normalizeProject({ ...defaultProject(), mouldType: type, pot: startWith(id) })
+    for (const type of mouldType === 'one-piece' ? (['one-piece', 'three-part'] as const) : betterMould({ ...startChoice(id)!, size: { ...startChoice(id)!.size, handle: undefined } }, { ...defaultProject(), mouldType: 'two-part' }, startWith(id).points) === null && mouldType !== 'two-part' ? ([mouldType, 'two-part'] as const) : ([mouldType] as const)) {
+      const project = normalizeProject({ ...defaultProject(), mouldType: type, pot: type === 'two-part' ? { ...startWith(id), handle: { ...startWith(id).handle, enabled: false } } : startWith(id), mould: defaultMould(type) })
       const result = buildMould(api, project, 0.5)
-      // A tiny cup's foot has no room for words in a mould it doesn't need.
-      expect(result.warnings.filter((w) => type === mouldType || !w.includes('plaster amounts')), type).toEqual([])
+      // A tiny cup's foot has no room for an air valve, nor for words in a mould it doesn't need.
+      expect(result.warnings.filter((w) => !w.includes('too small for the air release') && (type === mouldType || !w.includes('plaster amounts'))), type).toEqual([])
       // The marks in the list agree with the pieces, give or take 2 mm right at the edge.
       for (const bed of [180, 220, 256, 300, 'h2d'] as const) {
         const { most, height } = bedOf(bed)

@@ -23,6 +23,7 @@ In the **Assembled** view, press **Step by step**, then **play**, to watch the w
    [relief cuts](./parts#relief-cuts), which is drawn bigger than it is so that you can see it.
    If a board has an [air valve](./parts#air-release), a blow gun lifts the plaster off instead.
 4. A rasp takes the back down flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.
+   A two-part mould's [reservoir plug](./mould#seam) comes out before the clips.
 5. The mould is cut away so you can see inside. Slip is poured in, the wall builds up, and the rest is tipped out into a tub.
 6. A potter's rib trims the spare clay out of the slip well, down to the rim of the pot.
 7. The mould opens, and the pot is left. A part that would catch turns red, as in the [Preview](#release).
@@ -55,7 +56,7 @@ the pot comes out with a square rim, for you to round with a sponge or a knife.
 Press **play** to watch the mould come off in the order it really comes apart, or drag the slider to look at any moment.
 
 If a part would catch on the pot, the **whole part turns red** as soon as it moves, and the line under the slider names it. The red
-patches on the pot show where it catches. In a one-piece mould it is the pot that moves, so the pot turns red. See
+patches on the pot show where it catches. In a one-piece mould, and the bottom half of a two-part, it is the pot that moves, so the pot turns red. See
 [Letting go of the mould](./texture#release) for what to change.
 
 This checks the shape only. Plaster can still hold on if it is wet, or if the pot hasn't dried enough to shrink away.

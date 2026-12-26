@@ -2,6 +2,18 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.9.0 · 26 December 2026 {#v0-9-0}
+
+- **Two-part moulds** are a new kind, under **Start**: a top half and a bottom half, split across the pot. They suit shapes that get wider and then narrower
+  once, such as round cups, moon jars and closed bowls. There is no seam up the sides to clean off, and there are fewer pieces to print: 16 for the starting cup,
+  against 21 for a three-part mould. See [Seam](./mould#seam).
+- **You can move the seam.** It follows the pot's widest place until you drag it in the Profile view, or type its height in the **Mould** tab. Anything that would catch
+  turns red.
+- **A loose plug makes the reservoir** in the top half. You pull it out before the walls, and the opening it leaves lets you push the plaster off its board.
+- **Moon jar** has a new variation, **Full round**: a true ball, which only a two-part mould can print without supports.
+- The other kinds of mould haven't changed, so there is nothing to print again.
+- Two-part moulds are still to be tested with a real pour. Print the top half's board and the reservoir plug first, and check that the plug holds and pulls out.
+
 ## 0.8.0 · 26 December 2026 {#v0-8-0}
 
 - **Choose what to make, then its size.** Two lists at the top of the **Form** tab replace the five presets: ten kinds of thing, from mugs and cups to

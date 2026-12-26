@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
-import { BAND_COUNT, rubberBands } from '../core/bands'
+import { rubberBands } from '../core/bands'
 import { sideCount } from '../core/defaults'
 import { bucketLitres, formatBucket, formatWeight, mixes } from '../core/plaster'
 import { castScale, firedOutline } from '../core/pot'
@@ -20,7 +20,7 @@ const LINE = rgb(0.87, 0.85, 0.82)
 const PALE = rgb(0.95, 0.96, 0.97)
 const WARM = rgb(0.996, 0.957, 0.914)
 
-const KIND: Record<MouldType, string> = { 'one-piece': 'One-piece', 'three-part': 'Three-part: two sides and a foot', 'four-part': 'Four-part: three sides and a foot', 'five-part': 'Five-part: four sides and a foot' }
+const KIND: Record<MouldType, string> = { 'one-piece': 'One-piece', 'two-part': 'Two-part: a bottom half and a top half', 'three-part': 'Three-part: two sides and a foot', 'four-part': 'Four-part: three sides and a foot', 'five-part': 'Five-part: four sides and a foot' }
 
 /** How long after the plaster goes in each stage ends, minutes. Roughly: it depends on the plaster, the water and the mixing. */
 const TIMELINE: { label: string; until: number }[] = [
@@ -213,6 +213,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   const { mould, plaster: settings, shrinkagePercent } = project
   const { units, extraPercent, waterRatio } = settings
   const onePiece = project.mouldType === 'one-piece'
+  const twoPart = project.mouldType === 'two-part'
   const inset = mould.footStyle === 'inset'
   const many = ['', '', 'two', 'three', 'four'][sideCount(project.mouldType)] ?? ''
   const air = result.pieces.some((p) => p.kind === 'plug')
@@ -255,7 +256,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'A stick blender, or a drill with a mixing paddle',
     'A dust mask and gloves',
     'A rasp or coarse sandpaper',
-    ...(bands ? [`${BAND_COUNT} strong rubber bands, diameter ${length(bands.diameter)} before stretching. Anything from ${length(bands.range[0])} to ${length(bands.range[1])} will do. If they are sold by length, look for ${length(Math.round((bands.diameter * Math.PI) / 10) * 5)}, laid flat`] : []),
+    ...(bands ? [`${bands.count} strong rubber bands, diameter ${length(bands.diameter)} before stretching. Anything from ${length(bands.range[0])} to ${length(bands.range[1])} will do. If they are sold by length, look for ${length(Math.round((bands.diameter * Math.PI) / 10) * 5)}, laid flat`] : []),
     'Casting slip',
   ])
 
@@ -269,8 +270,9 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Fit the walls.|Push two walls onto the board, one from each side, until they click. The V round the board fits into the walls on every side, and the tongue on the end of each wall goes into the groove in the other.',
     'Add the clips.|Slide a clip down each rail until its top rests on the wall.',
     ...(label ? ['Add the label.|Drop it into the holder on the outside of a wall. It says how much plaster and water that box takes.'] : []),
-    ...(air ? [`Seal the air valve.|Smear the loose plug and its seat ${onePiece ? 'in the board' : 'in the foot board'} with petroleum jelly and press it in flush. It should stay put when you tip the board.`] : []),
-    'Apply mould release.|Coat every face the plaster will touch: the board, the shape on it and the inside of the walls. Without it, the plaster grips the plastic.',
+    ...(air ? [`Seal the air valve.|Smear the loose plug and its seat ${onePiece ? 'in the board' : twoPart ? 'in the bottom half’s board' : 'in the foot board'} with petroleum jelly and press it in flush. It should stay put when you tip the board.`] : []),
+    ...(twoPart ? ['Put in the reservoir plug.|Push its stem into the hole in the rim on the top half’s board, until it sits flat on the rim all round. It should stay put when you tip the board.'] : []),
+    'Apply mould release.|Coat every face the plaster will touch: the board, the shape on it, any plug and the inside of the walls. Without it, the plaster grips the plastic.',
     'Set it level.|Stand the box on a flat, level bench that you can tap, with something under it to catch drips.',
   ])
 
@@ -287,7 +289,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Let it soak for 3 minutes.|Don’t stir yet. Tap the bucket to bring up air. It is ready when no dry plaster is left on top.',
     'Mix for 2 to 3 minutes.|Keep the blender or paddle under the surface so that it doesn’t draw in air. Mixing starts it setting, so have your box ready.',
     'Skim off the bubbles.|Finish by stirring slowly, then lift off any froth.',
-    'Pour when it turns creamy.|Pour slowly into one corner and let it rise round the shape, up to the top of the walls.',
+    'Pour when it turns creamy.|Pour slowly into one corner and let it rise round the shape, up to the top of the walls.' + (twoPart ? ' The top of the reservoir plug stays clear of it.' : ''),
     'Tap the bench.|This levels the plaster and brings up the last bubbles. Then leave it alone.',
     'Clean up.|Let what is left set in the bucket, then flex it out into the bin.',
   ])
@@ -300,29 +302,32 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.pictures([{ image: images.strip, caption: 'Clips up first, then the walls sideways' }, { image: images.lift, caption: 'The plaster comes off its board' }])
   s.note('Wait until the plaster has got hot and then cooled until it is barely warm. Don’t move it while it is heating up, because it can crack. The plastic also goes soft when it is hot.')
   s.steps([
+    ...(twoPart ? ['Pull out the reservoir plug.|Pull it straight up out of the top half, before you touch the walls. Don’t twist it.'] : []),
     'Pull the clips up.|Use both hands on the handle.',
     'Spread the walls.|Push the key on the end of a clip handle into the slots in each seam and turn it gently.',
     'Pull the walls off sideways.|They hook over the bevelled edge of the plaster, so they won’t lift.',
     ...(endPlugs ? ['Take the end plugs out.|Pinch the web in the middle of each one and pull it straight out. The boards can’t flex until you do.'] : []),
-    `Lift the plaster off its board.|${!onePiece && mould.hollowBoards ? 'Turn it over, put your fingers in the holes in the back of a side board, and squeeze the two bars together.' : mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
+    `Lift the plaster off its board.|${twoPart ? `For the top half, turn it over and push the shape and its board out with your thumbs, through the opening the plug left. ${air ? 'If the bottom half grips, use the air valve.' : 'If the bottom half grips, tap the board and ease it off a little at a time.'}` : !onePiece && mould.hollowBoards ? 'Turn it over, put your fingers in the holes in the back of a side board, and squeeze the two bars together.' : mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
     ...(handled ? ['Take out the half handles.|They stay in the plaster when the boards come off. Lift each one straight out by its base. Don’t twist it.'] : []),
     `Sand the back flat.|Take the raised part down to the edge of the bevel${onePiece ? '' : ' on every piece'}. Round any sharp edges a little, but not where the plaster meets the pot.`,
     'Let it dry.|Stand it on edge with air all round it for several days, until it stops getting lighter. Don’t use strong heat, which weakens plaster. A damp mould won’t draw water out of the slip.',
   ])
-  if (air) s.note(`Using the air valve: take the walls off first and wear eye protection. Lay the block on something soft, facing away from everyone. Press the rubber tip into the socket under ${onePiece ? 'the board' : 'the foot board'} and give short bursts. Start at 5 psi and never go above 15 psi.`, true)
+  if (air) s.note(`Using the air valve: take the walls off first and wear eye protection. Lay the block on something soft, facing away from everyone. Press the rubber tip into the socket under ${onePiece ? 'the board' : twoPart ? 'the bottom half’s board' : 'the foot board'} and give short bursts. Start at 5 psi and never go above 15 psi.`, true)
 
   // --- 4. The first pot.
   s.heading(onePiece ? '4. Cast your first pot' : '4. Close the mould and cast', 480)
-  s.pictures([...(onePiece ? [] : [{ image: images.close, caption: 'The mould closes round the foot' }]), { image: images.slip, caption: 'Fill it past the rim, into the slip well' }])
+  s.pictures([...(onePiece ? [] : [{ image: images.close, caption: twoPart ? 'The top half goes on the bottom half' : 'The mould closes round the foot' }]), { image: images.slip, caption: 'Fill it past the rim, into the slip well' }])
   s.steps([
     ...(onePiece
       ? ['Turn the mould over.|The opening goes at the top.']
+      : twoPart
+      ? ['Close the mould.|Stand the bottom half on the bench with its opening up, and lower the top half onto it. One of the four keys is the other way up from the rest, so it only fits one way round.', `Strap it tightly.|Put two rubber bands${bands ? ` (diameter ${length(bands.diameter)})` : ''} over the top and under the bottom, one on each side of the opening.`]
       : [inset ? `Close the mould.|Close the ${many} sides round the foot, so that their ridge sits in its groove. The raised keys fit the hollows in the next side.` : `Close the mould.|Stand the ${many} sides on the foot. The raised keys fit the hollows in the next side.`, `Strap it tightly.|Put a rubber band${bands ? ` (diameter ${length(bands.diameter)})` : ''} round it near the top, the middle and the bottom.`]),
     'Pour in the slip.|Fill the mould without stopping, past the rim and into the slip well.',
     'Wait for the wall to build up.|Look at the edge of the slip to see how thick it is. Top it up if the level drops near the rim.',
     'Pour the slip out.|Tip it slowly, then leave the mould upside down to drain.',
-    'Trim the rim.|When the clay has firmed up, cut the spare clay away along the ledge.',
-    `Take the pot out.|${handled ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
+    `Trim the rim.|When the clay has firmed up, cut the spare clay away along the ledge.${twoPart ? ' Do this before you open the mould, or the spare clay will hold the top half on.' : ''}`,
+    `Take the pot out.|${handled ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : twoPart ? ' Take the straps off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
     'Dry the mould again.|Let it dry out before the next pot.',
   ])
   s.pictures([{ image: images.drain, caption: 'Pour out the rest' }, { image: images.trim, caption: 'Trim the spare clay off the rim' }])

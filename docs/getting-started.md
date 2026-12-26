@@ -24,10 +24,12 @@ In **Start**, pick **One-piece**. For now, ignore a warning about the shape: you
 
 <Clip id="tour.start" caption="Choose the kind of mould, then your printer size." wide />
 
-<Clip id="start.mouldType" caption="One-piece, three-part, four-part and five-part moulds." />
+<Clip id="start.mouldType" caption="One-piece, two-part, three-part, four-part and five-part moulds." />
 
 - **One-piece** is a single block of plaster. The pot widens all the way up to the rim, so it pulls straight
   out. There is less to print and nothing to line up, so it makes a good first test.
+- **Two-part** splits across the pot, into a top and a bottom. It suits round shapes that get wider and then narrower once. You can move the
+  [seam](./mould#seam).
 - **Three-part** splits into two sides and a foot. The cup can be wider in the middle than at the rim.
 - **Four-part** and **five-part** have three or four sides and a foot. They let bolder [textures](./texture#release) go,
   but there is more to print and pour. The sides are all the same piece, on a bigger board. Their walls and clips are the same as a

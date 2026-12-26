@@ -4,7 +4,8 @@ The **Profile** view shows the pot from the side, cut down the middle. You draw 
 line turned round the middle. Everything is at its fired size, in mm.
 
 The dashed grey outline is the pot's size in the mould. If you chose a fixed box size, the dashed red line is its plaster
-block. In a one-piece mould, any part of the line that leans in is red: the plaster would hold the pot there.
+block. In a one-piece mould, any part of the line that leans in is red: the plaster would hold the pot there. In a two-part mould you can also drag the
+[seam](./mould#seam), and whatever would catch above or below it is red.
 
 <Clip id="tour.points" caption="Drag a point, add one, and type its exact place." wide />
 

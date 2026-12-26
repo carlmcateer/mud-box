@@ -213,8 +213,8 @@ export interface PotDesign {
 /** A pot drawn as a profile, or one of the two built-in cups that older designs use. */
 export type PotSource = 'test-cup' | 'profile'
 
-/** One block for a cup that pulls straight out, or two, three or four matching sides plus a foot. */
-export type MouldType = 'one-piece' | 'three-part' | 'four-part' | 'five-part'
+/** One block for a cup that pulls straight out, a top and a bottom half split across the pot, or two, three or four matching sides plus a foot. */
+export type MouldType = 'one-piece' | 'two-part' | 'three-part' | 'four-part' | 'five-part'
 
 /**
  * Where a three-part mould's foot goes: a slab under the two sides, the same size as them, or a round plug inside them
@@ -307,6 +307,8 @@ export interface Project {
   /** The built-in cup for the one-piece mould. */
   taperedCup: TaperedCupParams
   mould: MouldSettings
+  /** How high up the pot a two-part mould splits, fired mm. Null follows the pot's widest place. */
+  seamHeight: number | null
   plaster: PlasterSettings
   /** Lines to draw by in the Profile view. */
   guides: Guide[]
@@ -318,7 +320,7 @@ export interface MeshArrays {
   indices: Uint32Array
 }
 
-export type PartName = 'side-a' | 'side-b' | 'side-c' | 'side-d' | 'foot' | 'one-piece'
+export type PartName = 'side-a' | 'side-b' | 'side-c' | 'side-d' | 'foot' | 'one-piece' | 'bottom-half' | 'top-half'
 
 export interface MouldPartResult {
   name: PartName
@@ -334,7 +336,7 @@ export interface MouldPartResult {
   hollow: boolean
 }
 
-export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'cup-handle' | 'label'
+export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'well-plug' | 'cup-handle' | 'label'
 
 /** One printable PLA piece. */
 export interface PieceResult {
@@ -374,5 +376,7 @@ export interface MouldResult {
   handled: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */
   draftAngle: number | null
+  /** Where a two-part mould splits, cast mm up the pot. */
+  seam: number | null
   warnings: string[]
 }

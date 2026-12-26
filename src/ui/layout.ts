@@ -15,6 +15,7 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'loc
   handle: '#c97b2a',
   plug: '#d9534f',
   'end-plug': '#5fae8b',
+  'well-plug': '#5fae8b',
   'cup-handle': '#9a7fd1',
   label: '#f2c14e',
   shape: '#c2410c',
@@ -26,6 +27,9 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'loc
 /** How far each part is pulled away from the cup in the plaster and assembled views, mm: sides the way they come off. */
 export function explode(result: MouldResult, name: PartName, by = 40): [number, number, number] {
   if (name === 'foot') return [0, 0, -70]
+  // Two halves, apart by twice that.
+  if (name === 'bottom-half') return [0, 0, -by]
+  if (name === 'top-half') return [0, 0, by]
   const sides = result.parts.filter((p) => p.name.startsWith('side-'))
   const angle = sideAngle(sides.findIndex((p) => p.name === name), sides.length)
   return [by * Math.cos(angle), by * Math.sin(angle), 0]
@@ -127,6 +131,32 @@ export function releaseLayout(result: MouldResult, piece: MeshArrays | null, foo
       fitKey: 'release-one-piece',
     }
   }
+  if (result.seam !== null) {
+    // The spare clay has been trimmed out of the slip well, or that would hold the top half on.
+    const seam = result.seam
+    const [bottom, top] = result.parts
+    const [topOff, potOut] = [cup - seam + 45, seam + 15]
+    // It stands on the ground.
+    const ground = -bottom.plaster.positions.reduce((m, v, i) => (i % 3 === 2 ? Math.min(m, v) : m), 0)
+    const high = ground + heightOf(top.plaster) + topOff + potOut
+    const steps = [{ label: 'The top half lifts off', from: 0.05, to: 0.5 }, { label: 'The pot lifts out', from: 0.5, to: 0.95 }]
+    return {
+      steps,
+      at: (t) => {
+        const [a, b] = steps.map((s) => smooth((t - s.from) / (s.to - s.from)))
+        const at: Item['position'] = [0, 0, ground + potOut * b]
+        return [
+          { key: bottom.name, mesh: bottom.plaster, color: COLORS.plaster, opacity: 1, position: [0, 0, ground], what: 'plaster' },
+          { key: top.name, mesh: top.plaster, color: catches('top-half') && a > 0 ? COLORS.locking : COLORS.plaster, opacity: 1, position: [0, 0, ground + topOff * a + potOut * b], what: 'plaster' },
+          { key: 'cup', mesh: pot, color: catches('bottom-half') && b > 0 ? COLORS.locking : potColor, opacity: 1, position: at, what: 'shape' },
+          ...patches(at),
+        ]
+      },
+      center: [0, 0, high * 0.42],
+      size: Math.max((high + 40) * TALL * 1.1, 2 * reachOf(bottom.plaster)),
+      fitKey: 'release-two-part',
+    }
+  }
   const footStep = { label: 'The foot comes off', from: footInset ? 0.62 : 0.05, to: footInset ? 0.95 : 0.38 }
   const sideStep = { label: 'The sides pull away', from: footInset ? 0.05 : 0.38, to: footInset ? 0.62 : 0.95 }
   const out = plainReachOf(result.shape) + 25
@@ -175,7 +205,8 @@ export function layoutView(result: MouldResult, view: LayoutMode, bed: BedSize =
   if (view === 'pieces') {
     // As printed: one of each distinct piece, with the foot's in a row of their own in front. Each row's front edges line
     // up, with the names on the ground along them.
-    const rows = [result.pieces.filter((p) => !p.name.startsWith('foot-')), result.pieces.filter((p) => p.name.startsWith('foot-'))].filter((r) => r.length > 0)
+    const inFront = (p: { name: string }) => p.name.startsWith('foot-') || p.name.startsWith('top-half-')
+    const rows = [result.pieces.filter((p) => !inFront(p)), result.pieces.filter(inFront)].filter((r) => r.length > 0)
     const named = rows.map((row) => row.map((p) => {
       const lines = labelLines(pieceLabel(p.name))
       return { p, lines, wide: Math.max(p.size[0], ...lines.map((l) => l.length * NAME.letter)) }
@@ -219,6 +250,24 @@ export function layoutView(result: MouldResult, view: LayoutMode, bed: BedSize =
       size: Math.max(Math.max(boardWidth, boardLength) * 1.7, boardHeight * (withPieces ? 1.9 : 2.8) * TALL),
       fitKey: `one-piece-${view}`,
     }
+  }
+  if (result.seam !== null) {
+    // One above the other, with the pot between them, and as far apart as it takes to see it.
+    const [bottom, top] = result.parts
+    const cup = heightOf(result.shape)
+    const by = (withPieces ? 45 : cup * 0.55 + 10) * open
+    const items: Item[] = potItems(result, 0.85, [0, 0, 0])
+    if (withPieces) items.length = 0
+    for (const p of [bottom, top]) {
+      const position = explode(result, p.name, by)
+      items.push({ key: p.name, mesh: withPieces ? p.poured : p.plaster, color: COLORS.plaster, opacity: 1, position, what: 'plaster' })
+      if (withPieces) result.assembly.filter((x) => x.side === p.name).forEach((x, i) => items.push({ key: `${p.name}-${i}`, mesh: x.mesh, color: COLORS[x.kind], opacity: x.kind === 'wall' ? 0.35 : 1, position, what: x.kind }))
+    }
+    const wide = 2 * reachOf(bottom.poured)
+    const [low, high] = [result.parts.reduce((least, p) => p.plaster.positions.reduce((m, v, i) => (i % 3 === 2 ? Math.min(m, v) : m), least), 0) - by, heightOf(top.poured) + by]
+    // Standing on the ground, not half under it.
+    const ground = -Math.min(...items.map((x) => x.mesh.positions.reduce((m, v, i) => (i % 3 === 2 ? Math.min(m, v) : m), Infinity) + x.position[2]), low)
+    return { items: items.map((x) => ({ ...x, position: [x.position[0], x.position[1], x.position[2] + ground] })), center: [0, 0, ground + (low + high) / 2], size: Math.max(wide * (withPieces ? 1.9 : 1.5), (high - low + 30) * TALL * 1.25), fitKey: `two-part-${view}` }
   }
   // Frame on the board: its print size is (width, length, …) and the cup stands in the middle of its length.
   const [boardW, boardL, boardH] = result.pieces[0].size

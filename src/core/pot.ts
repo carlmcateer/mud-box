@@ -5,6 +5,7 @@ import { buildProfile, outlineNodes, outlinePoints, radiusAt, thin, type Profile
 import { cupProfile, footRecess, maxRadius, taperedProfile, type Profile } from './shape'
 import { edgeWeight, goesInward, textureReach } from './textures'
 import { makeWall, type Wall } from './wall'
+import { aboveSeam, belowSeam, seamAt, withPointAt } from './seam'
 import type { ControlPoint, CupHandle, FootRingPoint, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings } from './types'
 
 /** How much bigger the mould's cavity is than the fired pot. */
@@ -15,6 +16,8 @@ const OUTLINE_TOLERANCE = 0.02
 
 /** The pot as the mould builders need it. */
 export interface CastPot {
+  /** Where a two-part mould splits, cast mm up. The wall has a row exactly there. */
+  seam?: number
   /** The outer wall, foot to rim. */
   wall: Wall
   footDiameter: number
@@ -117,14 +120,16 @@ const distinct = (curve: Profile) => curve.filter(([r, z], i, all) => i === 0 ||
  * The pot at its size in the mould. This is the only place shrinkage is applied: the project holds fired sizes, and
  * everything built from what this returns is in cast mm. The mould's own settings are never scaled.
  */
-export function castPot(project: Pick<Project, 'mouldType' | 'potSource' | 'pot' | 'shape' | 'taperedCup' | 'shrinkagePercent'>, detail = 1): CastPot {
+export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'potSource' | 'pot' | 'shape' | 'taperedCup' | 'shrinkagePercent'>, detail = 1): CastPot {
   const k = castScale(project.shrinkagePercent)
   if (project.potSource === 'test-cup') {
     const scaled = <T extends TestCupParams | TaperedCupParams>(cup: T) => Object.fromEntries(Object.entries(cup).map(([key, mm]) => [key, mm * k])) as unknown as T
     const shape = scaled(project.shape)
     const onePiece = project.mouldType === 'one-piece'
+    const plain = onePiece ? taperedProfile(scaled(project.taperedCup)) : cupProfile(shape)
+    const seam = project.mouldType === 'two-part' ? seamOf(project) * k : undefined
     // The built-in tapered cup has a flat foot.
-    return { wall: makeWall(onePiece ? taperedProfile(scaled(project.taperedCup)) : cupProfile(shape)), footDiameter: shape.footDiameter, recess: onePiece ? [] : footRecess(shape), footRingCut: false, footRingStraightened: false }
+    return { ...(seam === undefined ? {} : { seam }), wall: makeWall(seam === undefined ? plain : withPointAt(plain, seam)), footDiameter: shape.footDiameter, recess: onePiece ? [] : footRecess(shape), footRingCut: false, footRingStraightened: false }
   }
   const table = buildProfile(project.pot.points)
   if (!table.rises) throw new Error(FOLDED)
@@ -133,8 +138,12 @@ export function castPot(project: Pick<Project, 'mouldType' | 'potSource' | 'pot'
   // Points on top of each other have no direction, so they'd upset the slope checks.
   const cast = (curve: Profile) => thin(distinct(curve).map(([r, z]) => [r * k, z * k]), OUTLINE_TOLERANCE)
   const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, sides: sideCount(project.mouldType), ...(castsHandle(project) ? { joins: handleJoins(project.pot) } : {}) }
+  const split = project.mouldType === 'two-part' ? seamAt(project.seamHeight, table.curve) : null
+  // Each half is thinned by itself, so that the seam stays exactly on the outline.
+  const outline = split === null ? cast(table.curve) : [...cast(belowSeam(table.curve, split)), ...cast(aboveSeam(table.curve, split)).slice(1)]
   return {
-    wall: makeWall(cast(table.curve), { texture, twist: project.pot.twist, pot, scale: k }, detail),
+    ...(split === null ? {} : { seam: split * k }),
+    wall: makeWall(outline, { texture, twist: project.pot.twist, pot, scale: k }, detail),
     footDiameter: 2 * table.curve[0][0] * k,
     recess: ring.curve.length > 0 ? cast(ring.curve).reverse() : [],
     footRingCut: ring.cut,
@@ -149,11 +158,15 @@ export function firedOutline(project: Pick<Project, 'mouldType' | 'potSource' | 
   return { curve, height: curve[curve.length - 1][1], maxRadius: maxRadius(curve), rises: true }
 }
 
+/** Where a two-part mould of this design splits, fired mm up. */
+export const seamOf = (project: Parameters<typeof firedOutline>[0] & Pick<Project, 'seamHeight'>) => seamAt(project.seamHeight, firedOutline(project).curve)
+
 /** The plaster round the pot in the fixed box size chosen, seen from the front, in cast mm. Null when it is made to fit. */
-export function fixedBoxOutline(mouldType: Project['mouldType'], m: Project['mould'], castHeight: number): { halfWidth: number; bottom: number; top: number } | null {
+export function fixedBoxOutline(mouldType: Project['mouldType'], m: Project['mould'], castHeight: number, castSeam = 0): { halfWidth: number; bottom: number; top: number } | null {
   const box = BOX_SIZES.find((b) => b.name === m.boxSize)
   if (!box) return null
   if (mouldType === 'one-piece') return { halfWidth: box.width / 2, bottom: castHeight + m.galleryHeight - box.depth, top: castHeight + m.galleryHeight }
+  if (mouldType === 'two-part') return { halfWidth: box.width / 2, bottom: castSeam - box.depth, top: castSeam + box.depth }
   const bottom = m.footStyle === 'inset' ? -m.plasterThickness : -FOOT.discHeight
   return { halfWidth: box.width / 2, bottom, top: bottom + box.height }
 }

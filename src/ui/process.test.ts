@@ -27,7 +27,7 @@ const overlap = (a: Actor, b: Actor) => placed(a).intersect(placed(b)).volume()
 function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean } = {}) {
   const d = defaultProject()
   const pot = { ...d.pot, handle: { ...d.pot.handle, enabled: !!more.handle }, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
-  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, airRelease: more.airRelease ?? mouldType === 'one-piece' } })
+  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, airRelease: more.airRelease ?? (mouldType === 'one-piece' || mouldType === 'two-part'), ...(mouldType === 'two-part' ? { reliefCutCount: 0 } : {}) } })
   const result = buildMould(api, project)
   const cast = castPiece(api, project, 5, 2, result.cavity)
   return { result, cast, process: processLayout(result, cast, footStyle === 'inset') }
@@ -42,7 +42,7 @@ const moment = (p: Process, label: RegExp, u: number) => {
 const seen = (x: { actors: Actor[] }, what: Actor['what'], part?: string) => x.actors.filter((a) => a.what === what && a.opacity > 0 && (!part || a.part === part))
 
 describe('casting', () => {
-  it.each([['three-part', 0, false], ['one-piece', 0, false], ['four-part', 2, false], ['three-part', 0, true]] as const)('fills a %s mould with the pot, the spare clay and the liquid, and nothing twice (texture %s, handle %s)', (kind, amplitude, handle) => {
+  it.each([['three-part', 0, false], ['one-piece', 0, false], ['four-part', 2, false], ['three-part', 0, true], ['two-part', 0, false]] as const)('fills a %s mould with the pot, the spare clay and the liquid, and nothing twice (texture %s, handle %s)', (kind, amplitude, handle) => {
     const { result, cast } = make(kind, 'outside', { amplitude, handle })
     const [cavity, piece, slip] = [result.cavity, cast.piece, cast.slip!].map(solid)
     expect(cast.spare).toHaveLength(24)
@@ -59,7 +59,7 @@ describe('casting', () => {
   })
 })
 
-describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside'], ['three-part', 'inset', 'with a handle'], ['three-part', 'outside', 'with a handle']] as const)('step by step: %s, %s foot %s', (kind, foot, more?: string) => {
+describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside'], ['three-part', 'inset', 'with a handle'], ['three-part', 'outside', 'with a handle']] as const)('step by step: %s, %s foot %s', (kind, foot, more?: string) => {
   it('goes through every step with the same cast of things, and never jumps', () => {
     const { process } = make(kind, foot, { handle: !!more })
     expect(process.steps[0].from).toBe(0)
@@ -177,7 +177,9 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     const closed = moment(process, /^Wait/, 1)
     const parts = [...seen(closed, 'plaster'), ...seen(closed, 'shape'), ...seen(closed, 'slip')]
     const floor = Math.min(...parts.map((a) => placed(a).boundingBox().min[2]))
-    expect(floor).toBeCloseTo(0, 2)
+    // Two halves stand on the bands that go under them.
+    expect(floor).toBeCloseTo(kind === 'two-part' ? 7 : 0, 2)
+    for (const a of seen(closed, 'band')) if (kind === 'two-part') expect(placed(a).boundingBox().min[2]).toBeGreaterThan(0)
     parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(60)))
     const end = process.at(1)
     expect(end.actors.filter((a) => a.opacity > 0).map((a) => a.key)).toEqual(['pot'])
@@ -218,6 +220,40 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     expect(seen(moment(process, /^Trim/, 0.1), 'spare')).toHaveLength(24)
     expect(seen(moment(process, /^Trim/, 1), 'spare')).toEqual([])
     expect(seen(moment(process, /^Trim/, 1), 'shape')).toHaveLength(1)
+  })
+})
+
+describe('two halves, step by step', () => {
+  it('hold the reservoir plug while the plaster is poured, and let it out before the walls', () => {
+    const { process } = make('two-part')
+    const plug = (label: RegExp, u: number) => seen(moment(process, label, u), 'well-plug')
+    const poured = moment(process, /^Let it set/, 0.5)
+    for (const x of [...seen(poured, 'plaster', 'top-half'), ...seen(poured, 'wall', 'top-half')]) expect(overlap(plug(/^Let it set/, 0.5)[0], x)).toBeLessThan(0.5)
+    for (const u of [0.2, 0.4, 0.6]) for (const x of [...seen(moment(process, /^Pull the reservoir/, u), 'plaster', 'top-half'), ...seen(moment(process, /^Pull the reservoir/, u), 'wall', 'top-half')]) expect(overlap(plug(/^Pull the reservoir/, u)[0], x)).toBeLessThan(0.5)
+    expect(plug(/^Pull the clips/, 0.1)).toEqual([])
+  })
+  it('close and open without going through each other, the pot or the bands', () => {
+    const { process } = make('two-part')
+    for (const u of [0.1, 0.2, 0.28, 0.36, 0.44, 0.5, 0.6, 0.7, 0.78, 0.85, 0.95]) {
+      const [low, high] = ['bottom-half', 'top-half'].map((part) => seen(moment(process, /^Close/, u), 'plaster', part)[0])
+      expect(overlap(low, high), `closing at ${u}`).toBeLessThan(1)
+    }
+    for (const u of [0.3, 0.4, 0.5, 0.58, 0.64, 0.72, 0.8, 0.88]) {
+      const now = moment(process, /open the mould/, u)
+      const all = [...seen(now, 'plaster'), ...seen(now, 'shape')]
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b), `${a.key} in ${b.key}, opening at ${u}`).toBeLessThan(60)))
+    }
+    const banded = moment(process, /^Put rubber/, 1)
+    expect(seen(banded, 'band')).toHaveLength(2)
+    for (const b of seen(banded, 'band')) for (const p of seen(banded, 'plaster')) expect(overlap(b, p)).toBeLessThan(1)
+  })
+  it('turn red where they would catch', () => {
+    const d = defaultProject()
+    const result = buildMould(api, normalizeProject({ ...d, mouldType: 'two-part', seamHeight: 20 }))
+    const process = processLayout(result, null, false)
+    const red = (u: number) => moment(process, /open the mould/, u).actors.filter((a) => a.color === COLORS.locking && a.opacity > 0).map((a) => a.key)
+    expect(red(0.2)).toEqual([])
+    expect(red(0.5)).toEqual(['top-half-plaster'])
   })
 })
 

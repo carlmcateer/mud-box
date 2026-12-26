@@ -92,6 +92,8 @@ slope is shown under the sizes, and Mud Box warns you if it is too small. The bu
 
 **Foot edge radius** (built-in cup, Advanced) rounds the edge between the wall and the foot.
 
+A two-part mould lets go of a pot that is widest at the [seam](./mould#seam) and gets narrower above and below it.
+
 ## Foot ring {#foot-ring}
 
 The ring the pot stands on, with a hollow inside it. It is on for new designs, in every kind of mould. Turn **Foot ring**
