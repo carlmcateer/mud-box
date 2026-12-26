@@ -3,6 +3,25 @@
 The **Form** tab sets the shape of the pot and the space for slip above it. All sizes are of the *outside* of the
 finished pot, after firing.
 
+## Start from {#presets}
+
+Two lists at the top of the tab give you something to begin with:
+
+1. **What are you making?** Mug, cup, tumbler, bowl, plate, vase, moon jar, bottle, candle jar or planter.
+2. **Size**: the usual sizes, in one or more variations. Cups go by what they [hold](#capacity), in oz and ml. Plates and planters go by their
+   width, and vases by their height.
+
+<Clip id="form.presets" caption="The ten kinds, each at its usual size." />
+
+- Choosing one **replaces your shape**. Undo brings it back. Your texture, twist, foot ring, shrinkage and mould settings stay.
+- A **mug** comes with a [handle](./handles), sized to suit. If you have changed the handle, yours is kept.
+- Once you change the shape, the size says **Your own shape**.
+- Mud Box says so when another kind of [mould](./getting-started#choose) suits the shape better, with a button to change to it.
+- **Too big** marks the sizes whose box won't fit the bed you chose in **Start**. The box is about 80 mm wider than
+  the pot, and the pot is made bigger for shrinkage. On a 256 mm bed that leaves room for a pot about 145 mm across. You can still choose a bigger one.
+
+Mug, coffee cup, plate, bowl, candle jar and moon jar sizes follow what shops and museums list. The others are our own.
+
 ## Size {#size}
 
 **Height** is the whole height of the pot, and **max diameter** is its widest point. Changing one scales the shape that
@@ -13,12 +32,16 @@ stays in the mould.
 
 <Clip id="pot.height" caption="The mould grows with the cup." />
 
-## Presets {#presets}
+## Holds {#capacity}
 
-Presets replace the shape with a ready-made one. **Tumbler** and **Bowl** widen all the way up, so they suit either kind
-of mould. **Cup**, **Vase** and **Bottle** need a mould with sides.
+**Holds** is how much the finished pot takes with a tenth of its height left empty. That is how shop mugs are named: an "11 oz" mug holds about
+12½ oz to the brim. The line below gives both. Ounces are US fluid ounces.
 
-<Clip id="form.presets" caption="The five presets." />
+Type another amount, and the whole shape scales until it holds that much.
+
+It depends on how thick the clay is, so set **Wall thickness** in the [Preview](./review-and-export#finished-piece) to what you usually cast. The sizes in
+the list are worked out for that thickness when you choose one. If you change the thickness later, choose the size again. The space
+inside a hollow handle, and a texture, are left out.
 
 ## Profile view {#profile}
 

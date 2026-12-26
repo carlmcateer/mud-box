@@ -2,6 +2,15 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.8.0 · 26 December 2026 {#v0-8-0}
+
+- **Choose what to make, then its size.** Two lists at the top of the **Form** tab replace the five presets: ten kinds of thing, from mugs and cups to
+  plates, moon jars and planters, each in its usual sizes and a variation or two. See [Start from](./pot#presets).
+- **Cups go by what they hold**, in oz and ml. **Holds** is a new field that shows what your own shape holds. Type another amount, and the shape scales
+  to it. See [Holds](./pot#capacity).
+- A mug comes with a handle. Sizes too big for your printer are marked, and Mud Box says when another kind of mould suits the shape better.
+- Designs you have saved haven't changed, so there is nothing to print again.
+
 ## 0.7.0 · 26 December 2026 {#v0-7-0}
 
 - **Cups can have handles**, cast in one with the cup. Turn one on at the bottom of the **Form** tab. It needs a three-part mould and a pot you draw

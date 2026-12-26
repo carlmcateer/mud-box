@@ -21,9 +21,9 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 
 ![Choosing a one-piece mould and a printer size](docs/images/tour.start.gif)
 
-**2. Shape the pot.** Pick a preset, then drag its points. Sizes are for the finished pot, after firing.
+**2. Shape the pot.** Choose what to make and its size, then drag its points. Sizes are for the finished pot, after firing.
 
-![Picking the Tumbler preset, dragging a point and setting the height](docs/images/tour.shape.gif)
+![Choosing a tumbler and its size, then dragging a point](docs/images/tour.shape.gif)
 
 **3. Check the mould.** The starting settings are ready to use. A fixed box size lets you use the walls and clips again for other pots.
 
@@ -45,6 +45,7 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 
 ## What it does
 
+- **Start from the usual things** to slip cast, in their usual sizes: mugs in oz and ml, bowls, plates, vases, moon jars and more.
 - **Draw the profile** with sharp, rounded and smooth points, exact sizes, snapping, rulers and guides.
 - **Allow for shrinkage.** Type the fired size, and the mould is made bigger for your clay.
 - **One-piece, three-part, four-part and five-part moulds**, with a foot ring, a slip well and keys.

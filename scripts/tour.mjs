@@ -189,18 +189,21 @@ const SCENES = {
     await t.hold(1.3)
   } },
   'tour.shape': { state: { sidebarTab: 'form', view: 'profile', project: { mouldType: 'one-piece' } }, run: async () => {
-    await t.say('1. Start from a preset')
-    await t.click('Tumbler')
+    await t.say('1. Choose what you are making')
+    await t.set('What are you making?', 'tumbler')
     await t.settle(800)
     await t.hold(0.8)
-    await t.say('2. Drag a point to change the shape')
+    await t.say('2. Choose its size')
+    await t.set('Size', 'tumbler-tapered-10-oz')
+    await t.settle(800)
+    await t.hold(0.8)
+    await t.say('3. Drag a point to change the shape')
     const [x, y] = await js(`(() => { const p = JSON.parse(localStorage['mud-box-v1']).state.project.pot.points; const q = p[p.length - 1]; return [q.radius, q.height] })()`)
     await t.drag(await t.mm(x, y), await t.mm(x + 6, y))
     await t.settle(600)
-    await t.say('3. Set the height after firing')
-    await t.set('Height', 100, 10)
-    await t.settle(800)
-    await t.hold(1.2)
+    await t.say('Holds shows how much it takes now')
+    await t.move(await js(`window.__tour.control('Holds')`), 0.6)
+    await t.hold(1.4)
   } },
   'tour.box': { state: { sidebarTab: 'mould', view: 'assembled', project: { mouldType: 'one-piece', preset: 'Tumbler' } }, run: async () => {
     await t.say('A fixed size lets you use the walls again')

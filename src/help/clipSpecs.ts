@@ -1,3 +1,4 @@
+import { START_KINDS, startChoice, startHandle, startPoints } from '../core/catalogue'
 import { curveShape } from '../core/curve'
 import { defaultPot, defaultProject, normalizeProject, PRESETS, sectionOf } from '../core/defaults'
 import type { CupHandle, MouldSettings, PotDesign, Project, TaperedCupParams, TestCupParams } from '../core/types'
@@ -54,7 +55,14 @@ export const CLIPS: ClipSpec[] = [
   { id: 'view.pieces', view: 'pieces', designs: [{ project: one(), caption: 'What you print' }], spin: 40, el: 32 },
   { id: 'view.assembled', view: 'assembled', designs: [{ project: one(), caption: 'Clipped together, plaster in' }], spin: 60 },
   { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: three(), caption: 'Three-part' }, { project: make('four-part'), caption: 'Four-part' }, { project: make('five-part'), caption: 'Five-part' }], seconds: 10, el: 30, spin: 25, open: (u) => 0.1 + 0.9 * u },
-  { id: 'form.presets', view: 'plaster', designs: PRESETS.map((p) => ({ project: drawn(p.name), caption: p.name })), el: 12, spin: 20, move: potAlone },
+  {
+    id: 'form.presets', view: 'plaster', seconds: 15, el: 12, spin: 20, move: potAlone,
+    designs: START_KINDS.map((k) => {
+      const { size } = startChoice(k.usual)!
+      const points = startPoints(size, defaultPot(), 5)
+      return { project: normalizeProject({ ...defaultProject(), shrinkagePercent: 0, pot: { ...defaultPot(), points, handle: startHandle(size, points[points.length - 1].height) } }), caption: k.name }
+    }),
+  },
   {
     id: 'form.handle', view: 'plaster', seconds: 10, el: 16, az: 32, spin: 20, move: potAlone,
     designs: [

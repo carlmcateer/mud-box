@@ -44,11 +44,11 @@ reach, so you can print with either.
 
 ## 4. Shape the cup {#shape}
 
-Open **Form** and pick a preset: **Tumbler** suits a one-piece mould. Drag the points in the [Profile view](./drawing)
+Open **Form**. Under **What are you making?**, choose **Tumbler**, which suits a one-piece mould, then pick a size. Drag the points in the [Profile view](./drawing)
 to change the shape. Set the height and diameter to the size you want **after firing**. Then set your clay's
 [shrinkage](./pot#shrinkage), and Mud Box makes the mould bigger to suit.
 
-<Clip id="tour.shape" caption="Pick a preset, drag a point, and set the height." wide />
+<Clip id="tour.shape" caption="Choose what to make and its size, then drag a point." wide />
 
 ## 5. Check the mould and parts {#check}
 

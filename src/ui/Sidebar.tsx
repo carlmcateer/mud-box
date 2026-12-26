@@ -1,6 +1,8 @@
 import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { CUP_HANDLE, defaultCupHandle, HANDLE_SECTIONS, sectionOf, BOARD_CLEARANCE, HOLLOW, KEY_LENGTH, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, PRESETS, FOOT } from '../core/defaults'
+import { CUP_HANDLE, defaultCupHandle, HANDLE_SECTIONS, sectionOf, BOARD_CLEARANCE, HOLLOW, KEY_LENGTH, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, FOOT } from '../core/defaults'
+import { capacityOf } from '../core/capacity'
+import { betterMould, ounces, START_KINDS, startingFrom, startPoints, tooBigFor } from '../core/catalogue'
 import { canCastHandle, checkHandle } from '../core/cupHandle'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
@@ -195,11 +197,14 @@ function Shrinkage({ widest }: { widest?: number }) {
 
 /** Height, widest diameter and shrinkage of a drawn pot. */
 function SizeSection({ draftAngle }: { draftAngle: number | null }) {
-  const points = useStore((s) => s.project.pot.points)
+  const pot = useStore((s) => s.project.pot)
+  const { points } = pot
+  const wall = useStore((s) => s.pieceWall)
   const percent = useStore((s) => s.project.shrinkagePercent)
   const locked = useStore((s) => s.lockProportions)
   const { resizePot, setLockProportions } = useStore.getState()
   const { height, maxRadius } = useMemo(() => buildProfile(points), [points])
+  const { usual, brim } = useMemo(() => capacityOf(pot, wall), [pot, wall])
   const inMould = (mm: number, how: string) => (percent > 0 ? `Final size after firing. The mould makes it ${fmt(mm * castScale(percent))} mm ${how} with ${percent}% shrinkage.` : undefined)
   return (
     <Section title="Size" icon={<Ruler size={15} />}>
@@ -214,6 +219,18 @@ function SizeSection({ draftAngle }: { draftAngle: number | null }) {
         {locked ? <Link size={13} /> : <Unlink size={13} />} {locked ? 'Proportions locked' : 'Lock proportions'}
       </button>
       <NumberField label="Max diameter" help="form.diameter" unit="mm" value={round(2 * maxRadius)} min={POT_SIZE.minDiameter} max={POT_SIZE.maxDiameter} onChange={(v) => resizePot({ diameter: v })} hint={inMould(2 * maxRadius, 'wide')} />
+      <NumberField
+        label="Holds"
+        help="form.capacity"
+        slider={false}
+        unit="ml"
+        value={Math.round(usual)}
+        min={10}
+        max={12000}
+        step={5}
+        onChange={(holds) => resizePot({ holds })}
+        hint={`${ounces(usual)}, with room at the top. ${fmt(brim)} ml to the brim, if the clay is ${wall} mm thick.`}
+      />
       <Shrinkage />
       {draftAngle != null && (
         <p className="text-xs text-muted">
@@ -299,23 +316,93 @@ function PointsCard({ curve }: { curve: CurveId }) {
   )
 }
 
-/** Presets and the points of a drawn pot. */
-function ShapeSection() {
-  const { setPot } = useStore.getState()
+/** What to make and how big, from the usual kinds and sizes. Choosing one replaces the outline, and the handle with it. */
+function StartFromSection() {
+  const project = useStore((s) => s.project)
+  const wall = useStore((s) => s.pieceWall)
+  const bed = useStore((s) => s.printBed)
+  const startKind = useStore((s) => s.startKind)
+  const { startFrom, setMouldType } = useStore.getState()
+  const { pot, mould, mouldType, shrinkagePercent } = project
+  const choice = useMemo(() => startingFrom(pot, wall), [pot, wall])
+  const kind = choice?.kind ?? START_KINDS.find((k) => k.id === startKind)
+  const { footRing, texture } = pot
+  const tooBig = useMemo(
+    () => new Set((kind?.variations ?? []).flatMap((v) => v.sizes).filter((z) => tooBigFor(z, startPoints(z, { footRing, texture }, wall), { mould, mouldType, shrinkagePercent }, bed)).map((z) => z.id)),
+    [kind, footRing, texture, wall, mould, mouldType, shrinkagePercent, bed],
+  )
+  const better = choice && betterMould(choice, mouldType)
+  const list = 'w-full rounded-md border border-line bg-panel-2 px-2 py-1.5 text-xs text-fg outline-none focus:border-accent disabled:opacity-50'
+  const own = 'Your own shape'
   return (
-    <Section title="Shape" icon={<Spline size={15} />}>
+    <Section title="Start from" icon={<Shapes size={15} />}>
       <div>
         <HelpTip id="form.presets" className="mb-1.5">
-          <span className="text-xs text-muted">Start from a preset</span>
+          <label htmlFor="start-kind" className="text-xs text-muted">
+            What are you making?
+          </label>
         </HelpTip>
-        <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map((p) => (
-            <button key={p.name} type="button" title={`Suits ${p.suits}`} onClick={() => setPot({ points: p.points })} className="rounded-md border border-line px-2 py-1 text-xs hover:border-accent hover:text-accent">
-              {p.name}
-            </button>
+        <select id="start-kind" value={kind?.id ?? ''} onChange={(e) => startFrom(START_KINDS.find((k) => k.id === e.target.value)!.usual)} className={list}>
+          {!kind && (
+            <option value="" disabled>
+              {own}
+            </option>
+          )}
+          {START_KINDS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.name}
+            </option>
           ))}
-        </div>
+        </select>
       </div>
+      <div>
+        <HelpTip id="form.startSize" className="mb-1.5">
+          <label htmlFor="start-size" className="text-xs text-muted">
+            Size
+          </label>
+        </HelpTip>
+        <select id="start-size" value={choice?.size.id ?? ''} disabled={!kind} onChange={(e) => startFrom(e.target.value)} className={list}>
+          {!choice && (
+            <option value="" disabled>
+              {own}
+            </option>
+          )}
+          {kind?.variations.map((v) => {
+            const sizes = v.sizes.map((z) => (
+              <option key={z.id} value={z.id}>
+                {[z.name, z.label].filter(Boolean).join(' · ')}
+                {tooBig.has(z.id) ? ' – too big' : ''}
+              </option>
+            ))
+            return kind.variations.length > 1 ? (
+              <optgroup key={v.name} label={v.name}>
+                {sizes}
+              </optgroup>
+            ) : (
+              sizes
+            )
+          })}
+        </select>
+      </div>
+      {choice && tooBig.has(choice.size.id) && <Hint>Some of its pieces are too big for your printer ({bedLabel(bed)}).</Hint>}
+      {better ? (
+        <div className="space-y-2">
+          <Hint>{better === 'one-piece' ? 'It widens all the way up, so a one-piece mould suits it too, with less to print.' : choice.size.handle ? 'Its handle needs a three-part mould.' : 'This shape needs a mould with sides.'}</Hint>
+          <Button className="w-full" onClick={() => setMouldType(better)}>
+            Use a {better} mould
+          </Button>
+        </div>
+      ) : (
+        <Hint>{choice ? 'Then change anything you like below, or drag its points.' : 'Choosing from the lists replaces your shape. Undo brings it back.'}</Hint>
+      )}
+    </Section>
+  )
+}
+
+/** The points of a drawn pot. */
+function ShapeSection() {
+  return (
+    <Section title="Shape" icon={<Spline size={15} />}>
       <PointsCard curve="outline" />
     </Section>
   )
@@ -536,6 +623,7 @@ function FormTab({ draftAngle }: { draftAngle: number | null }) {
     <>
       {drawn ? (
         <>
+          <StartFromSection />
           <SizeSection draftAngle={draftAngle} />
           <ShapeSection />
           <TwistSection />

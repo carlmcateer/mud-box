@@ -3,8 +3,10 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.7.0',
+  version: '0.8.0',
   bullets: [
+    'Start from what you are making: mugs, cups, bowls, plates, vases, moon jars and more, in their usual sizes. It is at the top of the Form tab.',
+    'See what your pot holds in ml and oz, or type an amount and the shape scales to it.',
     'Cups can have handles, cast in one with the cup in a three-part mould. Turn one on at the bottom of the Form tab.',
     'Draw the handle’s centre line in the Profile view, then choose its section, size and flares.',
     'Every piece has its name in front of it in the Pieces view.',
@@ -13,7 +15,6 @@ export const WHATS_NEW = {
     'Brim ears now hold the walls to the bed inside as well as outside, right up to the ends.',
     'Keys are longer, so they don’t snap off the plaster. Saved designs keep their round ones.',
     'Side boards are now hollow, with finger grips on the back. Squeeze them to free the plaster.',
-    'One bead runs along the board and round the pot, to keep plaster out of the hollow.',
     'Make a video of the whole job with your own mould, to download or share. It is in the Review tab.',
   ],
 }

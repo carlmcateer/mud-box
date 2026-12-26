@@ -39,7 +39,9 @@ export const HELP = {
   // Form
   'form.diameter': { title: 'Max diameter', body: 'How wide the finished pot is at its widest, after firing. Changing it scales the whole shape sideways.', docs: 'pot#size' },
   'form.lock': { title: 'Lock proportions', body: 'With this on, changing the height or the diameter scales both together, so the shape stays the same.', docs: 'pot#size' },
-  'form.presets': { title: 'Presets', body: 'Ready-made shapes to start from. Each replaces the points you have now. Tumbler and Bowl widen all the way up, so they also suit a one-piece mould.', clip: true, docs: 'pot#presets' },
+  'form.presets': { title: 'What are you making?', body: 'The usual things to slip cast, ready to make or to change. Each replaces the shape you have now, and a mug brings a handle with it. Your texture, twist, foot ring and mould settings stay.', clip: true, docs: 'pot#presets' },
+  'form.startSize': { title: 'Size', body: 'Usual sizes after firing, in each variation. Cups go by what they hold with room left at the top. Plates go by their width, and vases by their height.', docs: 'pot#presets' },
+  'form.capacity': { title: 'Holds', body: 'What the finished pot holds with a tenth of its height left empty, which is how shop mugs are named. Type another amount, and the whole shape scales to hold it. It depends on how thick the clay is: set that with Wall thickness in the Preview.', docs: 'pot#capacity' },
   'form.points': { title: 'Points', body: 'The curve goes through every point, from the foot to the rim. Pick one to set its exact height and radius, or whether it is a corner or part of a smooth curve.', docs: 'drawing#points' },
   'draw.kind': { title: 'Sharp, rounded or smooth', body: 'Sharp is a hard corner, and two in a row make a straight wall. Rounded cuts the corner with a radius you set. Smooth flows through the point. Alt-click a point to go through all three.', docs: 'drawing#points' },
   'draw.corner': { title: 'Corner radius', body: 'The radius of the arc across a rounded corner. If there is no room for it, the biggest that fits is used. You can also drag the round handle inside the corner.', docs: 'drawing#curvature' },

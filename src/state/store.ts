@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { CurveNode } from '../core/curve'
+import { START_KINDS, startChoice, startHandle, startPoints } from '../core/catalogue'
+import { resizeToHold } from '../core/capacity'
 import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
 import { cupAsPot, CURVE_LIMITS, handleFor, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
 import { defaultFades, defaultMould, defaultProject, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
@@ -150,8 +152,12 @@ interface State {
   addAttractor: (a: Omit<Attractor, 'id'>) => void
   setAttractor: (id: string, patch: Partial<Attractor>) => void
   removeAttractor: (id: string) => void
-  /** Scales the drawn pot to a fired height or widest diameter. */
-  resizePot: (to: { height: number } | { diameter: number }) => void
+  /** Scales the drawn pot to a fired height or widest diameter, or, proportions and all, to hold so many ml with the Preview's wall. */
+  resizePot: (to: { height: number } | { diameter: number } | { holds: number }) => void
+  /** Starts from a size in the catalogue: its outline, and its handle if it has one. */
+  startFrom: (id: string) => void
+  /** Not saved: the kind chosen last, still shown once the shape has been changed. */
+  startKind: string | null
   /** Changes one of the curves, as nodes measured from the axis, and picks other points if given. */
   editCurve: (curve: CurveId, change: (nodes: CurveNode[]) => CurveNode[], picks?: number[]) => void
   /** Deletes what is picked: points (down to two), a guide or an attractor. */
@@ -200,6 +206,9 @@ function changeMould(project: Project, patch: Partial<MouldSettings>, mouldType 
   asked = { mould, wanted: { ...wanted, ...Object.fromEntries(Object.keys(patch).map((k) => [k, mould[k as keyof MouldSettings]])) } }
   return mould
 }
+
+/** Every handle the catalogue makes, for a pot of a given height. */
+const START_HANDLES = START_KINDS.flatMap((k) => k.variations.flatMap((v) => v.sizes.filter((z) => z.handle).map((z) => (height: number) => startHandle(z, height))))
 
 /** Whether two projects, or parts of them, hold the same values. */
 function same(a: unknown, b: unknown): boolean {
@@ -270,7 +279,7 @@ export const useStore = create<State>()(
             selectedAttractor: project.pot.texture.attractors.some((a) => a.id === s.selectedAttractor) ? s.selectedAttractor : null,
           }
         }),
-      loadProject: (p) => set({ project: normalizeProject(p), ...NOTHING_SELECTED }),
+      loadProject: (p) => set({ project: normalizeProject(p), startKind: null, ...NOTHING_SELECTED }),
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setUiMode: (uiMode) => set({ uiMode }),
       setHelpTips: (helpTips) => set({ helpTips }),
@@ -308,7 +317,22 @@ export const useStore = create<State>()(
         }),
       setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
-      resizePot: (to) => set((s) => withPot(s.project, { ...s.project.pot, points: resizePoints(s.project.pot.points, to, s.lockProportions) }, true)),
+      resizePot: (to) => set((s) => withPot(s.project, { ...s.project.pot, points: 'holds' in to ? resizeToHold(s.project.pot, to.holds, s.pieceWall) : resizePoints(s.project.pot.points, to, s.lockProportions) }, true)),
+      startKind: null,
+      startFrom: (id) =>
+        set((s) => {
+          const choice = startChoice(id)
+          if (!choice) return s
+          const { pot } = s.project
+          const points = startPoints(choice.size, pot, s.pieceWall)
+          const { height } = points[points.length - 1]
+          const made = startHandle(choice.size, height)
+          // A handle you have changed is kept, and moved to suit. Turning it off keeps it for later.
+          const own = pot.handle.enabled && !START_HANDLES.some((h) => same(h(pot.points[pot.points.length - 1].height), pot.handle))
+          const next = withPot(s.project, { ...pot, points }, true).project
+          const handle = !made.enabled ? { ...next.pot.handle, enabled: false } : own ? next.pot.handle : made
+          return { project: { ...next, pot: sanitizePot({ ...next.pot, handle }) }, ...NOTHING_SELECTED, startKind: choice.kind.id }
+        }),
       editCurve: (curve, change, picks) =>
         set((s) => {
           const nodes = change(nodesOf(s.project.pot, curve))
@@ -341,7 +365,7 @@ export const useStore = create<State>()(
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
       setMould: (patch) => set((s) => ({ project: { ...s.project, mould: changeMould(s.project, patch) } })),
       setPlaster: (patch) => set((s) => ({ project: { ...s.project, plaster: sanitizePlaster({ ...s.project.plaster, ...patch }) } })),
-      newProject: () => set({ project: defaultProject(), view: 'profile', ...NOTHING_SELECTED }),
+      newProject: () => set({ project: defaultProject(), view: 'profile', startKind: null, ...NOTHING_SELECTED }),
       resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType) } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),
