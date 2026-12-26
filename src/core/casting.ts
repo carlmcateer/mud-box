@@ -22,6 +22,8 @@ export function scope() {
 export interface Footprint {
   /** Half the block's width; the walls meet at x = 0. */
   halfWidth: number
+  /** Where the pot's axis is, in x: 0, but for a cup with a handle, whose block reaches out further on that side. */
+  axis?: number
   zMin: number
   zMax: number
   /** Finished depth of plaster, without the sanding allowance. */
@@ -214,7 +216,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     })
   }
   /** The beads on the walls' ends round the pot, or with `gap` their grooves. They run down into the ridge or groove along the board (`endV`). */
-  const sealV = (gap: number) => {
+  const sealV = (gap: number, axis = foot.axis ?? 0) => {
     // Walls that other designs use can't have beads that follow this one, and then the board has no grooves for them.
     const seals = (!foot.shared && foot.seals) || []
     const h = SEAL.height
@@ -224,7 +226,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
         const end = way > 0 ? zMin + gap : zMax - gap
         const ring: [number, number][] = [[r - h, end - way * over], [r + h, end - way * over], [r + h, end], [r, end + way * h], [r - h, end]]
         const turned = tmp(Manifold.revolve(cs(new CrossSection([way > 0 ? ring : ring.reverse()])), REVOLVE_SEGMENTS))
-        return tmp(turned.trimByPlane([0, 1, 0], -floor / 2))
+        const cut = tmp(turned.trimByPlane([0, 1, 0], -floor / 2))
+        return axis === 0 ? cut : tmp(cut.translate([axis, 0, 0]))
       }),
     )
   }
@@ -322,11 +325,12 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
 
   /**
    * The air valve on the axis, under a face of the board at `face`: what to bore out, the plug that fills it, and the
-   * column the relief cuts must keep out of so the air can't escape into them.
+   * column the relief cuts must keep out of so the air can't escape into them. All of it is `across` from the middle.
    */
-  const airValve = (face: number, radius: number) => {
+  const airValve = (face: number, radius: number, across = 0) => {
     /** Revolves an (r, y) profile about the vertical axis. */
     const turned = (profile: Profile) => tmp(tmp(revolve(api, profile)).rotate([-90, 0, 0]))
+    const placed = (x: Manifold) => (across === 0 ? x : tmp(x.translate([across, 0, 0])))
     const mouth = m.airSocketDiameter / 2
     const c = AIR.channelRadius
     const seatTop = face - AIR.land
@@ -349,7 +353,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       const tip = (y: number): Vec3[] => [-1, 1].flatMap((a) => [-half, half].map((b): Vec3 => (i === 0 ? [a * (reachIn - 0.01), y, b] : [b, y, a * (reachIn - 0.01)])))
       return tmp(Manifold.hull([pip, loft(tip(pipAt - run), tip(pipAt + run))]))
     })
-    return { bore, plug: tmp(Manifold.union([head, ...fins, ...pips])), column: turned([[wide, -floor - 2], [wide, face + 2]]) }
+    return { bore: placed(bore), plug: placed(tmp(Manifold.union([head, ...fins, ...pips]))), column: placed(turned([[wide, -floor - 2], [wide, face + 2]])) }
   }
 
   // --- Walls -----------------------------------------------------------------------------------------------------
@@ -458,17 +462,20 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const leftHalf = tmp(loft(outlineAt(-w / 2, -floor), outlineAt(-w / 2, 0)).intersect(box([-halfWidth - w, -floor, zMin - w], [0, 0, zMax + w])))
   const ridges = ridge > 0 ? endV(0).map((v) => tmp(v.intersect(leftHalf))) : []
   const inHalf = box([-halfWidth, -floor, zMin - w / 2], [0, full, zMax + w / 2])
-  const sealing = beads.map((v) => tmp(v.intersect(inHalf)))
-  const wallLeftA = tmp(Manifold.union([shell, tongue, ...ridges, ...sealing, ...snaps(0, [-1])]))
-  // The right wall is the same piece turned round: the block is symmetrical end to end.
+  const wallFor = (ring: Manifold[]) => tmp(Manifold.union([shell, tongue, ...ridges, ...ring.map((v) => tmp(v.intersect(inHalf))), ...snaps(0, [-1])]))
+  const wallLeftA = wallFor(beads)
+  // The right wall is the same piece turned round: the block is symmetrical end to end. Only the beads round a pot that
+  // isn't in the middle differ, and there are then two kinds of wall.
+  const twoKinds = beads.length > 0 && !!foot.axis
+  const wallOther = twoKinds ? wallFor(sealV(0, -foot.axis!)) : wallLeftA
   const turnedRound = (x: Manifold) => tmp(tmp(tmp(x.translate([0, 0, -zc])).rotate([0, 180, 0])).translate([0, 0, zc]))
-  const wallRightA = turnedRound(wallLeftA)
+  const wallRightA = turnedRound(wallOther)
 
   /**
    * The walls with the plaster and water written on them, or a label to slot onto one: `print` lies on its back, and
-   * `label` is where it goes. `fits` is false if there is no room for the words.
+   * `label` is where it goes. `fits` is false if there is no room for the words. `other` goes on the right wall, if there are two kinds.
    */
-  const written = (words: ReturnType<typeof boxWords>) => {
+  const written = (words: ReturnType<typeof boxWords>, other = words) => {
     const plain = { walls: [wallLeftA, wallRightA] as const, label: null, print: null }
     if (holder) {
       const [half, thick, bevel] = [LABEL.width / 2, LABEL.thickness, LABEL.thickness - LABEL.land]
@@ -479,10 +486,14 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       const print = tmp(Manifold.union([loft(section(0), section(LABEL.height)), ...letterSolids(api, lettering, flat, keep)]))
       return { ...plain, print, label: tmp(tmp(print.rotate([0, -90, 0])).translate([-halfWidth - base - LABEL.gap / 2, -floor + LABEL.sill, zc])), fits: true }
     }
-    const lettering = fitLetters(words, face.width - 2 * LETTERS.margin, face.high - face.low - 2 * LETTERS.margin)
-    if (!lettering) return { ...plain, fits: false }
-    const left = tmp(Manifold.union([wallLeftA, ...letterSolids(api, lettering, face, keep)]))
-    return { ...plain, walls: [left, turnedRound(left)] as const, fits: true }
+    const lettered = (wall: Manifold, says: typeof words) => {
+      const lettering = fitLetters(says, face.width - 2 * LETTERS.margin, face.high - face.low - 2 * LETTERS.margin)
+      return lettering && tmp(Manifold.union([wall, ...letterSolids(api, lettering, face, keep)]))
+    }
+    const left = lettered(wallLeftA, words)
+    const right = twoKinds ? lettered(wallOther, other) : left
+    if (!left || !right) return { ...plain, fits: false }
+    return { ...plain, walls: [left, turnedRound(right)] as const, fits: true }
   }
 
   // --- Clips -----------------------------------------------------------------------------------------------------
@@ -598,5 +609,5 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Something that fills the end of a side board, cut back to clear the walls' ends, and the ridge and beads on them. */
   const clearOfEnds = (x: Manifold) => tmp(Manifold.difference([tmp(x.intersect(box([-halfWidth, -floor - 1, zMin + fit], [halfWidth, full, zMax - fit]))), ...(ridge > 0 ? endV(fit) : []), ...sealV(fit)]))
 
-  return { clearOfEnds, box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as readonly [Manifold, Manifold], written, jaw, handle, jaws: onRails(jaw), handles: onRails(handle), snapAt }
+  return { clearOfEnds, turnedRound, twoKinds, box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as readonly [Manifold, Manifold], written, jaw, handle, jaws: onRails(jaw), handles: onRails(handle), snapAt }
 }

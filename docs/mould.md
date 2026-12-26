@@ -10,6 +10,8 @@ The **Mould** tab sets the size and shape of the plaster.
 - **Octagon** uses less plaster and is more even in thickness, so it dries more evenly.
 - **Round** uses the least. In a mould with sides, each side has a flat back, because that is where the plaster is poured. With four sides it comes out eight-sided.
 
+A cup with a [handle](./handles#mould) is always made in a **Box**, wider on the handle's side.
+
 ## Box size {#box-size}
 
 <Clip id="mould.boxSize" caption="The same cup in the three fixed sizes." />

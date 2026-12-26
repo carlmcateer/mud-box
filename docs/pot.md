@@ -89,3 +89,8 @@ The points move with the edge of the foot, so the ring stays the same width when
 The air valve needs a flat middle about 17 mm across or more in the mould. If you round the whole underside, the valve is left out.
 
 The built-in cups have a straight-sided ring instead of a curve, and a flat foot in a one-piece mould.
+
+## Handle {#handle}
+
+Tick **Handle** to add one that is cast in one with the cup. You draw its centre line in the Profile view, then choose its section, size and
+flares. It needs a three-part mould. See [Handles](./handles).

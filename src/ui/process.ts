@@ -57,7 +57,9 @@ export interface Process {
 
 export const PROCESS_COLORS = { slip: '#8a6a52', band: '#2f6fb0', wetPlaster: '#d9d2c5', air: '#9fd3f5' }
 /** The way the cutaway faces: towards where the camera starts. */
-const FACING = new Vector3(0.68, -0.733, 0).normalize()
+const CORNER = new Vector3(0.68, -0.733, 0).normalize()
+/** The same for a mould with a handle, which lies on the seam: along that, the cut shows all of it. */
+const ALONG_SEAM = new Vector3(0, -1, 0)
 
 const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
 /** How far through [from, to] `u` is, eased. */
@@ -260,6 +262,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const pot = cast?.piece ?? result.shape
   const slip = cast?.slip ?? null
   const spare = cast?.spare ?? []
+  const FACING = result.handled ? ALONG_SEAM : CORNER
   const cavity = boundsOf(result.cavity)
   const plasterBounds = result.parts.map((p) => boundsOf(p.plaster))
   /** The closed mould stands on the bench. */
@@ -401,7 +404,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ['pry', 'Part the walls with the key on each clip', 9],
     ['strip', 'Pull the walls off', 2.5],
     ...(flexes ? [['flex', result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
-    ['lift', !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air ? 6 : 4],
+    ['lift', result.handled ? 'Lift the plaster off its board, then take out the half handles' : !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : 'Lift the plaster off, with air under the foot', air || result.handled ? 6 : 4],
     ['sand', 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : 'Close the mould', onePiece ? 3 : 5],
     ...(onePiece ? [] : [['band', 'Hold it with rubber bands', 3] as [StepId, string, number]]),
@@ -430,7 +433,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const lipRadius = (() => {
     const p = result.cavity.positions
     let r = 0
-    for (let i = 0; i < p.length; i += 3) if (p[i + 2] > cavity.max.z - 0.01) r = Math.max(r, Math.hypot(p[i], p[i + 1]))
+    for (let i = 0; i < p.length; i += 3) if (p[i + 2] > cavity.max.z - 0.01 && p[i] < 0.01) r = Math.max(r, Math.hypot(p[i], p[i + 1]))
     return r
   })()
   const pivot = mouldTop / 2
@@ -497,7 +500,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     const p = result.cavity.positions
     const z = boundsOf(result.shape).max.z
     let r = 0
-    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2] - z) < 0.02) r = Math.max(r, Math.hypot(p[i], p[i + 1]))
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2] - z) < 0.02 && p[i] < 0.01) r = Math.max(r, Math.hypot(p[i], p[i + 1]))
     return [z + lift, r]
   })()
 
@@ -561,6 +564,9 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
         const p = b.bench.p.clone().sub(hinge).applyQuaternion(swing).add(hinge)
         return { q: swing.multiply(b.bench.q), p: p.add(new Vector3(side * (behind.opened + off), 0, 0)) }
       }
+      const popped = b.strips.length > 0 ? POP * span(flex, 0.8, 0.9) : 0
+      /** How far the plaster has moved up off where it was poured. */
+      const z = up + (popped + rise * 0.35 * off) * (1 - span(liftOff, 0.8, 1)) - settle
       for (const [i, x] of b.pieces.entries()) {
         const key = `${b.name}-${x.kind}-${i}`
         if (x.kind === 'board') {
@@ -573,6 +579,8 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
           })
         }
         else if (x.kind === 'plug') add(key, x.mesh, along(b.bench, [0, 0, up + 70 * (1 - span(box, 0, 0.2)) + 4 * span(liftOff, 0.3, 0.42)]), COLORS.plug, Math.min(gone, span(box, 0, 0.08)), 'plug', b.name)
+        // Half of the cup's handle goes onto its pegs before the walls close. It stays in the plaster when the board is taken away, and then comes out of it.
+        else if (x.kind === 'cup-handle') add(key, x.mesh, along(b.bench, [0, 0, z + settle + 60 * (1 - span(box, 0, 0.18)) - (popped + rise * 0.35 * off - 4) * span(liftOff, 0.56, 0.72)]), COLORS['cup-handle'], Math.min(1 - span(liftOff, 0.72, 0.8), span(box, 0, 0.08)), 'cup-handle', b.name)
         // End plugs slide into the ends of the shell before the walls go on, and out again before it is squeezed.
         else if (x.kind === 'end-plug') add(key, x.mesh, along(b.bench, [0, x.end * (45 * (1 - span(box, 0.02, 0.18)) + 60 * span(flex, 0.02, 0.26)), up]), COLORS['end-plug'], Math.min(1 - span(flex, 0.2, 0.28), span(box, 0, 0.08)), 'end-plug', b.name)
         else if (x.kind === 'wall') add(key, x.mesh, wallAt(x.side, slide * (1 - span(box, 0.2, 0.5)) + (slide - behind.opened) * span(strip, 0, 0.85)), COLORS.wall, (0.35 + 0.4 * (span(unclip, 0.5, 1) - span(strip, 0, 0.5))) * seen, 'wall', b.name)
@@ -593,8 +601,6 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
       }
       // Wet plaster rises in the box. Later the raised collar is sanded down to the chamfer.
       const level = mix(b.block.min.z - 0.5, b.block.max.z + 0.05, Math.min(1, Math.max(0, (pour - 0.19) / 0.73)))
-      const popped = b.strips.length > 0 ? POP * span(flex, 0.8, 0.9) : 0
-      const z = up + (popped + rise * 0.35 * off) * (1 - span(liftOff, 0.8, 1)) - settle
       const sanding = span(sand, 0.05, 0.85)
       const cuts: Cut[] = pour < 1 ? [{ normal: [0, 0, -1], constant: level }] : sand > 0 && sand < 1 ? [{ normal: [0, 0, -1], constant: mix(b.block.max.z, b.finished, sanding) + z }] : []
       add(`${b.name}-poured`, b.poured, along(b.bench, [0, 0, z]), mixColor(PROCESS_COLORS.wetPlaster, COLORS.plaster, span(sand, 0, 1)), pour > 0.19 && sand < 1 ? 1 : 0, 'plaster', b.name, { cuts })

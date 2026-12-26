@@ -1,7 +1,7 @@
 import { curveShape, fromControlPoints, MAX_CORNER, type CurveNode } from './curve'
 import { GUIDE_FROM, MAX_GUIDES } from './guides'
 import { defaultPlaster, EXTRA_PLASTER, WATER_RATIO } from './plaster'
-import type { CurveShape, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
+import type { CupHandle, CupHandlePoint, CurveShape, HandleSectionPoint, HandleSize, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -299,7 +299,7 @@ export const PRESETS: { name: string; suits: 'any mould' | 'a three-part mould';
 ]
 
 export function defaultPot(): PotDesign {
-  return { points: PRESETS[0].points.map((p) => ({ ...p })), footRing: defaultFootRing(), texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+  return { points: PRESETS[0].points.map((p) => ({ ...p })), footRing: defaultFootRing(), handle: defaultCupHandle(), texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
 }
 
 /** 6 mm wide and 3 mm deep, curving over to a flat middle with room for the air valve. */
@@ -308,6 +308,60 @@ export const defaultFootRing = (): FootRing => ({ enabled: true, points: [{ heig
 /** A straight-sided foot ring, as the built-in cup's is. */
 export const ringFrom = (depth: number, width: number): FootRing =>
   depth < 0.1 ? { ...defaultFootRing(), enabled: false } : { enabled: true, points: [{ height: 0, inset: width, ...curveShape() }, { height: depth, inset: width + depth * Math.tan(FOOT.recessDraft), ...curveShape() }] }
+
+/**
+ * A cup's handle, mm. Its limits are fired sizes. The rest are the mould's own, in cast mm:
+ * - each half prints flat as a piece of its own, on a base `keel` deep that narrows at 45° into a seat in the side board,
+ *   at least `floor` above the board's back, and rests on the bottom of the seat but for `rest`;
+ * - two `pegs` with a diamond section, `radius` from the middle to a corner, hold it there, with `wall` left round their
+ *   sockets. They are straight for `straight` above the board, then pointed. A socket is `gap` bigger, and a pip on each
+ *   side of a peg presses `grip` into it. A handle too thin for pegs of `least` has none.
+ */
+export const CUP_HANDLE = {
+  points: { min: 3, max: 40 },
+  /** Least height between the two joins. */
+  span: 10,
+  section: { min: 3, max: 24 },
+  width: { min: 6, max: 50 },
+  thickness: { min: 6, max: 40 },
+  flare: { min: 0, max: 15 },
+  /** Less room than this between the handle and the pot is tight for a finger, fired mm. */
+  fingers: 20,
+  keel: 2,
+  floor: 3,
+  rest: 0.05,
+  pegs: { radius: 2.2, least: 1, wall: 0.8, straight: 1.5, gap: 0.1, grip: 0.02 },
+}
+
+const sectionPoint = (through: number, across: number, handle?: [across: number, up: number]): HandleSectionPoint => ({
+  through,
+  across,
+  ...curveShape('smooth', handle ? { handleIn: { across: 0 - handle[0], up: 0 - handle[1] }, handleOut: { across: handle[0], up: handle[1] } } : {}),
+})
+/** Sections to start from. A `round` one is as thick as it is wide. */
+export const HANDLE_SECTIONS: { name: string; section: HandleSectionPoint[]; round?: boolean }[] = [
+  { name: 'Oval', section: [sectionPoint(-100, 0, [55, 0]), sectionPoint(0, 100, [0, 55]), sectionPoint(100, 0, [-55, 0])] },
+  { name: 'Strap', section: [sectionPoint(-100, 0, [72, 6]), sectionPoint(0, 100, [0, 66]), sectionPoint(100, 0, [-72, 6])] },
+  { name: 'D', section: [sectionPoint(-100, 0, [80, 6]), sectionPoint(-45, 100, [0, 38]), sectionPoint(100, 0, [-62, 0])] },
+  { name: 'Round', section: [sectionPoint(-100, 0, [55, 0]), sectionPoint(0, 100, [0, 55]), sectionPoint(100, 0, [-55, 0])], round: true },
+]
+export const sectionOf = (name: string): HandleSectionPoint[] => (HANDLE_SECTIONS.find((s) => s.name === name) ?? HANDLE_SECTIONS[0]).section.map((p) => ({ ...p }))
+
+/** The points of a handle that suits a pot of this height, fired mm: about 25 mm of room for the fingers. */
+export function handlePointsFor(potHeight: number): CupHandlePoint[] {
+  // On a tall pot it is no bigger than on a mug, and stays near the top.
+  const span = Math.min(potHeight * 0.56, 60)
+  const from = Math.min(potHeight * 0.225, potHeight * 0.79 - span)
+  const round = (v: number) => Math.round(v * 2) / 2
+  const room = Math.min(1, span / 45)
+  return ([[0, 0], [0.26, 22], [0.62, 31], [0.92, 22], [1, 0]] as const).map(([up, out]) => ({ height: round(from + up * span), out: round(out * room), ...curveShape() }))
+}
+
+/** All guesses, still to be tested with a real cast. */
+export function defaultCupHandle(potHeight = 80): CupHandle {
+  const size = (): HandleSize => ({ width: 16, thickness: 9 })
+  return { enabled: false, points: handlePointsFor(potHeight), section: sectionOf('Oval'), top: size(), middle: size(), bottom: size(), topFlare: 4, bottomFlare: 4 }
+}
 
 /** How many sides a mould pulls apart into, besides its foot. */
 export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'three-part': 2, 'four-part': 3, 'five-part': 4 })[t]
@@ -552,10 +606,32 @@ function sanitizeFootRing(raw: unknown, old: { footRingDepth?: unknown; footRing
   return { enabled, points: list.map((p, i) => ({ ...place(p, i), ...sanitizeShapeOf(p) })) }
 }
 
+function sanitizeCupHandle(raw: unknown, potHeight: number): CupHandle {
+  const h = object<CupHandle>(raw)
+  const d = defaultCupHandle(potHeight)
+  const list = <T extends object>(from: unknown, max: number) => (Array.isArray(from) ? from : []).filter((p) => p && typeof p === 'object').slice(0, max) as Partial<T>[]
+  const drawn = list<CupHandlePoint>(h.points, CUP_HANDLE.points.max)
+  const points = drawn.length < CUP_HANDLE.points.min ? d.points : drawn.map((p, i): CupHandlePoint => ({ height: num(p.height, 0, 0, 300), out: i === 0 || i === drawn.length - 1 ? 0 : num(p.out, 20, -100, 200), ...sanitizeShapeOf(p) }))
+  // It runs from the lower join up to the upper one.
+  const [low, high] = [points[0], points[points.length - 1]]
+  high.height = Math.max(high.height, CUP_HANDLE.span)
+  low.height = Math.min(low.height, high.height - CUP_HANDLE.span)
+  const half = list<HandleSectionPoint>(h.section, CUP_HANDLE.section.max)
+  const last = half.length - 1
+  const section = half.length < CUP_HANDLE.section.min ? d.section : half.map((p, i): HandleSectionPoint => ({ through: i === 0 ? -100 : i === last ? 100 : num(p.through, 0, -100, 100), across: i === 0 || i === last ? 0 : num(p.across, 50, 0, 100), ...sanitizeShapeOf(p) }))
+  const size = (v: unknown, fallback: HandleSize): HandleSize => {
+    const { width, thickness } = object<HandleSize>(v)
+    return { width: num(width, fallback.width, CUP_HANDLE.width.min, CUP_HANDLE.width.max), thickness: num(thickness, fallback.thickness, CUP_HANDLE.thickness.min, CUP_HANDLE.thickness.max) }
+  }
+  const flare = (v: unknown, fallback: number) => num(v, fallback, CUP_HANDLE.flare.min, CUP_HANDLE.flare.max)
+  return { enabled: h.enabled === true, points, section, top: size(h.top, d.top), middle: size(h.middle, d.middle), bottom: size(h.bottom, d.bottom), topFlare: flare(h.topFlare, d.topFlare), bottomFlare: flare(h.bottomFlare, d.bottomFlare) }
+}
+
 export function sanitizePot(raw: Partial<PotDesign> | undefined): PotDesign {
   const p = raw ?? {}
   // What fits depends on the shape, so `fitFootRing` limits these further when the pot is built.
-  return { points: sanitizePoints(p.points), footRing: sanitizeFootRing(p.footRing, p as object), texture: sanitizeTexture(p.texture), twist: sanitizeTwist(p.twist) }
+  const points = sanitizePoints(p.points)
+  return { points, footRing: sanitizeFootRing(p.footRing, p as object), handle: sanitizeCupHandle(p.handle, points[points.length - 1].height), texture: sanitizeTexture(p.texture), twist: sanitizeTwist(p.twist) }
 }
 
 /** The foot is held narrow enough to keep `MIN_DRAFT` up the wall. */

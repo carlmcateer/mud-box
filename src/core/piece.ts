@@ -1,5 +1,6 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
+import { castsHandle, handleSolid, sweepHandle } from './cupHandle'
 import { castPot, castScale } from './pot'
 import { REVOLVE_SEGMENTS } from './shape'
 import type { MeshArrays, Project } from './types'
@@ -195,8 +196,13 @@ export function castPiece(api: ManifoldApi, project: Project, wallThickness: num
     const underside = keep(new api.CrossSection([[...right, ...[...right].reverse().map(([radius, z]) => [-radius, z])] as [number, number][]]))
     const aboveFloor = keep(api.Manifold.revolve(keep(underside.offset(-t, 'Round', 2, 64)), REVOLVE_SEGMENTS))
     const hollowsOf = (within: Radii): Manifold[] => openParts(within).map((part) => keep(keep(wallSolid(api, asWall(wall, part))).intersect(aboveFloor)))
-    const hollows = hollowsOf(inside)
-    const pot = keep(wallSolid(api, rounded ? roundRim(wall, top, r) : wall, recess))
+    // A handle more than twice as thick as the clay is hollow inside, and open to the pot.
+    const sweep = castsHandle(project) ? sweepHandle(project.pot, castScale(project.shrinkagePercent), detail) : null
+    const [handle, core] = sweep ? [handleSolid(api, sweep), handleSolid(api, sweep, t)] : [null, null]
+    for (const x of [handle, core]) if (x) keep(x)
+    const hollows = [...hollowsOf(inside), ...(core ? [core] : [])]
+    const plain = keep(wallSolid(api, rounded ? roundRim(wall, top, r) : wall, recess))
+    const pot = handle ? keep(plain.add(handle)) : plain
     const piece = hollows.length > 0 ? keep(api.Manifold.difference([pot, ...hollows])) : pot
     if (!cavity) return { piece: toArrays(piece), slip: null, spare: [] }
     const all = keep(new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: cavity.positions, triVerts: cavity.indices })))
@@ -205,7 +211,8 @@ export function castPiece(api: ManifoldApi, project: Project, wallThickness: num
     const widest = new Map<number, number>()
     for (let i = 0; i < cavity.positions.length; i += 3) {
       const [x, y, z] = cavity.positions.subarray(i, i + 3)
-      if (z > top - 0.01) widest.set(Math.round(z * 100) / 100, Math.max(widest.get(Math.round(z * 100) / 100) ?? 0, Math.hypot(x, y)))
+      // The side away from any handle.
+      if (z > top - 0.01 && x < 0.01) widest.set(Math.round(z * 100) / 100, Math.max(widest.get(Math.round(z * 100) / 100) ?? 0, Math.hypot(x, y)))
     }
     const side = [...widest].sort((a, b) => a[0] - b[0]).map(([z, radius]): [number, number] => [radius, z])
     const [lipRadius, lipTop] = side[side.length - 1]
@@ -213,7 +220,7 @@ export function castPiece(api: ManifoldApi, project: Project, wallThickness: num
     const room = keep(new api.CrossSection([[...outline, ...[...outline].reverse().map(([radius, z]): [number, number] => [-radius, z])]]))
     const within = keep(room.offset(-t, 'Round', 2, 64))
     const middle = within.isEmpty() ? [] : [keep(keep(api.Manifold.revolve(within, REVOLVE_SEGMENTS)).intersect(well))]
-    const liquid = [...middle, ...hollowsOf(square)]
+    const liquid = [...middle, ...hollowsOf(square), ...(core ? [core] : [])]
     const slip = liquid.length > 0 ? keep(api.Manifold.union(liquid)) : null
     // Down to where the rim's rounding starts, and without the slivers where two surfaces are nearly the same.
     const upper = keep(all.trimByPlane([0, 0, 1], top - r - 0.01))

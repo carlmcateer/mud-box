@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { MAX_CORNER, clearHandles, insertNode, isEnd, isStraight, setKind, setStraight, spaceEvenly, splitStretch, type Corner, type CurveNode } from '../core/curve'
 import { GUIDE_FROM, guideRefs, measureFrom } from '../core/guides'
 import { POINTS } from '../core/defaults'
-import type { CurveId } from '../core/pot'
+import { CURVE_LIMITS, type CurveId } from '../core/pot'
 import type { Guide, PointKind } from '../core/types'
 import type { HelpId } from '../help/topics'
 import { GRID_LIMITS, GRID_SIZES, useStore } from '../state/store'
@@ -131,13 +131,13 @@ const KINDS: { kind: PointKind; label: string }[] = [
 ]
 
 /** Sharp, Rounded or Smooth, for every point given. Ends have no kind. */
-export function KindPicker({ curve, nodes, picks, labels = false }: { curve: CurveId; nodes: CurveNode[]; picks: number[]; labels?: boolean }) {
+export function KindPicker({ nodes, picks, labels = false, edit }: { /** Changes the curve. */ edit: (change: (nodes: CurveNode[]) => CurveNode[]) => void; nodes: CurveNode[]; picks: number[]; labels?: boolean }) {
   const inner = picks.filter((i) => !isEnd(nodes, i))
   if (inner.length === 0) return null
   return (
     <span className="flex" role="group" aria-label="Kind of point">
       {KINDS.map(({ kind, label }) => (
-        <Tool key={kind} title={label} help="draw.kind" on={inner.every((i) => nodes[i].kind === kind)} onClick={() => useStore.getState().editCurve(curve, (n) => setKind(n, picks, kind))}>
+        <Tool key={kind} title={label} help="draw.kind" on={inner.every((i) => nodes[i].kind === kind)} onClick={() => edit((n) => setKind(n, picks, kind))}>
           <KindIcon kind={kind} /> {labels && label}
         </Tool>
       ))}
@@ -176,7 +176,7 @@ export function PickBar({ curve, nodes, corners, at, typeGuide, onAdded, onFit, 
     const byHand = node.handleIn || node.handleOut
     content = (
       <>
-        <KindPicker curve={curve} nodes={nodes} picks={picked} />
+        <KindPicker edit={(change) => editCurve(curve, change)} nodes={nodes} picks={picked} />
         <CornerBox curve={curve} nodes={nodes} picks={picked} corners={corners} />
         {byHand && (
           <Tool title="Automatic curve: forget the handles set by hand" onClick={() => editCurve(curve, (n) => clearHandles(n, [i]))}>
@@ -184,10 +184,11 @@ export function PickBar({ curve, nodes, corners, at, typeGuide, onAdded, onFit, 
           </Tool>
         )}
         {!isEnd(nodes, i) && <Gap />}
-        <Mini label="R" value={node.x} min={leastRadius(curve, nodes, i)} max={200} onChange={(x) => set({ x })} />
-        {i > 0 && <Mini label="Z" value={node.y} min={0} max={300} onChange={(y) => set({ y })} />}
+        {/* The handle's ends are on the wall, wherever that is. */}
+        {!(curve === 'handle' && isEnd(nodes, i)) && <Mini label="R" value={node.x} min={leastRadius(curve, nodes, i)} max={200} onChange={(x) => set({ x })} />}
+        {(i > 0 || curve === 'handle') && <Mini label="Z" value={node.y} min={0} max={300} onChange={(y) => set({ y })} />}
         <Gap />
-        {bin('this point', undefined, nodes.length <= POINTS.min)}
+        {bin('this point', undefined, nodes.length <= CURVE_LIMITS[curve].min)}
       </>
     )
   } else if (picked.length > 1) {
@@ -197,7 +198,7 @@ export function PickBar({ curve, nodes, corners, at, typeGuide, onAdded, onFit, 
     content = (
       <>
         <span className="px-1 text-[11px] text-muted">{at.length} points</span>
-        <KindPicker curve={curve} nodes={nodes} picks={at} />
+        <KindPicker edit={(change) => editCurve(curve, change)} nodes={nodes} picks={at} />
         <CornerBox curve={curve} nodes={nodes} picks={at} corners={corners} />
         <Gap />
         <Tool title="Same radius: line them up above each other" onClick={() => line('x')}>
@@ -210,7 +211,7 @@ export function PickBar({ curve, nodes, corners, at, typeGuide, onAdded, onFit, 
           <AlignVerticalSpaceAround size={14} />
         </Tool>
         <Gap />
-        {bin('these points', undefined, nodes.length - at.length < POINTS.min)}
+        {bin('these points', undefined, nodes.length - at.length < CURVE_LIMITS[curve].min)}
       </>
     )
   } else if (pickedStretch !== null && nodes[pickedStretch + 1]) {

@@ -2,11 +2,11 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { CurveNode } from '../core/curve'
 import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
-import { cupAsPot, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
-import { defaultFades, RING_POINTS, defaultMould, defaultProject, normalizeProject, POINTS, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import { cupAsPot, CURVE_LIMITS, handleFor, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
+import { defaultFades, defaultMould, defaultProject, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { Attractor, ControlPoint, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
+import type { Attractor, CupHandle, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
@@ -152,11 +152,12 @@ interface State {
   removeAttractor: (id: string) => void
   /** Scales the drawn pot to a fired height or widest diameter. */
   resizePot: (to: { height: number } | { diameter: number }) => void
-  /** Changes one of the two curves, as nodes measured from the axis, and picks other points if given. */
+  /** Changes one of the curves, as nodes measured from the axis, and picks other points if given. */
   editCurve: (curve: CurveId, change: (nodes: CurveNode[]) => CurveNode[], picks?: number[]) => void
   /** Deletes what is picked: points (down to two), a guide or an attractor. */
   deletePicked: () => void
   setFootRing: (patch: Partial<FootRing>) => void
+  setCupHandle: (patch: Partial<CupHandle>) => void
   /** Adds a guide and picks it. Gives back its id, or null when there are too many. */
   addGuide: (g: Omit<Guide, 'id'>) => string | null
   setGuide: (id: string, patch: Partial<Guide>) => void
@@ -175,7 +176,11 @@ interface State {
   setView: (v: ViewMode) => void
 }
 
-const withPoints = (project: Project, points: ControlPoint[]) => ({ project: { ...project, pot: sanitizePot({ ...project.pot, points }) } })
+/** The pot changed, with its handle moved to suit a new height. `stretch` is for a pot that is scaled, not redrawn. */
+const withPot = (project: Project, pot: PotDesign, stretch: boolean) => {
+  const now = sanitizePot(pot)
+  return { project: { ...project, pot: sanitizePot({ ...now, handle: handleFor(project.pot, now, stretch) }) } }
+}
 
 const NOTHING_SELECTED: Pick<State, 'picked' | 'pickedStretch' | 'pickedGuide' | 'selectedAttractor'> = { picked: [], pickedStretch: null, pickedGuide: null, selectedAttractor: null }
 const withGuides = (project: Project, guides: Guide[]) => ({ project: { ...project, guides: sanitizeGuides(guides) } })
@@ -255,7 +260,8 @@ export const useStore = create<State>()(
       // What was picked stays picked if it is still there.
       restoreProject: (project) =>
         set((s) => {
-          const count = s.pickedCurve === 'outline' ? project.pot.points.length : project.pot.footRing.enabled ? project.pot.footRing.points.length : 0
+          const { points, footRing, handle } = project.pot
+          const count = s.pickedCurve === 'outline' ? points.length : s.pickedCurve === 'ring' ? (footRing.enabled ? footRing.points.length : 0) : handle.enabled ? handle.points.length : 0
           return {
             project,
             picked: s.picked.filter((i) => i < count),
@@ -284,7 +290,7 @@ export const useStore = create<State>()(
           const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
           return withTexture({ ...s.project, mouldType, mould: changeMould(s.project, { airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
         }),
-      setPot: (patch) => set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, ...patch }) }, ...(patch.points ? NOTHING_SELECTED : {}) })),
+      setPot: (patch) => set((s) => ({ ...withPot(s.project, { ...s.project.pot, ...patch }, !patch.handle), ...(patch.points ? NOTHING_SELECTED : {}) })),
       // Flat cuts let go without a seam fade, so it follows the pattern too, unless you have set it yourself.
       setTexture: (patch) =>
         set((s) => {
@@ -302,13 +308,13 @@ export const useStore = create<State>()(
         }),
       setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
-      resizePot: (to) => set((s) => withPoints(s.project, resizePoints(s.project.pot.points, to, s.lockProportions))),
+      resizePot: (to) => set((s) => withPot(s.project, { ...s.project.pot, points: resizePoints(s.project.pot.points, to, s.lockProportions) }, true)),
       editCurve: (curve, change, picks) =>
         set((s) => {
           const nodes = change(nodesOf(s.project.pot, curve))
-          const limits = curve === 'outline' ? POINTS : RING_POINTS
+          const limits = CURVE_LIMITS[curve]
           if (nodes.length < limits.min || nodes.length > limits.max) return s
-          return { project: { ...s.project, pot: sanitizePot(withNodes(s.project.pot, curve, nodes)) }, ...(picks ? { ...NOTHING_SELECTED, pickedCurve: curve, picked: picks } : {}) }
+          return { ...withPot(s.project, withNodes(s.project.pot, curve, nodes), false), ...(picks ? { ...NOTHING_SELECTED, pickedCurve: curve, picked: picks } : {}) }
         }),
       deletePicked: () => {
         const s = useStore.getState()
@@ -317,6 +323,8 @@ export const useStore = create<State>()(
         else if (s.picked.length > 0) s.editCurve(s.pickedCurve, (nodes) => nodes.filter((_, i) => !s.picked.includes(i)), [])
       },
       setFootRing: (patch) => set((s) => ({ ...withRing(s.project, { ...s.project.pot.footRing, ...patch }), ...(patch.enabled === false && s.pickedCurve === 'ring' ? NOTHING_SELECTED : {}) })),
+      setCupHandle: (patch) =>
+        set((s) => ({ project: { ...s.project, pot: sanitizePot({ ...s.project.pot, handle: { ...s.project.pot.handle, ...patch } }) }, ...(patch.enabled === false && s.pickedCurve === 'handle' ? NOTHING_SELECTED : {}) })),
       addGuide: (g) => {
         const { guides } = useStore.getState().project
         if (guides.length >= MAX_GUIDES) return null

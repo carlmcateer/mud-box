@@ -2,6 +2,19 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.7.0 · 26 December 2026 {#v0-7-0}
+
+- **Cups can have handles**, cast in one with the cup. Turn one on at the bottom of the **Form** tab. It needs a three-part mould and a pot you draw
+  yourself. See [Handles](./handles).
+- **You draw it like the foot ring**: a centre line in the Profile view, with a section swept along it. Start from an oval, a strap, a D or a round
+  section, or draw your own in Advanced. Set its width and thickness, and how far it flares where it meets the pot.
+- **The mould gets two half handles**, which slot into the side boards. They print flat, and lift out of the plaster after the boards come off.
+- The finished piece, the plaster amounts, the step-by-step animation and the guide all include the handle. Mud Box warns you if it would trap air, crease or
+  leave little room for your fingers.
+- Handles are off to begin with, and **a design without one hasn't changed, so there is nothing to print again**. If you add a handle, print the side
+  boards, the half handles and the side walls. Side clips and an inset foot's pieces still fit. In a fixed box, the walls still fit too.
+- Handles are still to be tested with a real pour. Print one side board with its half handle first, and check the fit.
+
 ## 0.6.1 · 26 December 2026 {#v0-6-1}
 
 - **Every piece has its name in front of it** in the [Pieces view](./review-and-export#views), under **One of each**. The names match the

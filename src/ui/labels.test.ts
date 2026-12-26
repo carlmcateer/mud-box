@@ -15,8 +15,8 @@ describe('names in front of the pieces', () => {
   it('are there for every piece, clear of the pieces and of each other', async () => {
     const api = await loadManifold()
     const d = defaultProject()
-    for (const mouldType of ['one-piece', 'three-part'] as const) {
-      const result = buildMould(api, normalizeProject({ ...d, mouldType, mould: { ...d.mould, endPlugs: true, airRelease: true, boxSize: 'medium' } }))
+    for (const [mouldType, enabled, boxSize] of [['one-piece', false, 'medium'], ['three-part', false, 'medium'], ['three-part', true, 'fit']] as const) {
+      const result = buildMould(api, normalizeProject({ ...d, mouldType, pot: { ...d.pot, handle: { ...d.pot.handle, enabled } }, mould: { ...d.mould, endPlugs: true, airRelease: true, boxSize } }))
       const { items, names } = layoutView(result, 'pieces')
       for (const { name } of result.pieces) expect(pieceLabel(name), name).not.toBe(name)
       expect(names!.map((n) => n.key).sort()).toEqual(result.pieces.map((p) => p.name).sort())

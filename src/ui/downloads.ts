@@ -39,7 +39,7 @@ export function printList(project: Project, result: MouldResult): string {
     ...result.pieces.map((p) => `${p.count} x ${pieceLabel(p.name)}: ${p.size.map((n) => n.toFixed(0)).join(' x ')} mm`),
     '',
     'Print every piece the way up it comes in its file, without supports.',
-    sharingNote(project.mouldType, result.sidesMatch),
+    sharingNote(project.mouldType, result),
     '',
     `Plaster and water, at ${formatRatio(project.plaster.waterRatio)} water to plaster by weight, with ${project.plaster.extraPercent}% extra:`,
     ...each.map(({ part, mix }) => `${PART_LABEL[part.name]}: ${weigh(mix)}`),

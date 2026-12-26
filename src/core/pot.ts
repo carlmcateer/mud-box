@@ -1,10 +1,11 @@
 import { curveShape, sampleCurve, scaleNodes, type CurveNode } from './curve'
-import { BOX_SIZES, defaultTexture, FOOT, MIN_ROUND_FADE, POINTS, ringFrom, sideCount } from './defaults'
+import { castsHandle, cupHandleNodes, cupHandlePoints, handleJoins, stretchHandle } from './cupHandle'
+import { BOX_SIZES, CUP_HANDLE, defaultCupHandle, defaultTexture, FOOT, handlePointsFor, MIN_ROUND_FADE, POINTS, RING_POINTS, ringFrom, sideCount } from './defaults'
 import { buildProfile, outlineNodes, outlinePoints, radiusAt, thin, type ProfileTable } from './profile'
 import { cupProfile, footRecess, maxRadius, taperedProfile, type Profile } from './shape'
 import { edgeWeight, goesInward, textureReach } from './textures'
 import { makeWall, type Wall } from './wall'
-import type { ControlPoint, FootRingPoint, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings } from './types'
+import type { ControlPoint, CupHandle, FootRingPoint, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings } from './types'
 
 /** How much bigger the mould's cavity is than the fired pot. */
 export const castScale = (shrinkagePercent: number) => 1 / (1 - shrinkagePercent / 100)
@@ -34,10 +35,12 @@ export const builtTexture = (t: TextureSettings, mouldType: MouldType): TextureS
 /** The foot ring's points as nodes, with x inwards from the edge of the foot. */
 export const ringNodes = (points: FootRingPoint[]): CurveNode[] => points.map(({ inset, height, ...shape }) => ({ x: inset, y: height, ...shape }))
 
-/** The outline, or the hollow under the foot. */
-export type CurveId = 'outline' | 'ring'
-/** Either curve's points as nodes in the Profile view, measured from the axis. */
-export const nodesOf = (pot: Pick<PotDesign, 'points' | 'footRing'>, curve: CurveId): CurveNode[] => (curve === 'outline' ? outlineNodes(pot.points) : flip(ringNodes(pot.footRing.points), pot.points[0].radius))
+/** The outline, the hollow under the foot, or the centre line of the cup's handle. */
+export type CurveId = 'outline' | 'ring' | 'handle'
+/** How many points each may have. */
+export const CURVE_LIMITS: Record<CurveId, { min: number; max: number }> = { outline: POINTS, ring: RING_POINTS, handle: CUP_HANDLE.points }
+/** Any curve's points as nodes in the Profile view, measured from the axis. */
+export const nodesOf = (pot: Pick<PotDesign, 'points' | 'footRing' | 'handle'>, curve: CurveId): CurveNode[] => (curve === 'outline' ? outlineNodes(pot.points) : curve === 'handle' ? cupHandleNodes(pot) : flip(ringNodes(pot.footRing.points), pot.points[0].radius))
 
 /** The pot with one curve's nodes changed. Rounded to a thousandth of a mm, so sums leave no crumbs. */
 export function withNodes(pot: PotDesign, curve: CurveId, nodes: CurveNode[]): PotDesign {
@@ -47,7 +50,17 @@ export function withNodes(pot: PotDesign, curve: CurveId, nodes: CurveNode[]): P
     return { ...n, x: tidy(n.x), y: tidy(n.y), handleIn: h(n.handleIn), handleOut: h(n.handleOut) }
   }
   if (curve === 'outline') return { ...pot, points: outlinePoints(nodes.map(round)) }
+  if (curve === 'handle') return { ...pot, handle: { ...pot.handle, points: cupHandlePoints(pot, nodes).map((p) => ({ ...p, height: tidy(p.height), out: tidy(p.out), handleIn: p.handleIn && { across: tidy(p.handleIn.across), up: tidy(p.handleIn.up) }, handleOut: p.handleOut && { across: tidy(p.handleOut.across), up: tidy(p.handleOut.up) } })) } }
   return { ...pot, footRing: { ...pot.footRing, points: flip(nodes, pot.points[0].radius).map(round).map(({ x, y, ...shape }) => ({ height: y, inset: x, ...shape })) } }
+}
+/** The handle for a pot whose height has changed from `before`: one that has not been touched suits the new height, and any other keeps its place on the wall if `stretch` is set. */
+export function handleFor(before: PotDesign, after: PotDesign, stretch: boolean): CupHandle {
+  const [was, now] = [before, after].map((p) => p.points[p.points.length - 1].height)
+  const { handle } = before
+  if (Math.abs(was - now) < 1e-6) return after.handle
+  const untouched = handlePointsFor(was)
+  if (handle.points.length === untouched.length && untouched.every((p, i) => { const q = handle.points[i]; return q.height === p.height && q.out === p.out && q.kind === p.kind && !q.straight && !q.handleIn && !q.handleOut })) return { ...after.handle, points: handlePointsFor(now) }
+  return stretch ? stretchHandle(after.handle, now / was) : after.handle
 }
 /** Measured in from the foot's edge instead of out from the axis, or back. */
 const flip = (nodes: CurveNode[], foot: number) => {
@@ -119,7 +132,7 @@ export function castPot(project: Pick<Project, 'mouldType' | 'potSource' | 'pot'
   const ring = fitFootRing({ ...project.pot, texture }, table, sideCount(project.mouldType))
   // Points on top of each other have no direction, so they'd upset the slope checks.
   const cast = (curve: Profile) => thin(distinct(curve).map(([r, z]) => [r * k, z * k]), OUTLINE_TOLERANCE)
-  const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, sides: sideCount(project.mouldType) }
+  const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, sides: sideCount(project.mouldType), ...(castsHandle(project) ? { joins: handleJoins(project.pot) } : {}) }
   return {
     wall: makeWall(cast(table.curve), { texture, twist: project.pot.twist, pot, scale: k }, detail),
     footDiameter: 2 * table.curve[0][0] * k,
@@ -191,5 +204,5 @@ export function cupAsPot(project: Pick<Project, 'mouldType' | 'shape' | 'tapered
   const ring = ringFrom(project.shape.footRingDepth, project.shape.footRingWidth)
   // The tapered cup's foot is flat.
   const footRing = project.mouldType === 'one-piece' ? { ...ring, enabled: false } : ring
-  return { points, footRing, texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
+  return { points, footRing, handle: defaultCupHandle(points[points.length - 1].height), texture: defaultTexture(), twist: { degrees: 0, easing: 'linear' } }
 }

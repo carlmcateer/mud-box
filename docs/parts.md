@@ -98,6 +98,8 @@ The pieces locate each other:
   the hollow. It runs down into the ridge along the board, so the two make one bead. The ends of the walls spring out as it slides into
   place. A fixed box only has the ridge, because its walls fit every design.
 
+A cup with a handle also has two [half handles](./handles#mould), which slot into the side boards.
+
 ### Board clearance {#board-clearance}
 
 **Board clearance** is the gap between each board and the walls round it, 0.1 mm to start with. It is with the clip clearance in **Parts**,

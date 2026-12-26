@@ -140,7 +140,7 @@ The clips here show a mould cut in half, so you can see inside.
 
 <Clip id="make.trim" caption="Trim round the slip well, down to the rim." />
 
-5. Take the cup out once it has shrunk away from the plaster. For a mould with sides, open it as
+5. Take the cup out once it has shrunk away from the plaster, or sooner if it has a [handle](./handles#cast). For a mould with sides, open it as
    described under [Foot part](./mould#foot-part).
 
 <Clip id="make.open" caption="Take off the bands, pull the sides away, and lift the pot off the foot." />

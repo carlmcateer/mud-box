@@ -218,6 +218,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   const air = result.pieces.some((p) => p.kind === 'plug')
   const label = result.pieces.some((p) => p.kind === 'label')
   const endPlugs = result.pieces.some((p) => p.kind === 'end-plug')
+  const handled = result.handled
   const { each, total } = mixes(result.parts, settings)
   const weight = (g: number) => formatWeight(g, units)
   const most = Math.max(...each.map((x) => x.mix.water))
@@ -244,7 +245,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.text(`The mix is ${Math.round(waterRatio * 10) / 10} parts of water to 100 parts of plaster, by weight.${extraPercent > 0 ? ` This includes ${extraPercent}% extra for what stays in the bucket.` : ''} If the bag gives another ratio, use that.`, { muted: true, size: 9.5 })
   s.subheading('What to print', 100)
   s.table(['Piece', 'Size', 'Print'], result.pieces.map((p) => [pieceLabel(p.name), `${p.size.map((n) => n.toFixed(0)).join(' × ')} mm`, `${p.count}×`]), { widths: [60, 170], tick: true })
-  s.text(`Print every piece the way up it comes in its file, without supports. ${sharingNote(project.mouldType, result.sidesMatch)}`, { muted: true, size: 9.5 })
+  s.text(`Print every piece the way up it comes in its file, without supports. ${sharingNote(project.mouldType, result)}`, { muted: true, size: 9.5 })
   s.subheading('You will also need', 120)
   s.bullets([
     `Pottery plaster: ${weight(total.plaster)} for the whole mould`,
@@ -264,6 +265,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.steps([
     `Make the clips.|Push a handle down through each clip jaw until it snaps.${mould.brimEars ? ' First snip the tabs of the thin brim ears flush with every piece.' : ''}`,
     ...(endPlugs ? ['Push in the end plugs.|Slide one into each end of the shell on a side board, until it is level with the end. The two ends are different sizes. The walls will hold them in.'] : []),
+    ...(handled ? ['Press in the half handles.|Each one goes onto the pegs of its own side board, flat side down, until its edge is level with the board. The letters on two of the walls say HANDLE SIDE: those go beside the handle.'] : []),
     'Fit the walls.|Push two walls onto the board, one from each side, until they click. The V round the board fits into the walls on every side, and the tongue on the end of each wall goes into the groove in the other.',
     'Add the clips.|Slide a clip down each rail until its top rests on the wall.',
     ...(label ? ['Add the label.|Drop it into the holder on the outside of a wall. It says how much plaster and water that box takes.'] : []),
@@ -303,6 +305,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Pull the walls off sideways.|They hook over the bevelled edge of the plaster, so they won’t lift.',
     ...(endPlugs ? ['Take the end plugs out.|Pinch the web in the middle of each one and pull it straight out. The boards can’t flex until you do.'] : []),
     `Lift the plaster off its board.|${!onePiece && mould.hollowBoards ? 'Turn it over, put your fingers in the holes in the back of a side board, and squeeze the two bars together.' : mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
+    ...(handled ? ['Take out the half handles.|They stay in the plaster when the boards come off. Lift each one straight out by its base. Don’t twist it.'] : []),
     `Sand the back flat.|Take the raised part down to the edge of the bevel${onePiece ? '' : ' on every piece'}. Round any sharp edges a little, but not where the plaster meets the pot.`,
     'Let it dry.|Stand it on edge with air all round it for several days, until it stops getting lighter. Don’t use strong heat, which weakens plaster. A damp mould won’t draw water out of the slip.',
   ])
@@ -319,7 +322,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Wait for the wall to build up.|Look at the edge of the slip to see how thick it is. Top it up if the level drops near the rim.',
     'Pour the slip out.|Tip it slowly, then leave the mould upside down to drain.',
     'Trim the rim.|When the clay has firmed up, cut the spare clay away along the ledge.',
-    `Take the pot out.|Wait until it has shrunk away from the plaster.${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
+    `Take the pot out.|${handled ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
     'Dry the mould again.|Let it dry out before the next pot.',
   ])
   s.pictures([{ image: images.drain, caption: 'Pour out the rest' }, { image: images.trim, caption: 'Trim the spare clay off the rim' }])

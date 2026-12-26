@@ -15,6 +15,7 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'loc
   handle: '#c97b2a',
   plug: '#d9534f',
   'end-plug': '#5fae8b',
+  'cup-handle': '#9a7fd1',
   label: '#f2c14e',
   shape: '#c2410c',
   /** The pot when part of it locks into the plaster, pale so that the red parts show. */
@@ -67,12 +68,17 @@ function potItems(result: MouldResult, opacity: number, position: [number, numbe
 const TALL = 0.72
 const heightOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 2 ? Math.max(most, v) : most), 0)
 
+/** How far it reaches out on the side away from the handle, if it has one. */
+const plainReachOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 0 ? Math.max(most, -v) : most), 0)
 const reachOf = (m: MeshArrays) => m.positions.reduce((most, v, i) => (i % 3 === 0 ? Math.max(most, v) : most), 0)
 
 /** The finished pot by itself, at its fired size: `scale` is fired mm per cast mm. */
 export function pieceLayout(piece: MeshArrays, scale: number): Layout {
-  const [tall, wide] = [heightOf(piece) * scale, reachOf(piece) * 2 * scale]
-  return { items: [{ key: 'pot', mesh: piece, color: COLORS.shape, opacity: 1, position: [0, 0, 0], what: 'shape' }], center: [0, 0, tall * 0.42], size: Math.max(tall, wide) * 1.08, fitKey: 'pot' }
+  const [right, left] = [reachOf(piece) * scale, plainReachOf(piece) * scale]
+  const tall = heightOf(piece) * scale
+  // A handle makes it wider on one side.
+  const [wide, middle] = right > left + 1 ? [right + left, (right - left) / 2] : [right * 2, 0]
+  return { items: [{ key: 'pot', mesh: piece, color: COLORS.shape, opacity: 1, position: [0, 0, 0], what: 'shape' }], center: [middle, 0, tall * 0.42], size: Math.max(tall, wide) * 1.08, fitKey: 'pot' }
 }
 
 /** Only the plaster parts, opened up. */
@@ -123,7 +129,7 @@ export function releaseLayout(result: MouldResult, piece: MeshArrays | null, foo
   }
   const footStep = { label: 'The foot comes off', from: footInset ? 0.62 : 0.05, to: footInset ? 0.95 : 0.38 }
   const sideStep = { label: 'The sides pull away', from: footInset ? 0.05 : 0.38, to: footInset ? 0.62 : 0.95 }
-  const out = reachOf(result.shape) + 25
+  const out = plainReachOf(result.shape) + 25
   const half = Math.max(...result.parts.map((p) => reachOf(p.plaster)))
   return {
     steps: footInset ? [sideStep, footStep] : [footStep, sideStep],

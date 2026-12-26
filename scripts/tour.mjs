@@ -287,6 +287,25 @@ const SCENES = {
     await t.type('28')
     await t.hold(1.2)
   } },
+  'tour.handle': { state: { sidebarTab: 'form', view: 'profile' }, run: async () => {
+    await t.say('1. Turn the handle on in the Form tab')
+    await js(`[...document.querySelectorAll('section button')].find((b) => b.textContent.trim() === 'Handle').scrollIntoView({ block: 'center' })`)
+    await t.hold(0.4)
+    await t.click(await js(`(() => { const e = [...document.querySelectorAll('label')].find((l) => l.textContent.trim() === 'Handle').querySelector('input'); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))
+    await t.settle(900)
+    await t.say('2. Drag its points to shape the loop')
+    const at = async (i) => t.mm(...(await js(`(() => { const [, x, y] = document.querySelectorAll('svg[aria-label="Profile of the pot"] [data-handle-point]')[${i}].dataset.handlePoint.split(','); return [+x, +y] })()`)))
+    await t.drag(await at(2), await (async () => { const [x, y] = await at(2); return [x + 26, y - 6] })())
+    await t.say('3. Choose a section')
+    await t.click('Strap')
+    await t.settle(700)
+    await t.set('Width', 24, 10)
+    await t.settle(500)
+    await t.say('4. See it in the Preview')
+    await t.click('Preview')
+    await t.settle(2500)
+    await t.hold(1.4)
+  } },
   'tour.corners': { state: { sidebarTab: 'form', view: 'profile' }, run: async () => {
     await t.drag(await t.mm(32.5, 45), await t.mm(40, 45))
     await t.say('Make it a rounded corner')

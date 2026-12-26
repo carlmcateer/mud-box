@@ -1,6 +1,7 @@
 // Adapted from Mud Wire (src/ui/ProfileEditor.tsx there).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react'
 import { handleOf, headingOn, insertNode, isEnd, moveNodes, nearestOn, pullStretch, sampleCurve, scaleHandles, scaleNodes, setHandle, setKind, splitStretch, stretches, type CurveNode, type Side } from '../core/curve'
+import { canCastHandle, handleEdges, sweepHandle } from '../core/cupHandle'
 import { sideCount } from '../core/defaults'
 import { crossings, followsEdge, guideLine, guidePosition, guideRefs, snapPlace, type GuideLine, type SnapHint } from '../core/guides'
 import { builtTexture, castScale, firedOutline, fitFootRing, fixedBoxOutline, nodesOf, type CurveId } from '../core/pot'
@@ -14,6 +15,8 @@ import { fitTo, RULER, useDrawingView } from './useDrawingView'
 
 /** The foot ring's curve and points, apart from the outline's. */
 const RING_COLOR = '#0d9488'
+/** The same for the centre line of the cup's handle. */
+const HANDLE_COLOR = '#8b5cf6'
 const GUIDE_COLOR = '#c026d3'
 /** The gumball's arrows, as in Mud Wire: out from the axis, and up. */
 const OUT_COLOR = '#e5484d'
@@ -22,7 +25,7 @@ const UP_COLOR = '#3e63dd'
 const tenth = (v: number) => Math.round(v * 10) / 10
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 type XY = [number, number]
-const CURVES: CurveId[] = ['outline', 'ring']
+const CURVES: CurveId[] = ['outline', 'ring', 'handle']
 
 /** What a drag is doing. Points are always moved from where they were when it began, so nothing adds up. */
 type Gesture =
@@ -58,9 +61,15 @@ export function ProfileEditor() {
   const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
   const scale = castScale(shrinkagePercent)
   const foot = outline.curve[0][0]
-  /** Both curves as nodes, and how their rounded corners came out. */
-  const nodes = useMemo(() => ({ outline: drawn ? nodesOf(pot, 'outline') : [], ring: drawn && pot.footRing.enabled ? nodesOf(pot, 'ring') : [] }), [drawn, pot])
-  const corners = useMemo(() => ({ outline: outline.corners ?? new Map(), ring: nodes.ring.length > 1 ? sampleCurve(nodes.ring).corners : new Map() }), [outline, nodes])
+  /** The curves as nodes, and how their rounded corners came out. */
+  const nodes = useMemo(() => ({ outline: drawn ? nodesOf(pot, 'outline') : [], ring: drawn && pot.footRing.enabled ? nodesOf(pot, 'ring') : [], handle: drawn && pot.handle.enabled ? nodesOf(pot, 'handle') : [] }), [drawn, pot])
+  const corners = useMemo(() => ({ outline: outline.corners ?? new Map(), ring: nodes.ring.length > 1 ? sampleCurve(nodes.ring).corners : new Map(), handle: nodes.handle.length > 1 ? sampleCurve(nodes.handle).corners : new Map() }), [outline, nodes])
+  /** The handle as thick as it will be: its outside edge, then its inside one. */
+  const grip = useMemo((): XY[][] => {
+    if (nodes.handle.length < 2) return []
+    return handleEdges(sweepHandle(pot))
+  }, [pot, nodes])
+  const gripReach = Math.max(0, ...grip.flat().map(([x]) => x))
   const reach = drawn ? textureReach(texture, outline.maxRadius, sideCount(mouldType)) : 0
   /** The hollow as it will be made. */
   const ring = useMemo(() => (drawn && outline.rises ? fitFootRing({ ...pot, texture }, outline, sideCount(mouldType)) : null), [drawn, pot, texture, outline, mouldType])
@@ -87,8 +96,12 @@ export function ProfileEditor() {
   const top = Math.max(outline.height * scale, fixedBox?.top ?? 0, ...nodes.outline.map((p) => p.y), ...ends.map(([, z]) => z), 10)
   const below = Math.max(0, -(fixedBox?.bottom ?? 0), ...ends.map(([, z]) => -z))
   const side = Math.max((outline.maxRadius + reach) * scale, fixedBox?.halfWidth ?? 0, ...nodes.outline.map((p) => p.x), ...ends.map(([x]) => Math.abs(x)), 10)
-  const pad = Math.max(top + below, side * 2) * 0.05
-  const view = useDrawingView(svgRef, (size) => fitTo({ x: -side - pad, y: -top - pad, w: 2 * (side + pad), h: top + below + 2 * pad }, size), gesture.current !== null)
+  // A fixed box moves over for a handle, and a handle reaches further on its own side.
+  const casts = grip.length > 0 && canCastHandle(mouldType)
+  const boxShift = fixedBox && casts ? Math.max(0, gripReach - outline.maxRadius) * scale / 2 : 0
+  const right = Math.max(side, gripReach * scale, (fixedBox?.halfWidth ?? 0) + boxShift)
+  const pad = Math.max(top + below, side + right) * 0.05
+  const view = useDrawingView(svgRef, (size) => fitTo({ x: -side - pad, y: -top - pad, w: side + right + 2 * pad, h: top + below + 2 * pad }, size), gesture.current !== null)
   const { box, size, px } = view
   const ringTop = Math.max(0, ...nodes.ring.map((p) => p.y))
 
@@ -208,13 +221,16 @@ export function ProfileEditor() {
         ;[now.lastX, now.lastY] = [e.clientX, e.clientY]
         return
       case 'move': {
-        const only = g.only ?? (e.shiftKey ? (Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y') : null)
+        // The handle's ends only slide on the wall.
+        const onWall = g.curve === 'handle' && g.picks.every((i) => isEnd(g.from, i))
+        const only = onWall ? 'y' : g.only ?? (e.shiftKey ? (Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y') : null)
         if (only === 'x') dy = 0
         if (only === 'y') dx = 0
         const s = snapped([g.lead[0] + dx, g.lead[1] + dy], e, g)
         ;[dx, dy] = [only === 'y' ? 0 : s.x - g.lead[0], only === 'x' ? 0 : s.y - g.lead[1]]
         editCurve(g.curve, () => moveNodes(g.from, g.picks, dx, dy))
-        const to: XY = [g.lead[0] + dx, Math.max(0, g.lead[1] + dy)]
+        const placed = onWall && g.picks.length === 1 ? nodesOf(useStore.getState().project.pot, 'handle')[g.picks[0]] : null
+        const to: XY = placed ? [placed.x, placed.y] : [g.lead[0] + dx, Math.max(0, g.lead[1] + dy)]
         // Only what it can still move towards counts.
         const hints = s.hints.filter((h) => !only || 'guide' in h || h.axis === only)
         return setLabel(to, g.picks.length > 1 ? `${dx < 0 ? '−' : '+'}${+Math.abs(dx).toFixed(2)} out · ${dy < 0 ? '−' : '+'}${+Math.abs(dy).toFixed(2)} up` : reading(...to), hints)
@@ -308,9 +324,10 @@ export function ProfileEditor() {
     if (g.do === 'box') {
       const [x, y] = toPot(e)
       const inside = (c: CurveId) => nodes[c].flatMap((n, i) => (n.x >= Math.min(x, now.x) && n.x <= Math.max(x, now.x) && n.y >= Math.min(y, now.y) && n.y <= Math.max(y, now.y) ? [i] : []))
-      // One curve at a time: the outline, unless only the ring's points are in the box.
+      // One curve at a time: the outline, unless only the ring's points are in the box, or more of the handle's.
       const add = g.add && picked.length > 0
-      const curve = add ? pickedCurve : inside('outline').length > 0 ? 'outline' : 'ring'
+      const counts = { outline: inside('outline').length, ring: inside('ring').length, handle: inside('handle').length }
+      const curve = add ? pickedCurve : counts.handle > Math.max(counts.outline, counts.ring) ? 'handle' : counts.outline > 0 ? 'outline' : 'ring'
       pick(curve, [...(add ? picked : []), ...inside(curve)])
     }
   }
@@ -319,7 +336,9 @@ export function ProfileEditor() {
 
   /** Which curve a place is nearer to, and where on it. */
   const nearest = ([x, y]: XY) => {
-    const o = { curve: 'outline' as CurveId, ...nearestOn(nodes.outline, x, y) }
+    const wall = { curve: 'outline' as CurveId, ...nearestOn(nodes.outline, x, y) }
+    const grips = nodes.handle.length < 2 ? null : { curve: 'handle' as CurveId, ...nearestOn(nodes.handle, x, y) }
+    const o = grips && grips.distance < wall.distance ? grips : wall
     if (nodes.ring.length < 2) return o
     const r = { curve: 'ring' as CurveId, ...nearestOn(nodes.ring, x, y) }
     return x < foot && r.distance < o.distance ? r : o
@@ -390,7 +409,7 @@ export function ProfileEditor() {
       }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a' && nodes.outline.length > 0) {
         e.preventDefault()
-        const curve = s.pickedCurve === 'ring' && nodes.ring.length > 0 && (s.picked.length > 0 || s.pickedStretch !== null) ? 'ring' : 'outline'
+        const curve = nodes[s.pickedCurve].length > 0 && (s.picked.length > 0 || s.pickedStretch !== null) ? s.pickedCurve : 'outline'
         pick(curve, nodes[curve].map((_, i) => i))
       }
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
@@ -453,7 +472,7 @@ export function ProfileEditor() {
   const ringLine = (sign: number) => `M${hollow.map(([r, z]) => `${sign * r},${-z}`).join('L')}`
   const mine = nodes[pickedCurve]
   const picks = picked.filter((i) => mine[i])
-  const colorOf = (curve: CurveId) => (curve === 'ring' ? RING_COLOR : 'var(--accent)')
+  const colorOf = (curve: CurveId) => (curve === 'ring' ? RING_COLOR : curve === 'handle' ? HANDLE_COLOR : 'var(--accent)')
   const busy = live !== null
 
   /** The middle of what is picked, where the gumball sits. */
@@ -556,8 +575,16 @@ export function ProfileEditor() {
           <line x1={box.x} x2={box.x + box.w} y1={0} y2={0} className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
           {scale > 1 && <path d={around(scale, most)} fill="none" className="stroke-muted" strokeWidth={1.25} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.7} />}
           {fixedBox && (
-            <rect x={-fixedBox.halfWidth} y={-fixedBox.top} width={2 * fixedBox.halfWidth} height={fixedBox.top - fixedBox.bottom} fill="none" className="stroke-danger" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" opacity={0.6} />
+            <rect x={boxShift - fixedBox.halfWidth} y={-fixedBox.top} width={2 * fixedBox.halfWidth} height={fixedBox.top - fixedBox.bottom} fill="none" className="stroke-danger" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" opacity={0.6} />
           )}
+          {grip.length > 0 && (
+            <g opacity={casts ? 1 : 0.4}>
+              <path d={`M${[...grip[0], ...[...grip[1]].reverse()].map(([x, y]) => `${x},${-y}`).join('L')}Z`} fill={HANDLE_COLOR} fillOpacity={0.16} />
+              {grip.map((side, i) => <path key={i} d={`M${side.map(([x, y]) => `${x},${-y}`).join('L')}`} fill="none" stroke={HANDLE_COLOR} strokeWidth={1.25} vectorEffect="non-scaling-stroke" opacity={0.7} />)}
+            </g>
+          )}
+          {/* What runs on inside the pot isn't there to see. */}
+          {grip.length > 0 && <path d={around(1)} className="fill-bg" />}
           <path d={around(1)} className="fill-accent-soft" />
           {band && <path d={band} className="fill-accent" opacity={0.2} />}
           {hollow.length > 0 && (
@@ -570,6 +597,7 @@ export function ProfileEditor() {
           )}
           <path d={line(-1)} fill="none" className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.7} />
           <path d={line(1)} fill="none" className={outline.rises ? 'stroke-accent' : 'stroke-danger'} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+          {grip.length > 0 && <path d={stretches(nodes.handle).map((s) => `M${s[0][0]},${-s[0][1]}C${s.slice(1).map(([x, y]) => `${x},${-y}`).join(' ')}`).join('')} fill="none" stroke={HANDLE_COLOR} strokeWidth={2.25} strokeDasharray="7 3 2 3" vectorEffect="non-scaling-stroke" opacity={casts ? 1 : 0.5} />}
           {leansIn && <path d={leansIn} fill="none" className="stroke-danger" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
         </g>
         {/* The line itself: click to pick a stretch of it, Alt-drag to bend it. */}
@@ -668,7 +696,8 @@ export function ProfileEditor() {
         {pivot && !busy && (
           <Gumball
             transform={near(pivot)}
-            up={picks.some((i) => i > 0)}
+            up={pickedCurve === 'handle' || picks.some((i) => i > 0)}
+            out={!(pickedCurve === 'handle' && picks.every((i) => isEnd(mine, i)))}
             scales={picks.length > 1}
             onGrab={(what, e) => {
               if (!takes(e)) return
@@ -682,13 +711,13 @@ export function ProfileEditor() {
             const on = pickedCurve === curve && picks.includes(i)
             const color = colorOf(curve)
             const look = { fill: on ? color : 'var(--panel)', stroke: on ? 'var(--panel)' : color, strokeWidth: 2 }
-            const r = (on ? 6.5 : 5) - (curve === 'ring' ? 0.5 : 0)
+            const r = (on ? 6.5 : 5) - (curve === 'outline' ? 0 : 0.5)
             // A corner is square, a rounded one is a square with its corners off, and a smooth point is a dot.
             const corner = isEnd(nodes[curve], i) || n.kind === 'smooth' ? r : n.kind === 'rounded' ? 2.5 : 0
             return (
-              <g key={`${curve}-${i}`} transform={near([n.x, n.y])}>
+              <g key={`${curve}-${i}`} transform={near([n.x, n.y])} data-handle-point={curve === 'handle' ? `${i},${n.x},${n.y}` : undefined}>
                 {/* The part you grab is bigger than the dot, so it works by touch. */}
-                <circle r={curve === 'ring' ? 11 : 13} fill="transparent" className="cursor-grab active:cursor-grabbing" onPointerDown={(e) => pointDown(e, curve, i)} />
+                <circle r={curve === 'outline' ? 13 : 11} fill="transparent" className="cursor-grab active:cursor-grabbing" onPointerDown={(e) => pointDown(e, curve, i)} />
                 <rect x={-r} y={-r} width={2 * r} height={2 * r} rx={corner} {...look} pointerEvents="none" />
               </g>
             )
@@ -721,11 +750,12 @@ export function ProfileEditor() {
         )}
       </svg>
       <Rulers box={box} size={size} markers={markers} onPull={(kind, e) => drawn && takes(e) && begin(e, { do: 'new-guide', kind })} />
-      {(scale > 1 || fixedBox || leansIn || hollow.length > 0) && (
+      {(scale > 1 || fixedBox || leansIn || hollow.length > 0 || grip.length > 0) && (
         <div className="pointer-events-none absolute left-11 top-8 hidden flex-wrap md:flex gap-x-3 gap-y-1 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
           <Key mark="h-2 rounded-sm bg-accent">Fired size</Key>
           {scale > 1 && <Key mark="h-0 border-t border-dashed border-muted">Mould size (+{((scale - 1) * 100).toFixed(0)}%)</Key>}
           {hollow.length > 0 && <Key mark="h-0.5 bg-[#0d9488]">Foot ring</Key>}
+          {grip.length > 0 && <Key mark="h-0.5 bg-[#8b5cf6]">{casts ? 'Handle' : 'Handle: needs a three-part mould'}</Key>}
           {fixedBox && <Key mark="h-0 border-t border-dashed border-danger">Plaster block</Key>}
           {leansIn && <Key mark="h-0.5 bg-danger">Leans in: needs a mould with sides</Key>}
         </div>
@@ -761,7 +791,7 @@ export function ProfileEditor() {
 }
 
 /** Rhino-style handles at the middle of what is picked: arrows move one way, the square moves freely, boxes scale. */
-function Gumball({ transform, up, scales, onGrab }: { transform: string; up: boolean; scales: boolean; onGrab: (what: 'x' | 'y' | 'free' | 'scale-x' | 'scale-y', e: PointerEvent<Element>) => void }) {
+function Gumball({ transform, up, out, scales, onGrab }: { transform: string; up: boolean; out: boolean; scales: boolean; onGrab: (what: 'x' | 'y' | 'free' | 'scale-x' | 'scale-y', e: PointerEvent<Element>) => void }) {
   const arrow = (what: 'x' | 'y', color: string, turn: number, cursor: string) => (
     <g transform={`rotate(${turn})`} className={cursor} onPointerDown={(e) => onGrab(what, e)}>
       <line x1={17} x2={66} y1={0} y2={0} stroke="transparent" strokeWidth={14} />
@@ -777,7 +807,7 @@ function Gumball({ transform, up, scales, onGrab }: { transform: string; up: boo
   )
   return (
     <g transform={transform}>
-      {arrow('x', OUT_COLOR, 0, 'cursor-ew-resize')}
+      {out && arrow('x', OUT_COLOR, 0, 'cursor-ew-resize')}
       {up && arrow('y', UP_COLOR, -90, 'cursor-ns-resize')}
       {scales && (
         <>

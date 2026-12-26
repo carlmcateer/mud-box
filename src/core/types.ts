@@ -159,11 +159,53 @@ export interface FootRing {
   points: FootRingPoint[]
 }
 
+/** A point on the centre line of the cup's handle. Fired mm. */
+export interface CupHandlePoint extends CurveShape {
+  height: number
+  /** Out from the straight line between the places where the handle joins the pot, so that it follows the pot's size. The two ends are on the wall itself. */
+  out: number
+}
+
+/** A point on half of a handle's section, as shares of its size, %. In its handles, `up` is through the thickness. */
+export interface HandleSectionPoint extends CurveShape {
+  /** Through its thickness: 100 on the outside, -100 next to the fingers. */
+  through: number
+  /** Out from the seam: 100 at the edge. */
+  across: number
+}
+
+export interface HandleSize {
+  /** From side to side, across the seam. */
+  width: number
+  /** From the outside to the fingers. */
+  thickness: number
+}
+
+/**
+ * The handle of a cup, cast in one with it: a section swept along a centre line. (A curve's `Handle` is something else, and
+ * so is a clip's.) It lies on the seam, on the right in the Profile view.
+ */
+export interface CupHandle {
+  enabled: boolean
+  /** From the lower join to the upper one. */
+  points: CupHandlePoint[]
+  /** Half of the section, from the fingers' side to the outside. The other half mirrors it. */
+  section: HandleSectionPoint[]
+  /** At the upper join, half way along, and at the lower join. Fired mm. */
+  top: HandleSize
+  middle: HandleSize
+  bottom: HandleSize
+  /** How much bigger it gets all round where it meets the pot. Fired mm. */
+  topFlare: number
+  bottomFlare: number
+}
+
 /** A pot drawn in the app, as its fired size. */
 export interface PotDesign {
   /** Foot to rim. The curve starts on the first and ends on the last. */
   points: ControlPoint[]
   footRing: FootRing
+  handle: CupHandle
   texture: TextureSettings
   twist: TwistSettings
 }
@@ -292,7 +334,7 @@ export interface MouldPartResult {
   hollow: boolean
 }
 
-export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'label'
+export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'cup-handle' | 'label'
 
 /** One printable PLA piece. */
 export interface PieceResult {
@@ -328,6 +370,8 @@ export interface MouldResult {
   lockedParts: PartName[]
   /** All the sides are the same piece, made on one board. */
   sidesMatch: boolean
+  /** The cup has a handle, cast in one with it. */
+  handled: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */
   draftAngle: number | null
   warnings: string[]

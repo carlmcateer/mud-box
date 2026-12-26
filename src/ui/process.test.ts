@@ -24,14 +24,16 @@ function placed(a: Actor): Manifold {
   return to
 }
 const overlap = (a: Actor, b: Actor) => placed(a).intersect(placed(b)).volume()
-function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number; endPlugs?: boolean } = {}) {
+function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean } = {}) {
   const d = defaultProject()
-  const pot = { ...d.pot, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
+  const pot = { ...d.pot, handle: { ...d.pot.handle, enabled: !!more.handle }, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
   const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, airRelease: more.airRelease ?? mouldType === 'one-piece' } })
   const result = buildMould(api, project)
   const cast = castPiece(api, project, 5, 2, result.cavity)
   return { result, cast, process: processLayout(result, cast, footStyle === 'inset') }
 }
+/** What an actor's cutting planes leave of it: a strip of a flexed board, say. */
+const trimmed = (a: Actor) => a.cuts.reduce((m, { normal, constant }) => m.trimByPlane(normal, -constant), placed(a))
 /** The moment part way through the step whose label says this. */
 const moment = (p: Process, label: RegExp, u: number) => {
   const s = p.steps.find((x) => label.test(x.label))!
@@ -40,8 +42,8 @@ const moment = (p: Process, label: RegExp, u: number) => {
 const seen = (x: { actors: Actor[] }, what: Actor['what'], part?: string) => x.actors.filter((a) => a.what === what && a.opacity > 0 && (!part || a.part === part))
 
 describe('casting', () => {
-  it.each([['three-part', 0], ['one-piece', 0], ['four-part', 2]] as const)('fills a %s mould with the pot, the spare clay and the liquid, and nothing twice', (kind, amplitude) => {
-    const { result, cast } = make(kind, 'outside', { amplitude })
+  it.each([['three-part', 0, false], ['one-piece', 0, false], ['four-part', 2, false], ['three-part', 0, true]] as const)('fills a %s mould with the pot, the spare clay and the liquid, and nothing twice (texture %s, handle %s)', (kind, amplitude, handle) => {
+    const { result, cast } = make(kind, 'outside', { amplitude, handle })
     const [cavity, piece, slip] = [result.cavity, cast.piece, cast.slip!].map(solid)
     expect(cast.spare).toHaveLength(24)
     const spare = cast.spare.map(solid)
@@ -57,9 +59,9 @@ describe('casting', () => {
   })
 })
 
-describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside']] as const)('step by step: %s, %s foot', (kind, foot) => {
+describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside'], ['three-part', 'inset', 'with a handle'], ['three-part', 'outside', 'with a handle']] as const)('step by step: %s, %s foot %s', (kind, foot, more?: string) => {
   it('goes through every step with the same cast of things, and never jumps', () => {
-    const { process } = make(kind, foot)
+    const { process } = make(kind, foot, { handle: !!more })
     expect(process.steps[0].from).toBe(0)
     expect(process.steps[process.steps.length - 1].to).toBeCloseTo(1)
     process.steps.slice(1).forEach((s, i) => expect(s.from).toBe(process.steps[i].to))
@@ -86,7 +88,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
   })
 
   it('stands the boxes on the bench with the plaster in them', () => {
-    const { result, process } = make(kind, foot)
+    const { result, process } = make(kind, foot, { handle: !!more })
     const now = moment(process, /^Let it set/, 0.5)
     expect(seen(now, 'plaster')).toHaveLength(result.parts.length)
     for (const { name } of result.parts) {
@@ -103,7 +105,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
   })
 
   it('parts the walls with a real key in each seam: it fits the slot, and turning it is what moves them', () => {
-    const { result, process } = make(kind, foot)
+    const { result, process } = make(kind, foot, { handle: !!more })
     /** Volume two actors share, freeing what it makes: this looks at far more pairs than the others. */
     const shared = (a: Manifold, b: Manifold) => {
       const both = a.intersect(b)
@@ -132,7 +134,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
   })
 
   it('flexes the boards that bend, in strips that make up the board and move clear of the plaster', () => {
-    const { result, process } = make(kind, foot)
+    const { result, process } = make(kind, foot, { handle: !!more })
     // A board with an air valve is blown off instead.
     const blown = (name: string) => result.assembly.some((x) => x.side === name && x.kind === 'plug')
     const cut = result.parts.filter((p) => p.bends.length > 0 && !blown(p.name))
@@ -141,8 +143,6 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
     if (cut.length === 0) return
     const [part] = cut
     const strips = (u: number) => moment(process, /^Flex/, u).actors.filter((a) => a.key.startsWith(`${part.name}-strip`))
-    // A strip as a solid: what its planes leave of the board.
-    const trimmed = (a: Actor) => a.cuts.reduce((m, { normal, constant }) => m.trimByPlane(normal, -constant), placed(a))
     expect(strips(0.2).every((a) => a.opacity === 0)).toBe(true)
     const board = result.assembly.find((x) => x.side === part.name && x.kind === 'board')!
     const whole = solid(board.mesh).volume()
@@ -157,14 +157,14 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
       const [plaster] = seen(now, 'plaster', part.name).map(placed)
       for (const m of solids) expect(m.intersect(plaster).volume() / whole, `at ${u}`).toBeLessThan(0.0005)
     }
-    // Its edges bend down evenly on both sides.
+    // Its edges bend down evenly on both sides, unless a handle makes one side longer.
     const [first, last] = [strips(0.5)[0], strips(0.5)[part.bends.length]].map((a) => trimmed(a).boundingBox().min[2])
-    expect(first).toBeCloseTo(last, 1)
+    if (!more) expect(first).toBeCloseTo(last, 1)
     expect(first).toBeLessThan(placed(strips(0.25)[0]).boundingBox().min[2] - 2)
   })
 
   it('swaps the poured plaster for the finished part without moving it', () => {
-    const { result, process } = make(kind, foot)
+    const { result, process } = make(kind, foot, { handle: !!more })
     const [before, after] = [moment(process, /^Rasp/, 0.99), moment(process, /^(Close|Turn)/, 0)]
     for (const { name } of result.parts) {
       const [a, b] = [before, after].map((x) => placed(seen(x, 'plaster', name)[0]))
@@ -173,7 +173,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
   })
 
   it('closes with nothing overlapping, and leaves the pot on the bench by itself', () => {
-    const { process } = make(kind, foot)
+    const { process } = make(kind, foot, { handle: !!more })
     const closed = moment(process, /^Wait/, 1)
     const parts = [...seen(closed, 'plaster'), ...seen(closed, 'shape'), ...seen(closed, 'slip')]
     const floor = Math.min(...parts.map((a) => placed(a).boundingBox().min[2]))
@@ -186,7 +186,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
   })
 
   it('pours the slip out over the edge without going through the plaster', () => {
-    const { process } = make(kind, foot)
+    const { process } = make(kind, foot, { handle: !!more })
     let ran = 0
     for (let u = 0; u <= 1; u += 0.01) {
       const now = moment(process, /^Pour out/, u)
@@ -210,7 +210,7 @@ describe.each([['one-piece', 'outside'], ['three-part', 'outside'], ['three-part
   })
 
   it('stays above the bench while it is tipped out', () => {
-    const { process } = make(kind, foot)
+    const { process } = make(kind, foot, { handle: !!more })
     for (let u = 0; u <= 1; u += 0.05) for (const a of seen(moment(process, /^Pour out/, u), 'plaster')) expect(placed(a).boundingBox().min[2]).toBeGreaterThan(-0.5)
     // Upside down, it is empty.
     expect(seen(moment(process, /^Pour out/, 0.6), 'slip')).toEqual([])
@@ -244,6 +244,25 @@ describe('step by step', () => {
     expect(band.genus()).toBe(1)
     const round = band.translate([0, 0, 40])
     for (const p of sides) expect(round.intersect(solid(p.plaster)).volume()).toBeLessThan(0.01)
+  })
+})
+
+describe('half handles, step by step', () => {
+  it('go on before the walls, and come out of the plaster once their board is off it', () => {
+    const { process } = make('three-part', 'inset', { handle: true })
+    const now = (label: RegExp, u: number) => moment(process, label, u)
+    const clash = (label: RegExp, u: number, what: Actor['what'][], most: number) => {
+      const at = now(label, u)
+      for (const half of seen(at, 'cup-handle')) for (const w of what) for (const other of seen(at, w, half.part ?? undefined)) expect(placed(half).intersect(trimmed(other)).volume(), `${w} at ${label} ${u}`).toBeLessThan(most)
+    }
+    for (const u of [0.1, 0.19, 0.3, 0.45, 0.6]) clash(/^Clip/, u, ['board', 'wall'], 1)
+    expect(seen(now(/^Pour the plaster/, 0.5), 'cup-handle')).toHaveLength(2)
+    clash(/^Let it set/, 0.5, ['board', 'wall', 'plaster'], 1)
+    // It moves with the plaster while the board is taken off, then drops clear of it.
+    for (const u of [0.3, 0.5, 0.6, 0.66, 0.7]) clash(/^Lift/, u, ['plaster'], 1)
+    for (const u of [0.3, 0.45, 0.55]) clash(/^Lift/, u, ['board'], 1)
+    expect(seen(now(/^Lift/, 0.7), 'cup-handle')).toHaveLength(2)
+    expect(seen(now(/^Lift/, 0.81), 'cup-handle')).toEqual([])
   })
 })
 

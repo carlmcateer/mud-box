@@ -1,5 +1,5 @@
 import { sideCount } from '../core/defaults'
-import type { MouldType, PartName } from '../core/types'
+import type { MouldResult, MouldType, PartName } from '../core/types'
 
 const PIECE_LABEL: Record<string, string> = {
   'side-board': 'Side board',
@@ -9,7 +9,10 @@ const PIECE_LABEL: Record<string, string> = {
   'side-d-board': 'Side D board',
   'side-foot-plug': 'End plug, foot end',
   'side-rim-plug': 'End plug, rim end',
+  'side-a-handle': 'Side A half handle',
+  'side-b-handle': 'Side B half handle',
   'side-wall': 'Side wall',
+  'side-handle-wall': 'Side wall, handle side',
   'side-label': 'Side label',
   'side-clip-jaw': 'Side clip jaw',
   'side-clip-handle': 'Side clip handle',
@@ -36,10 +39,10 @@ export function labelLines(label: string): string[] {
 }
 export const PART_LABEL: Record<PartName, string> = { 'side-a': 'Side A', 'side-b': 'Side B', 'side-c': 'Side C', 'side-d': 'Side D', foot: 'Foot', 'one-piece': 'Whole mould' }
 
-export function sharingNote(mouldType: MouldType, sidesMatch: boolean): string {
+export function sharingNote(mouldType: MouldType, { sidesMatch, handled }: Pick<MouldResult, 'sidesMatch' | 'handled'>): string {
   if (mouldType === 'one-piece') return 'Let the plaster dry fully before casting.'
   const sides = sideCount(mouldType)
   const [count, fewer] = [['two', 'half as many'], ['three', 'a third as many'], ['four', 'a quarter as many']][sides - 2]
-  if (!sidesMatch) return `The texture makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The foot has its own.`
+  if (!sidesMatch) return `${handled ? 'The handle' : 'The texture'} makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The foot has its own.`
   return `The ${count} sides are the same piece, so they can share a board, walls and clips if you pour one at a time: then print ${fewer}. The foot has its own.`
 }

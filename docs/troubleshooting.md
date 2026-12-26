@@ -71,6 +71,45 @@ Somewhere the line goes down before it goes up again, so no mould can be made fr
 points so that each is higher than the one before, or undo your last change. A handle pulled too far can fold it too: select its
 point and press **Auto**.
 
+### The handle is left out {#handle-left-out}
+
+*"A handle can only be cast in one with the cup in a three-part mould, so it has been left out. Change to a three-part mould to include it."*
+
+The [handle](./handles) lies on the seam, and only two sides can pull straight away from it. Choose **Three-part** in **Start**, or turn the handle off in **Form**.
+
+### The handle traps air {#handle-traps-air}
+
+*"The handle rises again before it reaches the pot, so it will trap air as it fills. Make it fall all the way from its upper join, or rise all the way to it."*
+
+Slip pushes the air up ahead of it. In a hump, the air has no way out. Lower the points near the upper join, or raise the join itself.
+
+### Little room in the handle {#handle-room}
+
+*"There is only 15 mm between the handle and the pot, which is tight for a finger."*
+
+*"The handle runs into the pot between its two joins. Move its points further out."*
+
+Drag the points between the two joins further from the wall. A thinner handle leaves more room too. A small espresso cup may be meant to be held with a pinch:
+then the first warning doesn't matter.
+
+### The handle is cut off {#handle-cut}
+
+*"The handle runs past the rim of the pot, so part of it has been cut off. Move that join down, or make its flare smaller."* (It says the same of the foot.)
+
+The mould can only make a handle between the foot and the rim. Slide the join along the wall, and look at the violet band in the Profile view.
+
+### The handle has a crease {#handle-crease}
+
+*"The handle bends more tightly than it is thick, which leaves a crease inside the bend where the clay could crack. Make the bend wider."*
+
+Give the point at the bend a bigger corner radius, or make it smooth. A thinner handle can bend more tightly.
+
+### A box-shaped block {#handle-box}
+
+*"A cup with a handle needs a box-shaped plaster block, so that is what has been made."*
+
+An octagon or a round block has no room for the half handles. Set **Block shape** to **Box** in **Mould** and the message goes away.
+
 ### No air release {#no-air-release}
 
 *"The flat in the middle of the foot is too small for the air release, so it has been left out."*

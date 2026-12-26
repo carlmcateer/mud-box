@@ -3,8 +3,10 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.6.1',
+  version: '0.7.0',
   bullets: [
+    'Cups can have handles, cast in one with the cup in a three-part mould. Turn one on at the bottom of the Form tab.',
+    'Draw the handle’s centre line in the Profile view, then choose its section, size and flares.',
     'Every piece has its name in front of it in the Pieces view.',
     'End plugs are a new option in the Parts tab. They fill the ends of a hollow side board while you pour.',
     'Boards fit closer in their walls, and you can set the gap: Board clearance, in the Parts tab.',
@@ -12,8 +14,6 @@ export const WHATS_NEW = {
     'Keys are longer, so they don’t snap off the plaster. Saved designs keep their round ones.',
     'Side boards are now hollow, with finger grips on the back. Squeeze them to free the plaster.',
     'One bead runs along the board and round the pot, to keep plaster out of the hollow.',
-    'Bigger snaps hold the walls to the board, and teeth in the seam stop the walls sliding up or down.',
-    'Print every board and wall again to get these. The clips haven’t changed.',
     'Make a video of the whole job with your own mould, to download or share. It is in the Review tab.',
   ],
 }

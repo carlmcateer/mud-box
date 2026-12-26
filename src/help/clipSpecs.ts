@@ -1,13 +1,13 @@
 import { curveShape } from '../core/curve'
-import { defaultPot, defaultProject, normalizeProject, PRESETS } from '../core/defaults'
-import type { MouldSettings, PotDesign, Project, TaperedCupParams, TestCupParams } from '../core/types'
+import { defaultPot, defaultProject, normalizeProject, PRESETS, sectionOf } from '../core/defaults'
+import type { CupHandle, MouldSettings, PotDesign, Project, TaperedCupParams, TestCupParams } from '../core/types'
 import type { Item, LayoutMode } from '../ui/layout'
 import type { ProcessClip } from './clipRender'
 import type { HelpId } from './topics'
 
 /** Dev only: what each help clip shows. Rendered by clipRender.ts from the app's real geometry. */
 export interface ClipSpec {
-  id: HelpId
+  id: HelpId | 'make.handleIn' | 'make.handleOut'
   view: LayoutMode
   /** One design, or several shown in turn. */
   designs: { project: Project; caption: string }[]
@@ -38,6 +38,15 @@ const facedFour = (texture: Partial<PotDesign['texture']>) => normalizeProject({
 const three = (p?: Patch) => make('three-part', p)
 const one = (p?: Patch) => make('one-piece', p)
 
+const handled = (section: string, width: number, thickness: number, more: Partial<CupHandle> = {}): Partial<PotDesign> => {
+  const size = { width, thickness }
+  return { handle: { ...defaultPot().handle, enabled: true, section: sectionOf(section), top: size, middle: size, bottom: size, ...more } }
+}
+const point = (height: number, out: number, corner = 0) => ({ height, out, ...curveShape(corner ? 'rounded' : 'smooth', { cornerRadius: corner }) })
+
+/** The default cup with the handle it gets when you turn one on. */
+const mug = normalizeProject({ ...defaultProject(), pot: { ...defaultPot(), ...handled('Oval', 16, 9) } })
+
 const still = 1
 const potAlone = (x: Item): [number, number, number] | null => (x.what === 'shape' || x.what === 'locking' ? [0, 0, 0] : null)
 export const CLIPS: ClipSpec[] = [
@@ -46,6 +55,15 @@ export const CLIPS: ClipSpec[] = [
   { id: 'view.assembled', view: 'assembled', designs: [{ project: one(), caption: 'Clipped together, plaster in' }], spin: 60 },
   { id: 'start.mouldType', view: 'plaster', designs: [{ project: one(), caption: 'One-piece' }, { project: three(), caption: 'Three-part' }, { project: make('four-part'), caption: 'Four-part' }, { project: make('five-part'), caption: 'Five-part' }], seconds: 10, el: 30, spin: 25, open: (u) => 0.1 + 0.9 * u },
   { id: 'form.presets', view: 'plaster', designs: PRESETS.map((p) => ({ project: drawn(p.name), caption: p.name })), el: 12, spin: 20, move: potAlone },
+  {
+    id: 'form.handle', view: 'plaster', seconds: 10, el: 16, az: 32, spin: 20, move: potAlone,
+    designs: [
+      { project: drawn('Cup', handled('Oval', 16, 9)), caption: 'Oval' },
+      { project: drawn('Cup', handled('Strap', 22, 8)), caption: 'Strap' },
+      { project: drawn('Cup', handled('D', 18, 11)), caption: 'D' },
+      { project: drawn('Cup', handled('Round', 12, 12, { points: [point(20, 0), point(22, 30, 12), point(64, 32, 12), point(66, 0)] })), caption: 'Round, with corners' },
+    ],
+  },
   { id: 'texture.type', view: 'plaster', designs: [{ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5 } }), caption: 'Waves' }, { project: facedFour({ type: 'flutes', plainRim: 14 }), caption: 'Flutes, scooped' }, { project: facedFour({ type: 'flutes', fluteCut: 'flat', fluteCount: 12, plainRim: 14 }), caption: 'Flutes, flat' }, { project: facedFour({ type: 'facets', bubbleHeight: 14 }), caption: 'Facets' }, { project: facedFour({ type: 'facets', facetRandomness: 80, plainRim: 14 }), caption: 'Facets, random' }, { project: drawn('Cup', { texture: { type: 'bubbles', amplitude: 2 } }), caption: 'Bubbles' }], seconds: 14, el: 10, az: 90, spin: 40, move: potAlone },
   { id: 'texture.release', view: 'plaster', designs: [0, 45].map((seamFadeAngle) => ({ project: drawn('Cup', { texture: { type: 'waves', amplitude: 1.5, seamFadeAngle } }), caption: seamFadeAngle ? 'Seam fade 45°: lets go' : 'No seam fade: red parts lock' })), seconds: 7, el: 10, az: 20, spin: 40, move: potAlone },
   { id: 'pot.height', view: 'plaster', designs: [60, 80, 110].map((height) => ({ project: three({ shape: { height, bellyHeight: height * 0.4 } }), caption: `Height ${height} mm` })), open: () => still },
@@ -76,6 +94,9 @@ CLIPS.push(
   { id: 'parts.brimEars', view: 'pieces', designs: [true, false].map((brimEars) => ({ project: three({ mould: { brimEars } }), caption: brimEars ? 'Brim ears on' : 'Brim ears off' })), seconds: 6, el: 30, move: only(['clip', 'wall', 'board']) },
   { id: 'parts.hollow', view: 'assembled', designs: [{ project: three(), caption: 'Finger grips on the back' }], seconds: 6, el: 35, az: 215, spin: 70, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
   { id: 'parts.endPlugs', view: 'assembled', designs: [{ project: three({ mould: { endPlugs: true } }), caption: 'A plug in each end' }], seconds: 6, el: 30, az: 215, spin: 40, move: (x, u) => (!x.key.startsWith('side-b') ? null : x.what === 'board' ? [0, 0, 0] : x.what === 'end-plug' ? [0, 0, Math.sign(middle(x, 2)) * 45 * (1 - u)] : null) },
+  // One side, looking at the face that is cast, then at the plaster from the seam.
+  { id: 'make.handleIn', view: 'assembled', designs: [{ project: mug, caption: 'Press the half handle onto its pegs' }], seconds: 6, el: 18, az: 32, spin: 20, move: (x, u) => (!x.key.startsWith('side-b') ? null : x.what === 'board' ? [0, 0, 0] : x.what === 'cup-handle' ? [0, -55 * (1 - u), 0] : null) },
+  { id: 'make.handleOut', view: 'assembled', designs: [{ project: mug, caption: 'Lift it straight out of the plaster' }], seconds: 6, el: 18, az: 148, spin: 20, move: (x, u) => (!x.key.startsWith('side-b') ? null : x.what === 'plaster' ? [0, 0, 0] : x.what === 'cup-handle' ? [0, 55 * u, 0] : null) },
   { id: 'parts.reliefCount', view: 'assembled', designs: [1, 3, 6].map((reliefCutCount) => ({ project: three({ mould: { hollowBoards: false, reliefCutCount, reliefCutWidth: 2 } }), caption: `${reliefCutCount} relief cut${reliefCutCount > 1 ? 's' : ''}` })), el: 50, az: 215, spin: 40, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
 )
 
@@ -92,6 +113,7 @@ export const PROCESS_CLIPS: ProcessClip[] = [
   { id: 'make.drain', project: sided, steps: ['drain'], caption: 'Pour out the rest' },
   { id: 'make.trim', project: sided, steps: ['trim'], caption: 'Trim the spare clay' },
   { id: 'make.open', project: sided, steps: ['open', 'done'], caption: 'Take the pot out' },
+  { id: 'make.handleSlip', project: mug, steps: ['slip', 'wait', 'drain'], caption: 'The handle fills from the cup', poster: 0.3 },
   { id: 'make.air', project: onePiece, steps: ['unclip', 'pry', 'strip', 'lift'], caption: 'Lift it off with air', poster: 0.8 },
 ]
 

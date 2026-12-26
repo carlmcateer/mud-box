@@ -28,6 +28,8 @@ export interface TexturedPot {
   circumference: number
   /** How many sides the mould has, and so how many seams to fade out at. 0 for a one-piece mould. */
   sides: number
+  /** Where a handle meets the wall, on the seam at angle 0: how high, and how far it reaches up and round from there. The wall is smooth there. */
+  joins?: { height: number; up: number; across: number }[]
 }
 
 const TAU = Math.PI * 2
@@ -263,9 +265,13 @@ export const edgeWeight = (t: Pick<TextureSettings, 'type' | 'amplitude' | 'plai
   bandWeight(t, height, potHeight) *
   (t.footFadeHeight > 0 ? smooth(height / t.footFadeHeight) : 1) * (t.rimFadeHeight > 0 ? smooth((potHeight - height) / t.rimFadeHeight) : 1)
 
+/** Nothing where the handle meets the wall, and up to full strength in 60% of its size more. */
+const joinWeight = (joins: NonNullable<TexturedPot['joins']>, { angle, height, radius }: Omit<TexturePoint, 'twist'>) =>
+  joins.reduce((w, j) => w * smooth((Math.hypot(Math.atan2(Math.sin(angle), Math.cos(angle)) * radius / j.across, (height - j.height) / j.up) - 1) / 0.6), 1)
+
 /** Everything but the pattern: how much of it shows at a place, 0 to 1. */
 export function textureWeight(t: TextureSettings, p: Omit<TexturePoint, 'twist'>, pot: TexturedPot): number {
-  const w = edgeWeight(t, p.height, pot.height) * gradientWeight(t, p.height, pot.height) * seamWeight(t.seamFadeAngle, p.angle, pot.sides)
+  const w = edgeWeight(t, p.height, pot.height) * gradientWeight(t, p.height, pot.height) * seamWeight(t.seamFadeAngle, p.angle, pot.sides) * (pot.joins ? joinWeight(pot.joins, p) : 1)
   return w === 0 ? 0 : w * attractorWeight(t, p.angle, p.height, p.radius)
 }
 
@@ -326,6 +332,7 @@ export function busyHeights(t: TextureSettings, pot: TexturedPot): { from: numbe
   const { from, to } = textureBand(t, pot.height)
   const end = t.type === 'flutes' ? pot.circumference / flutesAround(t, pot) / 2 : endsItself(t.type) ? 0 : rampHeight(t)
   return [
+    ...(pot.joins ?? []).map((j) => ({ from: j.height - 1.6 * j.up, to: j.height + 1.6 * j.up, spacing: Math.min(1, j.up / 8) })),
     { from: 0, to: t.footFadeHeight, spacing: t.footFadeHeight / 8 },
     { from: pot.height - t.rimFadeHeight, to: pot.height, spacing: t.rimFadeHeight / 8 },
     // From just outside, so the first row in is close to the end.

@@ -48,6 +48,11 @@ export const HELP = {
   'draw.guides': { title: 'Rulers and guides', body: 'Drag a guide out of a ruler: from the top for a height, from the left for a radius. Click its label to type an exact distance, and choose what it is measured from. Points snap to guides. Drag one back onto the ruler to delete it.', docs: 'drawing#guides' },
   'draw.zoom': { title: 'Zoom', body: 'Scroll or pinch to zoom in where the pointer is, and hold Space and drag to move about. Fit shows the whole pot again.', docs: 'drawing#view' },
   'form.footRingCurve': { title: 'Foot ring curve', body: 'The points shape the hollow under the foot, from the inner edge of the ring up to a flat middle. They move with the edge of the foot, so the ring keeps its width.', docs: 'pot#foot-ring' },
+  'form.handle': { title: 'Handle', body: 'A handle cast in one with the cup. It lies on the seam between the two sides, so it needs a three-part mould. You draw its centre line in the Profile view, then choose its section and size.', clip: true, docs: 'handles#on' },
+  'form.handleLine': { title: 'Centre line', body: 'The line down the middle of the handle. Its two ends slide up and down the wall, and the points between them shape the loop. Let it fall all the way from the upper join, so that no air is trapped.', docs: 'handles#centre-line' },
+  'form.handleSection': { title: 'Section', body: 'What you would see if you cut the handle across. Start from one of these, or draw your own in Advanced. You draw one half and the other mirrors it. It is widest at the seam, so the mould always lets go.', docs: 'handles#section' },
+  'form.handleSize': { title: 'Handle size', body: 'Width is from side to side, and thickness is from the outside to your fingers. Both are after firing. In Advanced, the two ends can have sizes of their own, and the handle blends between them.', docs: 'handles#size' },
+  'form.handleFlare': { title: 'Flare', body: 'How much bigger the handle gets where it meets the pot. A flare makes a stronger, softer join. 0 leaves a sharp corner, which can crack as the clay dries.', docs: 'handles#joins' },
   'form.twist': { title: 'Twist', body: 'Turns the texture round the pot as it rises. A minus number turns it the other way. The fades at the seams stay where they are.', docs: 'pot#twist' },
   'form.twistBuildUp': { title: 'Build-up', body: 'Even turns at the same rate all the way up. In starts slowly, Out ends slowly, and In-out does both.', docs: 'pot#twist' },
   'form.edit': { title: 'Edit as a profile', body: 'Turns this built-in cup into a curve with points you can drag. The curve follows the cup closely, but the shape may change slightly.', docs: 'pot#edit' },
@@ -77,7 +82,7 @@ export const HELP = {
   'attractor.about': { title: 'Attractors', body: 'Points and planes that change the texture near them. Use them to keep a pattern to one part of the pot, or to clear a space in it.', docs: 'texture#attractors' },
   'attractor.effect': { title: 'Grow or fade', body: 'Grow brings the texture out near the attractor and leaves the rest smooth. Fade smooths it away near the attractor.', docs: 'texture#attractors' },
   'attractor.reach': { title: 'Reach and strength', body: 'Reach is how far away the attractor still has an effect; it eases off to nothing there. Strength is how much effect it has close up.', docs: 'texture#attractors' },
-  'attractor.position': { title: 'Position', body: 'Drag it in the Profile view, or type exact values here. Around the pot turns it about the axis, from the middle of side A.', docs: 'texture#attractors' },
+  'attractor.position': { title: 'Position', body: 'Drag it in the Profile view, or type exact values here. Around the pot turns it about the axis, from the middle of side A. A handle is a quarter turn from there, on the seam.', docs: 'texture#attractors' },
   'attractor.outside': { title: 'Away from grow attractors', body: 'How much texture is left where no grow attractor reaches. 0 is smooth, 100 is full strength everywhere.', docs: 'texture#attractors' },
 
   // Mould

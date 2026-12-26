@@ -86,7 +86,8 @@ how much the texture weakens away from it.
 ## Attractors {#attractors}
 
 Attractors change the texture in part of the pot. Add a **point** or a **plane**, then drag it in the
-[Profile view](./drawing). A plane is a line that runs straight through the pot, front to back.
+[Profile view](./drawing). A plane is a line that runs straight through the pot, front to back. A [handle](./handles) is
+drawn at the right of that view, but it lies on the seam, a quarter turn from where attractor angles start.
 
 - **Grow** brings the texture out near it and leaves the rest smooth. **Away from grow attractors** puts some back.
 - **Fade** smooths the texture away near it.

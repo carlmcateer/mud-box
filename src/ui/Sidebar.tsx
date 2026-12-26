@@ -1,23 +1,25 @@
 import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { BOARD_CLEARANCE, HOLLOW, KEY_LENGTH, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
+import { CUP_HANDLE, defaultCupHandle, HANDLE_SECTIONS, sectionOf, BOARD_CLEARANCE, HOLLOW, KEY_LENGTH, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, PRESETS, FOOT } from '../core/defaults'
+import { canCastHandle, checkHandle } from '../core/cupHandle'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { isEnd, longestStretch, splitStretch, type CurveNode } from '../core/curve'
-import { castScale, firedOutline, nodesOf, POT_SIZE, ringDepth, type CurveId } from '../core/pot'
+import { castScale, CURVE_LIMITS, firedOutline, nodesOf, POT_SIZE, ringDepth, type CurveId } from '../core/pot'
 import { bucketLitres, formatBucket, EXTRA_PLASTER, formatRatio, formatWeight, mixes, WATER_RATIO } from '../core/plaster'
-import type { WeightUnits, BlockShape, BoxSize, FootStyle, Handle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
+import type { CupHandle, HandleSize, WeightUnits, BlockShape, BoxSize, FootStyle, Handle, TwistSettings, MouldResult, MouldSettings } from '../core/types'
 import { docsPageUrl } from '../help/topics'
 import { warningDocs } from '../help/warnings'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, Hint, NumberField, Row, Section, Segmented } from './controls'
-import { KindPicker, leastRadius } from './DrawBar'
+import { KindPicker, leastRadius, Mini } from './DrawBar'
 import { helpHover, HelpTip } from './HelpCard'
 import { downloadPiece, downloadPlates, downloadPrototype } from './downloads'
 import { VideoPanel } from './VideoPanel'
 import { pickSession, saveEverything, saveGuide, saveSession } from './files'
 import { GuidePreview } from './GuidePreview'
+import { SectionEditor } from './SectionEditor'
 import { TextureTab } from './TextureTab'
 import { PART_LABEL, pieceLabel, sharingNote } from './labels'
 
@@ -224,7 +226,7 @@ function SizeSection({ draftAngle }: { draftAngle: number | null }) {
 
 const taller = (h: Handle | null, k: number) => h && { ...h, up: h.up * k }
 
-/** The points of the outline, or of the foot ring's curve: exact sizes for the one that is picked. */
+/** The points of the outline, the foot ring's curve or the handle's centre line: exact sizes for the one that is picked. */
 function PointsCard({ curve }: { curve: CurveId }) {
   const pot = useStore((s) => s.project.pot)
   const { picked, pickedCurve } = useStore()
@@ -234,20 +236,21 @@ function PointsCard({ curve }: { curve: CurveId }) {
   const picks = pickedCurve === curve ? picked.filter((i) => nodes[i]) : []
   const i = picks.length === 1 ? picks[0] : null
   const point = i === null ? undefined : nodes[i]
-  const limits = ring ? RING_POINTS : POINTS
+  const handle = curve === 'handle'
+  const limits = CURVE_LIMITS[curve]
   const foot = pot.points[0].radius
   const set = (patch: Partial<CurveNode>) => editCurve(curve, (n) => n.map((q, k) => (k === i ? { ...q, ...patch } : q)))
-  const name = ring ? 'Foot ring point' : 'Point'
+  const name = ring ? 'Foot ring point' : handle ? 'Handle point' : 'Point'
   return (
     <div className="rounded-lg border border-line bg-panel-2/60 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <HelpTip id={ring ? 'form.footRingCurve' : 'form.points'}>
-          <span className="text-xs font-semibold">{point ? `${name} ${i! + 1} of ${nodes.length}` : picks.length > 1 ? `${picks.length} of ${nodes.length} points` : ring ? `Foot ring curve: ${nodes.length} points` : `${nodes.length} points`}</span>
+        <HelpTip id={ring ? 'form.footRingCurve' : handle ? 'form.handleLine' : 'form.points'}>
+          <span className="text-xs font-semibold">{point ? `${name} ${i! + 1} of ${nodes.length}` : picks.length > 1 ? `${picks.length} of ${nodes.length} points` : ring ? `Foot ring curve: ${nodes.length} points` : handle ? `Centre line: ${nodes.length} points` : `${nodes.length} points`}</span>
         </HelpTip>
         <div className="flex">
           <Button
             variant="ghost"
-            title={ring ? 'Add a foot ring point' : 'Add a point'}
+            title={ring ? 'Add a foot ring point' : handle ? 'Add a handle point' : 'Add a point'}
             disabled={nodes.length >= limits.max}
             onClick={() => {
               const at = longestStretch(nodes)
@@ -263,14 +266,14 @@ function PointsCard({ curve }: { curve: CurveId }) {
       </div>
       {picks.length > 0 ? (
         <div key={picks.join()} className="space-y-2.5">
-          <KindPicker curve={curve} nodes={nodes} picks={picks} labels />
+          <KindPicker edit={(change) => editCurve(curve, change)} nodes={nodes} picks={picks} labels />
           {point && (
             <>
               {point.kind === 'rounded' && !isEnd(nodes, i!) && <NumberField label="Corner radius" help="draw.corner" slider={false} unit="mm" value={hundredth(point.cornerRadius)} min={0} max={200} step={0.5} onChange={(cornerRadius) => set({ cornerRadius })} />}
-              <NumberField label="Height" slider={false} unit="mm" value={hundredth(point.y)} min={0} max={ring ? 40 : 300} step={0.5} disabled={i === 0} onChange={(y) => set({ y })} hint={i === 0 ? (ring ? 'The first point is the ring’s inner edge, so it stays at 0.' : 'The first point is the foot, so it stays at 0.') : undefined} />
+              <NumberField label="Height" slider={false} unit="mm" value={hundredth(point.y)} min={0} max={ring ? 40 : 300} step={0.5} disabled={i === 0 && !handle} onChange={(y) => set({ y })} hint={handle ? (isEnd(nodes, i!) ? 'Where the handle meets the wall.' : undefined) : i === 0 ? (ring ? 'The first point is the ring’s inner edge, so it stays at 0.' : 'The first point is the foot, so it stays at 0.') : undefined} />
               {ring ? (
                 <NumberField label="In from the edge" slider={false} unit="mm" value={hundredth(foot - point.x)} min={FOOT.minRing} max={Math.max(round(foot - 1), FOOT.minRing)} step={0.5} onChange={(v) => set({ x: foot - v })} />
-              ) : (
+              ) : handle && isEnd(nodes, i!) ? null : (
                 <NumberField label="Radius" slider={false} unit="mm" value={hundredth(point.x)} min={leastRadius(curve, nodes, i!)} max={200} step={0.5} onChange={(x) => set({ x })} />
               )}
             </>
@@ -281,7 +284,7 @@ function PointsCard({ curve }: { curve: CurveId }) {
         </div>
       ) : (
         <Hint>
-          {ring ? 'Drag the teal points under the pot in the ' : 'Drag the points in the '}
+          {ring ? 'Drag the teal points under the pot in the ' : handle ? 'Drag the violet points in the ' : 'Drag the points in the '}
           <button type="button" className="underline hover:text-fg" onClick={() => setView('profile')}>
             Profile view
           </button>
@@ -436,6 +439,87 @@ function FootSection() {
   )
 }
 
+const sameSize = (a: HandleSize, b: HandleSize) => a.width === b.width && a.thickness === b.thickness
+
+/** The cup's handle: on or off, the centre line's points, the section and its sizes. */
+function HandleSection() {
+  const pot = useStore((s) => s.project.pot)
+  const mouldType = useStore((s) => s.project.mouldType)
+  const { setCupHandle } = useStore.getState()
+  const { handle, points } = pot
+  const check = useMemo(() => (handle.enabled ? checkHandle({ points, handle }) : null), [points, handle])
+  const preset = HANDLE_SECTIONS.find((p) => JSON.stringify(p.section) === JSON.stringify(handle.section) && !!p.round === (handle.middle.width === handle.middle.thickness)) ?? HANDLE_SECTIONS.find((p) => JSON.stringify(p.section) === JSON.stringify(handle.section))
+  /** The size half way along, with the ends kept in proportion. */
+  const setSize = (key: keyof HandleSize, mm: number) => {
+    const k = mm / handle.middle[key]
+    const { min, max } = CUP_HANDLE[key]
+    const scaled = (s: HandleSize): HandleSize => ({ ...s, [key]: Math.min(Math.max(round(s[key] * k), min), max) })
+    setCupHandle({ top: scaled(handle.top), middle: { ...handle.middle, [key]: mm }, bottom: scaled(handle.bottom) })
+  }
+  const start = (name: string, asRound?: boolean) => {
+    const even = (s: HandleSize): HandleSize => ({ width: Math.min(s.width, s.thickness), thickness: Math.min(s.width, s.thickness) })
+    // A round one is as wide as it is thick. Coming back from one, it needs its width again.
+    const patch: Partial<CupHandle> = asRound
+      ? { top: even(handle.top), middle: even(handle.middle), bottom: even(handle.bottom) }
+      : sameSize(handle.middle, even(handle.middle)) && preset?.round
+        ? { top: defaultCupHandle().top, middle: defaultCupHandle().middle, bottom: defaultCupHandle().bottom }
+        : {}
+    setCupHandle({ section: sectionOf(name), ...patch })
+  }
+  const even = sameSize(handle.top, handle.middle) && sameSize(handle.bottom, handle.middle)
+  return (
+    <Section title="Handle" icon={<Coffee size={15} />} help="form.handle">
+      <Check label="Handle" help="form.handle" checked={handle.enabled} onChange={(enabled) => setCupHandle({ enabled })} />
+      {handle.enabled && (
+        <>
+          {!canCastHandle(mouldType) && <NeedsSides>A handle can only be cast in one with the cup in a three-part mould. In this one it is left out, but the design keeps it.</NeedsSides>}
+          <PointsCard curve="handle" />
+          <div>
+            <HelpTip id="form.handleSection" className="mb-1.5">
+              <span className="text-xs text-muted">Section</span>
+            </HelpTip>
+            <div className="flex flex-wrap gap-1.5">
+              {HANDLE_SECTIONS.map((p) => (
+                <button key={p.name} type="button" aria-pressed={preset === p} onClick={() => start(p.name, p.round)} className={`rounded-md border px-2 py-1 text-xs ${preset === p ? 'border-accent bg-accent-soft text-accent' : 'border-line hover:border-accent hover:text-accent'}`}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Adv inUse={!preset}>
+            <SectionEditor />
+          </Adv>
+          <NumberField label="Width" help="form.handleSize" unit="mm" value={round(handle.middle.width)} {...CUP_HANDLE.width} step={0.5} onChange={(v) => setSize('width', v)} hint={even ? undefined : 'Half way along. The ends keep their proportions.'} />
+          <NumberField label="Thickness" help="form.handleSize" unit="mm" value={round(handle.middle.thickness)} {...CUP_HANDLE.thickness} step={0.5} onChange={(v) => setSize('thickness', v)} />
+          <Adv inUse={!even}>
+            <div className="space-y-1.5">
+              {(['top', 'bottom'] as const).map((end) => (
+                <Row key={end} label={end === 'top' ? 'At the top' : 'At the bottom'} help="form.handleSize">
+                  <span className="flex gap-2">
+                    {(['width', 'thickness'] as const).map((key) => (
+                      <Mini key={key} label={key === 'width' ? 'W' : 'T'} name={`${key === 'width' ? 'Width' : 'Thickness'} at the ${end}`} value={handle[end][key]} {...CUP_HANDLE[key]} onChange={(v) => setCupHandle({ [end]: { ...handle[end], [key]: v } })} />
+                    ))}
+                  </span>
+                </Row>
+              ))}
+            </div>
+          </Adv>
+          <NumberField label="Upper flare" help="form.handleFlare" unit="mm" value={round(handle.topFlare)} {...CUP_HANDLE.flare} step={0.5} onChange={(topFlare) => setCupHandle({ topFlare })} />
+          <NumberField label="Lower flare" help="form.handleFlare" unit="mm" value={round(handle.bottomFlare)} {...CUP_HANDLE.flare} step={0.5} onChange={(bottomFlare) => setCupHandle({ bottomFlare })} />
+          {check && (
+            <p className="text-xs text-muted">
+              Room for fingers: {fmt(check.room)} mm. It casts solid once the clay is {round(check.solidAt)} mm thick; with less it is hollow.
+            </p>
+          )}
+          <Button className="w-full" onClick={() => setCupHandle({ ...defaultCupHandle(points[points.length - 1].height), enabled: true })}>
+            <RotateCcw size={14} /> Start the handle again
+          </Button>
+        </>
+      )}
+    </Section>
+  )
+}
+
 /** Says why a tool does nothing in a one-piece mould, with a way to change it. */
 function NeedsSides({ children }: { children: string }) {
   return (
@@ -460,6 +544,7 @@ function FormTab({ draftAngle }: { draftAngle: number | null }) {
         <CupSection draftAngle={draftAngle} />
       )}
       <FootSection />
+      {drawn && <HandleSection />}
     </>
   )
 }
@@ -715,7 +800,7 @@ function PlasterSection({ result, busy }: { result: MouldResult; busy: boolean }
         </tbody>
       </table>
       <Hint>
-        Use a bucket that holds at least {formatBucket(bucketLitres(Math.max(...each.map((x) => x.mix.water))), settings.units)}{each.length > 1 ? `, or ${formatBucket(bucketLitres(total.water), settings.units)} to mix it all at once` : ''}. {sharingNote(project.mouldType, result.sidesMatch)}
+        Use a bucket that holds at least {formatBucket(bucketLitres(Math.max(...each.map((x) => x.mix.water))), settings.units)}{each.length > 1 ? `, or ${formatBucket(bucketLitres(total.water), settings.units)} to mix it all at once` : ''}. {sharingNote(project.mouldType, result)}
       </Hint>
       <NumberField label="Water to 100 parts plaster" help="review.waterRatio" value={settings.waterRatio} min={WATER_RATIO.min} max={WATER_RATIO.max} step={1} onChange={(waterRatio) => setPlaster({ waterRatio })} />
       <div className="flex flex-wrap gap-1.5">
