@@ -7,6 +7,8 @@ const PIECE_LABEL: Record<string, string> = {
   'side-b-board': 'Side B board',
   'side-c-board': 'Side C board',
   'side-d-board': 'Side D board',
+  'side-foot-plug': 'End plug, foot end',
+  'side-rim-plug': 'End plug, rim end',
   'side-wall': 'Side wall',
   'side-label': 'Side label',
   'side-clip-jaw': 'Side clip jaw',

@@ -67,7 +67,7 @@ describe('print beds', () => {
   it('uses few beds, because clips stand inside the walls', () => {
     expect(packPlates(printed(make('three-part')).pieces, 256).length).toBeLessThanOrEqual(3)
   })
-  it.each([[180, 4], [256, 2]] as [PrintBed, number][])('needs few beds for a new mug, brim ears and all: %s mm', (bed, most) => {
+  it.each([[180, 5], [256, 2]] as [PrintBed, number][])('needs few beds for a new mug, brim ears and all: %s mm', (bed, most) => {
     expect(packPlates(printed(make('three-part', { mould: { ...defaultProject().mould, footStyle: 'inset' } })).pieces, bed).length).toBeLessThanOrEqual(most)
   })
   it('gives a piece that is too big a bed of its own', () => {

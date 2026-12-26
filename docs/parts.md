@@ -28,8 +28,12 @@ Each strip follows the edge of the piece, 1.5 mm away from it, and is joined to 
 every tab**, flush with the piece, before you fit anything together, and the strip comes away. They are 0.6 mm thick, so side cutters or a
 craft knife will do. Take most care on the rails, where the clips slide.
 
-None are in a groove, where two walls meet, or inside a wall. A side board has one behind its plate and two **inside** its hollow
-shell, which you reach from the end, so none touch the face the plaster is cast on.
+A wall has a strip outside and another **inside**, right up to the ends where it meets the next wall, because those lift off the bed
+first. The board fits closely in there, so each inside tab starts in a small recess and is narrow at the back of it. Snip the tabs, then
+**twist off what is left**, so it breaks below the surface. If a board won't sit down in its walls, look for a bit of tab still standing out.
+
+None are in a groove, on the faces where two walls meet, or on the ribs that click onto the board. A side board has one behind its plate and
+two **inside** its hollow shell, which you reach from the end, so none touch the face the plaster is cast on.
 
 They are on to begin with. Turn them all off with **Brim ears** in **Parts**, under **Print bed**.
 
@@ -120,6 +124,24 @@ Fine notches along the inside of the shell help it bend. Any plaster that gets p
 the board, so knock it out before the next pour. A narrow pot has the bars, but no room for the finger holes.
 
 The board prints standing on its rim, on a thinner edge than a solid one, so it has [brim ears](#brim-ears).
+
+### End plugs {#end-plugs}
+
+**End plugs** in **Parts** adds two loose plugs for each side board, one for each end of its shell. They are off to begin with, because they
+haven't been tested in a real pour yet. Turn them on if plaster leaks into the shell, or if it bends while you pour.
+
+<Clip id="parts.endPlugs" caption="A plug slides into each end of the shell, and the walls hold it there." />
+
+- **Before you pour**, slide a plug into each end until it is level with the end of the board. The two ends are different sizes. Then put the
+  walls on: they hold the plugs in.
+- **Afterwards**, take the walls off, pinch the web in the middle of each plug and pull it straight out. Do this **before** you squeeze the
+  bars, because the plugs stop them moving.
+
+They fill the ends and keep the two bars apart there. They don't support the middle of a tall pot. Their gap is the
+[board clearance](#board-clearance), so change that if they are tight or loose. The ends of the bars are cut to suit them, so **print the side
+boards again** when you turn them on. The walls and clips stay the same.
+
+### Shell thickness {#shell-thickness}
 
 *Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster. Both ends are at
 least 4 mm thick, to hold the bead's groove.

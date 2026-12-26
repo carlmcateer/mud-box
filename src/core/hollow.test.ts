@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { loadManifold, type ManifoldApi } from '../geom/manifold'
-import { defaultProject, HOLLOW, normalizeProject, SEAL } from './defaults'
+import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
+import { defaultProject, END_PLUG, HOLLOW, normalizeProject, SEAL } from './defaults'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount, type MouldSolids } from './mould'
 import type { MouldType, Project } from './types'
 
@@ -146,4 +146,96 @@ describe('hollow boards', () => {
     expect(buildMould(api, design('three-part')).parts.map((p) => p.hollow)).toEqual([true, true, false])
     expect(buildMould(api, design('one-piece')).parts.map((p) => p.hollow)).toEqual([false])
   })
+})
+
+describe('end plugs', () => {
+  const plugged = { endPlugs: true }
+  it('are off to begin with, and in designs saved before they were added', () => {
+    expect(defaultProject().mould.endPlugs).toBe(false)
+    const { endPlugs: _, ...old } = defaultProject().mould
+    expect(normalizeProject({ ...defaultProject(), mould: old as never }).mould.endPlugs).toBe(false)
+    withMould(design('three-part'), (s) => expect(s.pours.every((p) => p.endPlugs.length === 0)).toBe(true))
+  })
+
+  it.each([
+    ['three-part', {}],
+    ['four-part', {}],
+    ['five-part', {}],
+    ['three-part', { blockShape: 'octagon' }],
+    ['three-part', { blockShape: 'round' }],
+    ['three-part', { boxSize: 'medium' }],
+    ['three-part', { boardClearance: 0.3, shellThickness: 5 }],
+  ] as [MouldType, object][])('fill both ends, held by the walls: %s %o', (mouldType, mould) => {
+    withMould(design(mouldType, { ...plugged, ...mould }), (s) => {
+      const gap = design(mouldType, mould).mould.boardClearance
+      expect(s.noRoomForPlugs).toBe(false)
+      for (const p of s.pours.filter((x) => x.name !== 'foot')) {
+        expect(p.endPlugs.map((x) => x.end)).toEqual(['foot', 'rim'])
+        for (const { end, solid } of p.endPlugs) {
+          const out = end === 'foot' ? -1 : 1
+          expect(solid.status()).toBe('NoError')
+          expect(pieceCount(solid)).toBe(1)
+          for (const other of [p.board, p.poured, ...p.walls]) expect(overlap(solid, other)).toBeLessThan(0.01)
+          // Straight out once the walls are off, but not with them on, and no further in.
+          for (const by of [0.05, 1, 3, 6, END_PLUG.depth, 20]) expect(moved(solid, [0, 0, out * by], p.board), `${end} ${by}`).toBeLessThan(0.01)
+          const ring = api.Manifold.union(p.walls[0], p.walls[1])
+          expect(moved(solid, [0, 0, out * (gap + 0.3)], ring)).toBeGreaterThan(0.5)
+          expect(moved(solid, [0, 0, -out * (gap * Math.SQRT2 + 0.3)], p.board)).toBeGreaterThan(0.5)
+          ring.delete()
+          // The bars have only the clearance to close by.
+          for (const way of [-1, 1]) expect(moved(solid, [way * (gap + 0.2), 0, 0], p.board)).toBeGreaterThan(0.5)
+        }
+        // The walls still come off sideways past them, springing by the bead's height, as they do past the board's own ends.
+        const spring = p.foot.seals ? SEAL.height : 0
+        for (const { end, solid } of p.endPlugs) p.walls.forEach((w) => {
+          const b = w.boundingBox()
+          const way = Math.sign(b.min[0] + b.max[0])
+          const sprung = solid.translate([0, 0, (end === 'foot' ? 1 : -1) * spring])
+          for (const by of [0.5, 2, 10, 40]) expect(moved(w, [way * by, 0, 0], sprung), `wall ${by}`).toBeLessThan(0.01)
+          sprung.delete()
+        })
+      }
+    })
+  })
+
+  it('print flat, without supports', () => {
+    withMould(design('three-part', plugged), (s) => {
+      const plugs = s.print.filter((x) => x.kind === 'end-plug')
+      expect(plugs.map((x) => [x.name, x.count])).toEqual([['side-foot-plug', 2], ['side-rim-plug', 2]])
+      for (const { solid, name } of plugs) {
+        expect(solid.boundingBox().min[2]).toBeCloseTo(0, 5)
+        const { positions: v, indices } = toArrays(solid)
+        let steep = 0
+        for (let i = 0; i < indices.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((n) => v[indices[i + k] * 3 + n]))
+          const [p, q] = [b.map((x, n) => x - a[n]), c.map((x, n) => x - a[n])]
+          const n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
+          const area = Math.hypot(...n) / 2
+          if (area > 0 && Math.min(a[2], b[2], c[2]) > 0.05 && n[2] / (2 * area) < -Math.SQRT1_2 - 0.02) steep += area
+        }
+        expect(steep, name).toBeLessThan(1)
+      }
+    })
+  })
+
+  it('change nothing else but the side boards', () => {
+    withMould(design('three-part'), (a) => withMould(design('three-part', plugged), (b) => {
+      for (const x of a.print.filter((p) => p.name !== 'side-board')) expect(b.print.find((p) => p.name === x.name)!.solid.volume(), x.name).toBeCloseTo(x.solid.volume(), 2)
+    }))
+  })
+
+  it('are left out, with a warning, where the pot is too narrow', () => {
+    const d = defaultProject()
+    const narrow = design('three-part', plugged, { pot: { ...d.pot, points: d.pot.points.map((p) => ({ ...p, radius: p.radius * 0.45 })) } })
+    withMould(narrow, (s) => {
+      expect(s.noRoomForPlugs).toBe(true)
+      expect(s.pours[0].endPlugs.length).toBeLessThan(2)
+    })
+    expect(buildMould(api, narrow).warnings.join(' ')).toContain('for an end plug at both ends')
+  })
+
+  it('are not made for a solid board', () => withMould(design('three-part', { ...plugged, hollowBoards: false }), (s) => {
+    expect(s.pours[0].endPlugs).toEqual([])
+    expect(s.noRoomForPlugs).toBe(false)
+  }))
 })

@@ -24,10 +24,10 @@ function placed(a: Actor): Manifold {
   return to
 }
 const overlap = (a: Actor, b: Actor) => placed(a).intersect(placed(b)).volume()
-function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number } = {}) {
+function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number; endPlugs?: boolean } = {}) {
   const d = defaultProject()
   const pot = { ...d.pot, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
-  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, airRelease: more.airRelease ?? mouldType === 'one-piece' } })
+  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, airRelease: more.airRelease ?? mouldType === 'one-piece' } })
   const result = buildMould(api, project)
   const cast = castPiece(api, project, 5, 2, result.cavity)
   return { result, cast, process: processLayout(result, cast, footStyle === 'inset') }
@@ -244,5 +244,23 @@ describe('step by step', () => {
     expect(band.genus()).toBe(1)
     const round = band.translate([0, 0, 40])
     for (const p of sides) expect(round.intersect(solid(p.plaster)).volume()).toBeLessThan(0.01)
+  })
+})
+
+describe('end plugs, step by step', () => {
+  it('go in before the walls, and come out before the boards are flexed', () => {
+    const { process } = make('three-part', 'inset', { endPlugs: true })
+    const plugs = (label: RegExp, u: number) => moment(process, label, u).actors.filter((a) => a.what === 'end-plug')
+    expect(plugs(/^Clip/, 0.2)).toHaveLength(4)
+    // In place while it is poured: clear of the board and the walls.
+    const poured = moment(process, /^Pour/, 0.5)
+    for (const plug of seen(poured, 'end-plug')) for (const what of ['board', 'wall'] as const) for (const other of seen(poured, what, plug.part ?? undefined)) expect(overlap(plug, other)).toBeLessThan(0.05)
+    expect(seen(poured, 'end-plug')).toHaveLength(4)
+    // On the way in and out they never pass through the board, and they are gone before it bends.
+    for (const [label, u] of [[/^Clip/, 0.08], [/^Clip/, 0.14], [/^Flex/, 0.1], [/^Flex/, 0.18]] as const) {
+      const now = moment(process, label, u)
+      for (const plug of seen(now, 'end-plug')) for (const board of seen(now, 'board', plug.part ?? undefined)) expect(overlap(plug, board), `${label} ${u}`).toBeLessThan(0.05)
+    }
+    expect(plugs(/^Flex/, 0.31).every((a) => a.opacity === 0)).toBe(true)
   })
 })

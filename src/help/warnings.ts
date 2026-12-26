@@ -6,6 +6,7 @@ export const WARNING_HELP: { says: string; anchor: string }[] = [
   { says: 'the side boards will need supports', anchor: 'supports' },
   { says: 'so its board will need supports', anchor: 'supports' },
   { says: 'too small for the air release', anchor: 'no-air-release' },
+  { says: 'for an end plug at both ends', anchor: 'no-end-plug' },
   { says: 'too small to write the plaster amounts on', anchor: 'no-amounts' },
   { says: 'This design is too big for the', anchor: 'too-big-for-box' },
   { says: "won't lift out of a one-piece mould", anchor: 'wont-release' },

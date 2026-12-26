@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
 import { AIR, BOX_SIZES, CLIP, defaultProject, EARS, FOOT, MIN_DRAFT, normalizeProject, PRY, RAIL, SEAL, SEAM, SEAT } from './defaults'
-import { buildMould, buildMouldSolids, deleteSolids, pieceCount, placeInCup, reliefCutPositions, type MouldSolids } from './mould'
+import { buildMould, buildMouldSolids, deleteSolids, keyGeometry, pieceCount, placeInCup, reliefCutPositions, type MouldSolids } from './mould'
 import { blockOutline, type Footprint } from './casting'
 import { footDisc, minDraft, taperedProfile } from './shape'
 import type { MeshArrays, Project } from './types'
@@ -78,6 +78,7 @@ function worstOverhang({ positions: p, indices: ix }: MeshArrays, skip: (x: numb
   for (let i = 0; i < ix.length; i += 3) {
     const [a, b, cc] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3]
     if (Math.max(p[a + 2], p[b + 2], p[cc + 2]) < 0.01) continue // on the bed
+    if ([a, b, cc].every((q) => Math.abs(p[q + 2] - EARS.recess.height) < 1e-3)) continue // the roof of a brim ear's recess, a ledge 0.6 mm deep
     if (skip((p[a] + p[b] + p[cc]) / 3)) continue
     const u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]]
     const v = [p[cc] - p[a], p[cc + 1] - p[a + 1], p[cc + 2] - p[a + 2]]
@@ -929,10 +930,10 @@ describe('brim ears', () => {
             }).length, p.name).toBeGreaterThanOrEqual(2)
             near.delete()
           }
-          expect(tabs.length, p.name).toBeLessThanOrEqual(30)
-          // The four necks before were 8 mm in all, and the foot wall came off the bed.
+          expect(tabs.length, p.name).toBeLessThanOrEqual(70)
+          // With 8 mm in all a foot wall came off the bed, and with 30 mm a side wall did.
           const join = inGap.area() / (EARS.gap - 0.2)
-          expect(join, p.name).toBeGreaterThan(p.name === 'foot-wall' ? 16 : 12)
+          expect(join, p.name).toBeGreaterThan({ 'foot-wall': 35, 'side-wall': 80 }[p.name] ?? 12)
           for (const x of [close, most, inGap, clear, ...tabs, ...strips]) x.delete()
         }
         for (const x of [eared, contact, flat]) x.delete()
@@ -948,7 +949,35 @@ describe('brim ears', () => {
     for (const s of [on, off]) deleteSolids(s)
   })
 
-  it('keep off a wall\'s seam, its rails and its inside, and leave it small enough for a 180 mm bed', () => {
+  it('hold both walls right out to the seam, inside and out, with nothing left standing out inside', () => {
+    for (const blockShape of ['box', 'octagon', 'round'] as const) {
+      const [on, off] = pair({}, { footStyle: 'inset', blockShape })
+      for (const name of ['side-wall', 'foot-wall']) {
+        const [a, b] = [on, off].map((s) => s.print.find((p) => p.name === name)!.solid)
+        const ears = a.subtract(b)
+        const [e, j] = [ears.boundingBox(), b.boundingBox()]
+        const seam = j.min[0] + SEAM.height
+        expect(e.min[0]).toBeLessThan(seam + 1)
+        // Inside, each tab starts in a recess, which goes no deeper than it should and leaves the ribs whole.
+        const recesses = b.subtract(a)
+        const contact = b.slice(0.01)
+        const deep = contact.offset(-EARS.recess.depth - 0.05, 'Miter')
+        const cut = recesses.slice(0.3)
+        const each = recesses.decompose().filter((x) => x.volume() > 0.05)
+        expect(each.length, name).toBeGreaterThan(8)
+        expect(recesses.boundingBox().max[2]).toBeCloseTo(EARS.recess.height, 4)
+        expect(cut.intersect(deep).area(), name).toBeLessThan(0.05)
+        // One close to the seam at each end.
+        const ends = each.map((x) => x.boundingBox()).filter((x) => x.min[0] < seam + 5)
+        const middle = (j.min[1] + j.max[1]) / 2
+        expect(ends.some((x) => x.max[1] < middle) && ends.some((x) => x.min[1] > middle), name).toBe(true)
+        for (const x of [ears, recesses, contact, deep, cut, ...each]) x.delete()
+      }
+      for (const s of [on, off]) deleteSolids(s)
+    }
+  })
+
+  it('keep off a wall\'s seam, its rails and the middle of its inside, and leave it small enough for a 180 mm bed', () => {
     const [on, off] = pair({}, { footStyle: 'inset' })
     for (const name of ['side-wall', 'foot-wall']) {
       const [a, b] = [on, off].map((s) => s.print.find((p) => p.name === name)!.solid)
@@ -961,7 +990,7 @@ describe('brim ears', () => {
       expect(a.boundingBox().max[1] - a.boundingBox().min[1]).toBeLessThan(180)
       // Nothing in the middle, where the board goes, nor beside a rail under its bead, where the clip runs.
       const mid = (j.min[1] + j.max[1]) / 2
-      for (const [x, y] of [[j.min[0] + 8, mid], [j.min[0] + 8, mid + 20], [j.min[0] + SEAM.height + RAIL.flange + 1.5, j.max[1] - 4], [j.min[0] + SEAM.height + RAIL.flange + 1.5, j.min[1] + 4]])
+      for (const [x, y] of [[j.min[0] + 8, mid], [j.min[0] + 8, mid + (name === 'side-wall' ? 20 : 5)], [j.min[0] + SEAM.height + RAIL.flange + 1.5, j.max[1] - 4], [j.min[0] + SEAM.height + RAIL.flange + 1.5, j.min[1] + 4]])
         expect(ears.rayCast([x, y, -1], [x, y, 1]), `${name} ${x} ${y}`).toHaveLength(0)
       ears.delete()
     }
@@ -1017,7 +1046,7 @@ describe('brim ears', () => {
 
 describe('the edge chamfer', () => {
   it('has no keys to keep clear of in a one-piece mould', () => {
-    const at = (mouldType: 'one-piece' | 'three-part', plasterThickness: number) => normalizeProject({ mouldType, mould: { plasterThickness, edgeChamfer: 99 } }).mould.edgeChamfer
+    const at = (mouldType: 'one-piece' | 'three-part', plasterThickness: number) => normalizeProject({ mouldType, mould: { plasterThickness, keyRadius: 6, edgeChamfer: 99 } }).mould.edgeChamfer
     expect(at('one-piece', 18)).toBeCloseTo(7)
     expect(at('one-piece', 30)).toBeCloseTo(15)
     expect(at('three-part', 18)).toBeCloseTo(3)
@@ -1044,6 +1073,49 @@ describe('the foot part', () => {
     expect(normalizeProject({ mould: {} }).mould.footStyle).toBe('outside')
     for (const mouldType of ['three-part', 'four-part', 'five-part'] as const) expect(buildMould(api, normalizeProject({ ...defaultProject(), mouldType })).warnings).toEqual([])
   }, 30_000)
+})
+
+describe('keys', () => {
+  it('are long, with a base over three times that of the round ones that broke, and leave the box as it was', () => {
+    const now = buildMouldSolids(api, defaultProject())
+    const round = buildMouldSolids(api, normalizeProject({ ...defaultProject(), mould: { ...defaultProject().mould, keyRadius: 6, keyLength: 12, keyDepth: 2.4 } }))
+    const base = ({ keys }: MouldSolids) => {
+      const r = Math.sqrt((keys!.sphereRadius - keys!.clearance) ** 2 - keys!.sphereCentreY ** 2)
+      return Math.PI * r * r + 2 * r * keys!.straight
+    }
+    expect(now.keys!.straight).toBe(13)
+    expect(round.keys!.straight).toBe(0)
+    expect(base(now) / base(round)).toBeGreaterThan(3.3)
+    expect(now.pours[0].foot.halfWidth).toBe(round.pours[0].foot.halfWidth)
+    // What it says is what stands up out of the plaster: its section just above the parting face.
+    const [x, z] = now.keys!.centres[0]
+    const plaster = now.pours[0].plaster.trimByPlane([0, -1, 0], 0.02)
+    const { min, max } = plaster.boundingBox()
+    expect(max[2] - min[2]).toBeGreaterThan(z + 20)
+    expect(min[1]).toBeCloseTo(-(now.keys!.depth - now.keys!.clearance), 1)
+    expect(max[0]).toBeLessThan(x + 7.6)
+    plaster.delete()
+    for (const s of [now, round]) deleteSolids(s)
+  })
+  it('get shorter, then round, on a small pot, and stay apart', () => {
+    const { mould } = defaultProject()
+    const at = (top: number) => keyGeometry({ mould }, 60, 0, top)
+    for (const top of [200, 90, 70, 60, 50, 45, 40, 32, 28, 20]) {
+      const { centres, straight, radius } = at(top)
+      const half = straight / 2 + radius
+      expect(centres[0][1] - half).toBeGreaterThanOrEqual(2.9)
+      expect(centres[centres.length - 1][1] + half).toBeLessThanOrEqual(top - 2.9)
+      if (centres.length > 1) expect(centres[1][1] - centres[0][1]).toBeGreaterThanOrEqual(2 * half + 3.99)
+    }
+    expect(at(200).straight).toBe(13)
+    expect(at(32).centres).toHaveLength(1)
+  })
+  it('stay round in a design saved before they had a length', () => {
+    const { keyLength, ...old } = { ...defaultProject().mould, keyRadius: 6, keyDepth: 2.4 }
+    expect(keyLength).toBe(28)
+    expect(normalizeProject({ mould: old }).mould).toMatchObject({ keyRadius: 6, keyLength: 12, keyDepth: 2.4 })
+    expect(normalizeProject({}).mould.keyLength).toBe(28)
+  })
 })
 
 describe('air release', () => {
@@ -1109,7 +1181,7 @@ describe('shrinkage', () => {
   it('leaves designs saved before it was added as they were', () => {
     for (const { raw, built } of old) {
       // Every kind of mould started with an air valve then, and saved it.
-      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, reliefCutCount: 3, hollowBoards: false, amountsOnWalls: false, ...(raw as { mould?: object }).mould } })
+      const p = normalizeProject({ ...raw, mould: { airRelease: true, boxFloorThickness: 4, clipClearance: 0.15, keyRadius: 6, keyDepth: 2.4, reliefCutCount: 3, hollowBoards: false, amountsOnWalls: false, ...(raw as { mould?: object }).mould } })
       expect(p.shrinkagePercent).toBe(0)
       const s = buildMouldSolids(api, p)
       // Recorded to 0.1 mm³. The keys have moved, so what carries them may differ by rounding: a few mm³ in a litre.

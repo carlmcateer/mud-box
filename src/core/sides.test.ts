@@ -69,7 +69,10 @@ describe.each(SIDED)('a %s mould', (mouldType) => {
     const all = api.Manifold.union([...parts, s.cavity])
     const left = core.subtract(all)
     // An inset foot has a gap all the way up its side as well, as in a three-part mould.
-    expect(left.volume()).toBeLessThan(p.mould.footStyle === 'inset' ? 2300 : 400)
+    // The gap round a key is its clearance over its cap, whose area is at most a tenth more than its base's here.
+    const { radius, straight, clearance, centres } = s.keys!
+    const gaps = count * centres.length * 1.3 * clearance * (Math.PI * radius ** 2 + 2 * radius * straight)
+    expect(left.volume()).toBeLessThan((p.mould.footStyle === 'inset' ? 2000 : 100) + gaps)
     for (const m of [ringed, core, all, left, ...parts]) m.delete()
     deleteSolids(s)
   }, 60_000)

@@ -85,6 +85,12 @@ board can make them both.
 
 <Clip id="mould.keys" caption="The keys line the sides up as they close." />
 
-- **Radius** and **depth** set their size. They stay shallow so the boards print without supports.
+- **Radius** is half a key's width, and **length** is how far it runs along the height of the pot. A long key has a bigger base, so it is much
+  harder to snap off the plaster. A length of twice the radius makes a round key.
+- **Depth** is how far it stands out. Keys stay shallow, with rounded tops, so the boards print without supports and there is no sharp
+  corner for the plaster to crack from.
 - **Clearance** is the gap between a key and its hollow. Raise it if the sides won't close; lower it if they shift.
 - **Inset** is how far each key sits in from the edge of the plaster.
+
+A design saved before version 0.5.7 keeps its round keys, so that a new side still fits the ones you have cast. To get the long ones, set
+**Key radius** to 7.5, **Key length** to 28 and **Key depth** to 3.1, then cast every side again.

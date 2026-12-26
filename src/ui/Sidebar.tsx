@@ -1,6 +1,6 @@
 import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { BOARD_CLEARANCE, HOLLOW, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
+import { BOARD_CLEARANCE, HOLLOW, KEY_LENGTH, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, POINTS, PRESETS, RING_POINTS, FOOT } from '../core/defaults'
 import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/printBed'
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
@@ -542,8 +542,9 @@ function MouldTab() {
         </Adv>
       </Section>
       {!onePiece && (
-        <Section title="Keys" icon={<KeyRound size={15} />} help="mould.keys" advanced={{ inUse: changed(mould, 'keyRadius', 'keyDepth', 'keyClearance', 'keyInset') }}>
+        <Section title="Keys" icon={<KeyRound size={15} />} help="mould.keys" advanced={{ inUse: changed(mould, 'keyRadius', 'keyLength', 'keyDepth', 'keyClearance', 'keyInset') }}>
           <NumberField label="Key radius" help="mould.keys" unit="mm" value={round(mould.keyRadius)} min={2} max={38} step={0.5} onChange={(v) => setMould({ keyRadius: v })} />
+          <NumberField label="Key length" help="mould.keyLength" unit="mm" value={round(mould.keyLength)} min={round(2 * mould.keyRadius)} max={KEY_LENGTH} step={1} onChange={(v) => setMould({ keyLength: v })} />
           <NumberField label="Key depth" help="mould.keys" unit="mm" value={round(mould.keyDepth)} min={0.5} max={Math.floor(mould.keyRadius * MAX_KEY_SLOPE * 10) / 10} step={0.1} onChange={(v) => setMould({ keyDepth: v })} />
           <NumberField label="Key clearance" help="mould.keyClearance" unit="mm" value={mould.keyClearance} min={0} max={1.5} step={0.05} onChange={(v) => setMould({ keyClearance: v })} />
           <NumberField label="Key inset" help="mould.keyInset" unit="mm" value={round(mould.keyInset)} min={4} max={mould.plasterThickness} step={0.5} onChange={(v) => setMould({ keyInset: v })} />
@@ -571,7 +572,7 @@ function PartsTab() {
       </Section>
       <Section title="Print bed" icon={<Printer size={15} />} help="parts.brimEars">
         <Check label="Brim ears" help="parts.brimEars" checked={mould.brimEars} onChange={(brimEars) => setMould({ brimEars })} />
-        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Snip their small tabs flush after printing.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
+        <Hint>{mould.brimEars ? 'On every piece that stands on little plastic. Snip their small tabs flush after printing, and twist off any stubs inside the walls.' : 'Off, so add a brim in your slicer to the tall, thin pieces.'}</Hint>
       </Section>
       <Section title="Words on the box" icon={<Droplets size={15} />} help="parts.amounts">
         <Check label="Name and plaster amounts" help="parts.amounts" checked={mould.amountsOnWalls} onChange={(v) => setMould({ amountsOnWalls: v })} />
@@ -600,6 +601,8 @@ function PartsTab() {
       {!onePiece && (
         <Section title="Flexing boards" icon={<Grip size={15} />} help="parts.hollow">
           <Check label="Hollow, with finger grips" help="parts.hollow" checked={mould.hollowBoards} onChange={(hollowBoards) => setMould({ hollowBoards })} />
+          {mould.hollowBoards && <Check label="End plugs" help="parts.endPlugs" checked={mould.endPlugs} onChange={(endPlugs) => setMould({ endPlugs })} />}
+          {mould.hollowBoards && mould.endPlugs && <Hint>Two loose plugs for each side board. Take them out before you squeeze its grips.</Hint>}
           {mould.hollowBoards && (
             <Adv inUse={changed(mould, 'shellThickness')}>
               <NumberField label="Shell thickness" help="parts.shell" unit="mm" value={mould.shellThickness} min={HOLLOW.shell.min} max={HOLLOW.shell.max} step={0.1} onChange={(v) => setMould({ shellThickness: v })} />

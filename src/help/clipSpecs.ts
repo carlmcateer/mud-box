@@ -66,7 +66,7 @@ export const CLIPS: ClipSpec[] = [
   },
 ]
 
-const middle = (x: Item) => x.mesh.positions.reduce((sum, v, i) => (i % 3 === 0 ? sum + v : sum), 0) / (x.mesh.positions.length / 3)
+const middle = (x: Item, axis = 0) => x.mesh.positions.reduce((sum, v, i) => (i % 3 === axis ? sum + v : sum), 0) / (x.mesh.positions.length / 3)
 const only = (what: Item['what'][]) => (x: Item): [number, number, number] | null => (what.includes(x.what) ? [0, 0, 0] : null)
 CLIPS.push(
   { id: 'mould.keys', view: 'plaster', designs: [{ project: three(), caption: 'Raised keys fit the hollows' }], el: 14, spin: 30, open: (u) => u, move: only(['plaster']) },
@@ -75,6 +75,7 @@ CLIPS.push(
   { id: 'parts.amounts', view: 'assembled', designs: [{ project: { ...one(), name: 'Tall mug' }, caption: 'On the wall' }, { project: { ...one({ mould: { boxSize: 'medium' } }), name: 'Tall mug' }, caption: 'Fixed box: on a label' }], seconds: 7, az: 215, el: 14, spin: -25, move: (x, u) => (x.what === 'label' ? [0, 0, 45 * (1 - u)] : [0, 0, 0]) },
   { id: 'parts.brimEars', view: 'pieces', designs: [true, false].map((brimEars) => ({ project: three({ mould: { brimEars } }), caption: brimEars ? 'Brim ears on' : 'Brim ears off' })), seconds: 6, el: 30, move: only(['clip', 'wall', 'board']) },
   { id: 'parts.hollow', view: 'assembled', designs: [{ project: three(), caption: 'Finger grips on the back' }], seconds: 6, el: 35, az: 215, spin: 70, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
+  { id: 'parts.endPlugs', view: 'assembled', designs: [{ project: three({ mould: { endPlugs: true } }), caption: 'A plug in each end' }], seconds: 6, el: 30, az: 215, spin: 40, move: (x, u) => (!x.key.startsWith('side-b') ? null : x.what === 'board' ? [0, 0, 0] : x.what === 'end-plug' ? [0, 0, Math.sign(middle(x, 2)) * 45 * (1 - u)] : null) },
   { id: 'parts.reliefCount', view: 'assembled', designs: [1, 3, 6].map((reliefCutCount) => ({ project: three({ mould: { hollowBoards: false, reliefCutCount, reliefCutWidth: 2 } }), caption: `${reliefCutCount} relief cut${reliefCutCount > 1 ? 's' : ''}` })), el: 50, az: 215, spin: 40, move: (x) => (x.key.startsWith('side-b') && x.what === 'board' ? [0, 0, 0] : null) },
 )
 

@@ -28,8 +28,11 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     // 6 mm leaves room for a V round its edge that holds: at 4 mm the first real print was loose.
     boxFloorThickness: 6,
     snapHeight: 1.8,
-    keyRadius: 6,
-    keyDepth: 2.4,
+    // Round ones 12 mm across and 2.4 mm deep snapped off the plaster at their base. This has 3.5 times the base, and is
+    // as wide as it can be without making the box of the starting mug bigger.
+    keyRadius: 7.5,
+    keyLength: 28,
+    keyDepth: 3.1,
     keyClearance: 0.3,
     keyInset: 15,
     // 0.15 was loose on the first real print.
@@ -43,6 +46,8 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     reliefSkin: 1.2,
     hollowBoards: true,
     shellThickness: 3,
+    // Not tested with a real pour yet.
+    endPlugs: false,
     edgeChamfer: 5,
     sandingAllowance: 5,
     galleryHeight: 15,
@@ -134,13 +139,18 @@ export const PRY = {
 
 /**
  * Brim ears: strips on the bed beside a piece that stands on little plastic for its height, less than `steady` mm² for
- * each mm. Each strip is `width` wide, follows the piece's edge `gap` away from it, and is joined to it by tabs `tab`
- * wide that go `overlap` into it: the tabs are all there is to snip. They are at most `pitch` apart, or further on a long
- * strip, which has about `most`. Notches up to twice `bridge` wide are passed straight by. They were four discs, each on
- * one neck 2 mm wide, and an inset foot's wall came off the bed: a piece only pulls on an ear through its join, so there
- * is much more of that now, and three layers of it (at 0.2 mm) so that it bends less.
+ * each mm. Each strip is `width` wide, or `inside` in the middle of a wall, where there is room. It follows the piece's
+ * edge `gap` away from it, and is joined to it by tabs `tab` wide that go `overlap` into it: the tabs are all there is to
+ * snip. They are `pitch` apart, but `far` along the middle of a wall, more than `near` from its corners: the ends lift
+ * first. Notches up to twice `bridge` wide are passed straight by.
+ *
+ * They were four discs on one 2 mm neck each, and an inset foot's wall came off the bed. Then the strips were only outside
+ * the walls, short of the seam, with tabs up to 20 mm apart, and a side wall lifted at its ends and came off.
+ *
+ * Inside a wall the board has almost no room to spare, so there each tab starts in a `recess` in the wall and narrows to
+ * `root` at the back of it. It breaks off there, below the surface.
  */
-export const EARS = { width: 5, gap: 1.5, tab: 1.5, pitch: 8, most: 14, thickness: 0.6, overlap: 0.5, bridge: 5, steady: 20 }
+export const EARS = { width: 5, inside: 8, gap: 1.5, tab: 1.5, root: 1, pitch: 8, far: 16, near: 40, thickness: 0.6, overlap: 0.5, bridge: 5, steady: 20, recess: { depth: 0.6, height: 0.8, side: 0.5 } }
 
 /**
  * How the box fits together: the board sits inside the ring of walls, with a V-shaped bead round its edge held in a
@@ -365,6 +375,14 @@ export const HOLLOW = {
 }
 
 /**
+ * The plugs for the ends of a hollow side board, mm. Each goes `depth` in and fits the shell's mouth and the two bars, with
+ * the board's own clearance. The `bevel` round its outer edge clears any bits of brim ear left inside the rim. It is
+ * pulled out by a `web` between two pockets, each `pocket` wide, that leave a `skin` all round. A mouth smaller than
+ * `narrowest` (its radius) has no room for them, and gets no plug.
+ */
+export const END_PLUG = { depth: 12, bevel: 1, web: 4, pocket: 16, skin: 3, narrowest: 21 }
+
+/**
  * The bead on the walls' ends that goes into a groove round the pot's outline on the ends of a hollow board, and keeps
  * plaster out of it. It runs down into the ridge along the board, so the two are one bead. The ends of the walls spring by
  * its `height` as they slide on and off. `in` is from the pot's surface to its middle: the shell is at least twice that
@@ -377,6 +395,10 @@ export const RELIEF_CUTS = { min: 0, max: 9, between: 3 }
 
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
 export const KEY_MARGIN = 2
+/** The longest a key can be, mm. A small mould has room for less. */
+export const KEY_LENGTH = 80
+/** A fixed box makes a long key this narrow (its radius) before a design has to move up a size. */
+export const NARROW_KEY = 6
 export const MIN_FLOOR_UNDER_KEY = 1.2
 /** Deepest key for its radius: any deeper and its rim is steeper than 45°, which side boards can't print standing up. */
 export const MAX_KEY_SLOPE = 0.414
@@ -584,6 +606,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     reliefSkin,
     hollowBoards: bool(m.hollowBoards, d.hollowBoards),
     shellThickness: num(m.shellThickness, d.shellThickness, HOLLOW.shell.min, HOLLOW.shell.max),
+    endPlugs: bool(m.endPlugs, d.endPlugs),
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset }, mouldType)),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),
@@ -595,6 +618,8 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     airSocketDiameter: num(m.airSocketDiameter, d.airSocketDiameter, 10, 30),
     amountsOnWalls: bool(m.amountsOnWalls, d.amountsOnWalls),
     keyRadius,
+    // Saved before keys had a length: round. Its plaster parts may already be cast.
+    keyLength: num(m.keyLength, m.keyRadius === undefined ? d.keyLength : 0, 2 * keyRadius, KEY_LENGTH),
     keyDepth: num(m.keyDepth, d.keyDepth, keyClearance + 0.2, keyRadius * MAX_KEY_SLOPE),
     keyClearance,
     keyInset,

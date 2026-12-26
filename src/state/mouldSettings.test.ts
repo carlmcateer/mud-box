@@ -15,13 +15,14 @@ describe('thin plaster', () => {
     expect(mould()).toEqual(was)
   })
   it('keeps what you set yourself, and forgets the rest after an undo', () => {
+    const was = mould()
     setMould({ plasterThickness: 15 })
     setMould({ edgeChamfer: 99 })
     const thin = mould()
     setMould({ plasterThickness: 40 })
     // As far as it went when it was set, not 99.
     expect(mould().edgeChamfer).toBe(thin.edgeChamfer)
-    expect(mould().keyRadius).toBe(6)
+    expect(mould().keyRadius).toBe(was.keyRadius)
     restoreProject({ ...useStore.getState().project, mould: thin })
     setMould({ plasterThickness: 30 })
     expect(mould().keyRadius).toBe(thin.keyRadius)

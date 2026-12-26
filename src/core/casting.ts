@@ -238,6 +238,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     return squareEnds && gap > 0 ? tmp(edge.intersect(box([-halfWidth, y0 - 1, zMin + gap], [halfWidth, y1 + 1, zMax - gap]))) : edge
   }
 
+  /** How far from the seam the snaps are. */
+  let snapAt = 0
   /**
    * The ribs that click the walls onto the board, or with `gap` the notches they go into: one near each end of each
    * wall. They follow the edge, bead and all, and end just under the board's top so no plaster gets in.
@@ -253,6 +255,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const d = Math.min(SNAP.at, halfWidth * SNAP.share, flat > 3 ? flat : Infinity)
     // On a small block, short of the other wall's.
     const height = Math.min(wanted, d - over - 0.5)
+    snapAt = d
     /** Where the wall's inside is at the high-z end, at x and y. */
     const face = (x: number, y: number) => {
       const ring = blockOutline(foot, chamfer, bottom - Math.max(0, bead - Math.abs(y + floor / 2)), squareEnds)
@@ -592,5 +595,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   /** Onto the rail on the high-z side, and the one on the low-z side. */
   const onRails = (x: Manifold) => [tmp(tmp(x.rotate([0, 180, 0])).translate([0, 0, zMin - base])), tmp(x.translate([0, 0, zMax + base]))] as const
 
-  return { box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as readonly [Manifold, Manifold], written, jaw, handle, jaws: onRails(jaw), handles: onRails(handle) }
+  /** Something that fills the end of a side board, cut back to clear the walls' ends, and the ridge and beads on them. */
+  const clearOfEnds = (x: Manifold) => tmp(Manifold.difference([tmp(x.intersect(box([-halfWidth, -floor - 1, zMin + fit], [halfWidth, full, zMax - fit]))), ...(ridge > 0 ? endV(fit) : []), ...sealV(fit)]))
+
+  return { clearOfEnds, box, pourSpace, full, chamfer, valley, makeBoard, airValve, walls: [wallLeftA, wallRightA] as readonly [Manifold, Manifold], written, jaw, handle, jaws: onRails(jaw), handles: onRails(handle), snapAt }
 }

@@ -78,6 +78,13 @@ point and press **Auto**.
 The valve needs a flat space in the middle of the foot. Make the foot wider or the foot ring narrower, or carry on
 without it: flex the board to free the plaster.
 
+### No end plug {#no-end-plug}
+
+*"The pot is too narrow or too short for an end plug at both ends, so at least one has been left out."*
+
+An [end plug](./parts#end-plugs) needs an opening about 50 mm wide in the end of the side board, for the two bars and the pockets you pull it out
+by. The mould works without it. Print any plug that is in the list, or turn **End plugs** off.
+
 ### Too big for the box {#too-big-for-box}
 
 *"This design is too big for the small box, so it uses the medium one."*
@@ -119,6 +126,9 @@ Part of that piece isn't joined to the rest. Usually two settings are fighting e
 **A wall won't click onto the board.** Clean any strings or blobs out of the notches in the board's edge and the groove in the wall.
 A light rub with sandpaper on the wall's small ribs makes it easier.
 
+**A board won't sit down in its walls.** Look along the inside of the walls, at the bottom, for bits of [brim ear](./parts#brim-ears) tab
+still standing out, and twist them off.
+
 **A board rattles in its walls, or they won't close round it.** Change the [board clearance](./parts#board-clearance) by 0.05 mm and print
 the foot board to test it. If it is only tight along the bottom edge, the first layer has spread: scrape that edge, or turn up elephant foot
 compensation in your slicer.
@@ -139,6 +149,9 @@ small gaps with a little petroleum jelly or soft clay.
 **The plaster won't come off.** Pull the walls sideways, not up. Squeeze the [grips](./parts#hollow-boards) on the back of a side board, a little at a time, from one end and then the other. Use the
 [air release](./parts#air-release) on the others. A one-piece mould has no [relief cuts](./parts#relief-cuts) unless you add them. Next time, use more
 mould release.
+
+**A key snapped off the plaster.** Make the keys longer: see [Keys](./mould#keys). Round ones 12 mm across, which Mud Box made before
+0.5.7, were too small. All the sides must be cast with the same keys.
 
 **The sides won't close.** Look for plaster crumbs in the key hollows. If they are clean, raise the
 [key clearance](./mould#keys).

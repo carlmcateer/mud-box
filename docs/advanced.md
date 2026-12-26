@@ -19,7 +19,7 @@ with an **Advanced** tag, so nothing shapes your mould out of sight.
 | Texture | [Foot fade](./texture#release), [Z gradient](./texture#gradient), [attractor angle and exact position](./texture#attractors) |
 | Form | [Twist build-up](./pot#twist), [foot edge radius](./pot#draft), [a built-in cup's foot ring width](./pot#foot-ring) |
 | Mould | [Edge chamfer](./mould#chamfer), [sanding allowance](./mould#sanding), [trimming ledge](./mould#slip-well), [keys](./mould#keys) |
-| Parts | [Board and walls](./parts#board-and-walls), [snap size](./parts#snaps), [shell thickness](./parts#hollow-boards), [relief cut width and skin](./parts#relief-cuts) |
+| Parts | [Board and walls](./parts#board-and-walls), [snap size](./parts#snaps), [shell thickness](./parts#shell-thickness), [relief cut width and skin](./parts#relief-cuts) |
 
 ## Help cards {#help}
 

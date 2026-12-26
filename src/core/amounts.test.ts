@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Manifold } from 'manifold-3d'
 import { loadManifold, toArrays, type ManifoldApi } from '../geom/manifold'
-import { BOX_SIZES, defaultProject, LABEL, LETTERS, normalizeProject } from './defaults'
+import { BOX_SIZES, defaultProject, EARS, LABEL, LETTERS, normalizeProject } from './defaults'
 import { boxName, canWrite, fitLetters } from './lettering'
 import { buildMould, buildMouldSolids, deleteSolids, pieceCount } from './mould'
 import { boxWords, bucketLitres, defaultPlaster, easyWeight, exactMix, formatWeight, mixes, mixFor } from './plaster'
@@ -126,6 +126,7 @@ function overhang({ positions: p, indices: ix }: MeshArrays): number {
   for (let i = 0; i < ix.length; i += 3) {
     const [a, b, c] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3]
     if (Math.max(p[a + 2], p[b + 2], p[c + 2]) < 0.01) continue
+    if ([a, b, c].every((q) => Math.abs(p[q + 2] - EARS.recess.height) < 1e-3)) continue // the roof of a brim ear's recess, a ledge 0.6 mm deep
     const [u, v] = [b, c].map((q) => [0, 1, 2].map((k) => p[q + k] - p[a + k]))
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
     const size = Math.hypot(...n)

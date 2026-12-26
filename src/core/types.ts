@@ -197,8 +197,10 @@ export interface MouldSettings {
   boxFloorThickness: number
   /** How far the ribs that click the walls onto the board stand out. */
   snapHeight: number
-  /** Radius of each registration key where it meets the parting face. */
+  /** Half the width of each registration key where it meets the parting face. */
   keyRadius: number
+  /** Its length, along the pot's height. Twice the radius is a round one. */
+  keyLength: number
   /** How far each key reaches into the plaster part that holds the hollow. */
   keyDepth: number
   /** Gap between a key bump and its hollow, all round. */
@@ -209,7 +211,7 @@ export interface MouldSettings {
   clipClearance: number
   /** Gap between each board's edge and the walls round it, V included. It comes off the board, so the walls never change. */
   boardClearance: number
-  /** Thin discs that hold every piece with little plastic on the bed for its height. Cut off after printing. */
+  /** Thin strips that hold every piece with little plastic on the bed for its height. Cut off after printing. */
   brimEars: boolean
   /** Width of each relief cut in the board's underside. */
   reliefCutWidth: number
@@ -221,6 +223,8 @@ export interface MouldSettings {
   hollowBoards: boolean
   /** How thick that shell is. */
   shellThickness: number
+  /** Loose plugs that fill both ends of a hollow side board's shell while its plaster is poured. */
+  endPlugs: boolean
   /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
   edgeChamfer: number
   /** Extra plaster above the chamfer, in a straight collar, to sand back flat. */
@@ -288,7 +292,7 @@ export interface MouldPartResult {
   hollow: boolean
 }
 
-export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'label'
+export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'label'
 
 /** One printable PLA piece. */
 export interface PieceResult {

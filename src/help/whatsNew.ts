@@ -3,10 +3,12 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.5.6',
+  version: '0.6.0',
   bullets: [
+    'End plugs are a new option in the Parts tab. They fill the ends of a hollow side board while you pour.',
     'Boards fit closer in their walls, and you can set the gap: Board clearance, in the Parts tab.',
-    'Brim ears hold tall, thin pieces to the bed better and take less room. Snip their small tabs after printing.',
+    'Brim ears now hold the walls to the bed inside as well as outside, right up to the ends.',
+    'Keys are longer, so they don’t snap off the plaster. Saved designs keep their round ones.',
     'Side boards are now hollow, with finger grips on the back. Squeeze them to free the plaster.',
     'One bead runs along the board and round the pot, to keep plaster out of the hollow.',
     'Bigger snaps hold the walls to the board, and teeth in the seam stop the walls sliding up or down.',

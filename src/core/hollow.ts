@@ -1,7 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import type { Vec3 } from './casting'
-import { HOLLOW, SEAL } from './defaults'
+import { END_PLUG, HOLLOW, SEAL } from './defaults'
 import { REVOLVE_SEGMENTS, type Profile } from './shape'
 
 /** Height between rows of the hollow's profile, mm. */
@@ -72,8 +72,11 @@ export function gripsFor(heights: number[], radii: number[]): Grips | null {
  * bar on each side and finger holes behind them: squeezed together, they draw the shell in from the plaster. Shallow
  * notches along the inside of the shell let it bend. They stop short of its ends, where the bead's groove is.
  * `profile` is the pot's inside edge, running on past both ends. `slope` is how far up the parting faces rise.
+ *
+ * With `plugGap` it also makes a plug for each end (null where the pot is too narrow), that far clear of the board all round.
+ * The ends of the bars then slope back at 45° for the plugs to land on, so they can't fall in.
  */
-export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor, slope }: { profile: Profile; shell: number; zMin: number; zMax: number; floor: number; slope: number }): { cut: Manifold; grips: Grips | null } {
+export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor, slope, plugGap }: { profile: Profile; shell: number; zMin: number; zMax: number; floor: number; slope: number; plugGap?: number }): { cut: Manifold; grips: Grips | null; plugs: { foot: Manifold | null; rim: Manifold | null } | null } {
   const { Manifold, CrossSection } = api
   const held: { delete(): void }[] = []
   const tmp = <T extends { delete(): void }>(x: T): T => (held.push(x), x)
@@ -114,11 +117,17 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
   const grips = gripsFor(heights, radii)
   const { gap, bar } = grips ?? HOLLOW.grips[HOLLOW.grips.length - 1]
   const [g, ease] = [gap / 2, HOLLOW.ease]
-  const bars = [1, -1].map((side) => {
+  /** The two bars, grown by `more` all round. Where there are plugs, their ends slope back from the board's own. */
+  const barsGrown = (more: number) => [1, -1].map((side) => {
     const [top, e] = [HOLLOW.rise, 2.5]
-    const ring = (z: number) => ([[g, -1], [g, top - e], [g + e, top], [g + bar - e, top], [g + bar, top - e], [g + bar, -1]] as const).map(([x, y]): Vec3 => [side * x, y, z])
-    return tmp(Manifold.hull([...ring(zMin - 3), ...ring(zMax + 3)]))
+    const k = more * (Math.SQRT2 - 1)
+    const [x0, x1, y1] = [g - more, g + bar + more, top + more]
+    const outline = [[x0, -1], [x0, top - e + k], [g + e - k, y1], [g + bar - e + k, y1], [x1, top - e + k], [x1, -1]] as const
+    const lean = more * Math.SQRT2
+    const ring = (end: number, way: number) => outline.map(([x, y]): Vec3 => [side * x, y, plugGap === undefined ? end - 3 * way : end + way * (y - lean)])
+    return tmp(Manifold.hull([...ring(zMin, 1), ...ring(zMax, -1)]))
   })
+  const bars = barsGrown(0)
   const cuts = [tmp(Manifold.difference([tmp(Manifold.union([...core, ...notches])), ...bars])), box([-g, -floor - 1, zMin - 2], [g, 0.5, zMax + 2])]
   if (grips) {
     const [z0, z1] = grips.along
@@ -142,6 +151,36 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
     cuts.push(flared(lip, y1)[1])
   }
   const cut = Manifold.union(cuts)
+  const plugFor = (foot: boolean) => {
+    const gap = plugGap!
+    const [end, way] = foot ? [zMin, 1] : [zMax, -1]
+    const steps = Math.ceil(END_PLUG.depth / STEP)
+    const mouthAt = (deep: number) => {
+      const i = ((end + way * deep - heights[0]) / (heights[heights.length - 1] - heights[0])) * count
+      return Math.min(radii[Math.floor(i)], radii[Math.ceil(i)])
+    }
+    // It slides in from the end, so nowhere is it wider than the way in. It prints on its inner face, so it widens at 45° at most.
+    const deeps = Array.from({ length: steps + 1 }, (_, i) => (END_PLUG.depth * i) / steps)
+    const wayIn = deeps.reduce<number[]>((out, deep, i) => [...out, Math.min(mouthAt(deep), out[i - 1] ?? Infinity)], [])
+    const rs = [...wayIn]
+    for (let i = steps - 1; i >= 0; i--) rs[i] = Math.min(rs[i], rs[i + 1] + LEAN * (deeps[i + 1] - deeps[i]))
+    const fits = rs.map((r) => r - gap)
+    if (fits[0] < END_PLUG.narrowest || END_PLUG.depth * 2 + 10 > zMax - zMin) return null
+    const rows = tidy(deeps.map((deep, i): [number, number] => [Math.min(fits[i], fits[0] - END_PLUG.bevel + deep), deep]))
+    // Made with the end of the board at z = 0 and its inside up, then put in place.
+    const half = tmp(tmp(Manifold.revolve(tmp(new CrossSection([[[0, 0], ...rows, [0, END_PLUG.depth]]])), REVOLVE_SEGMENTS)).trimByPlane([0, 1, 0], gap))
+    const tongue = box([-g + gap, 0.5 - floor, 0], [g - gap, HOLLOW.rise + 1, END_PLUG.depth])
+    const within = Math.min(...fits) - END_PLUG.skin
+    const round = tmp(Manifold.cylinder(END_PLUG.depth, within, within, REVOLVE_SEGMENTS))
+    const pockets = [1, -1].map((side) => {
+      const [a, b] = [END_PLUG.web / 2, END_PLUG.web / 2 + END_PLUG.pocket].map((x) => side * x)
+      return tmp(tmp(round.intersect(box([Math.min(a, b), HOLLOW.rise + END_PLUG.skin, -1], [Math.max(a, b), far, END_PLUG.depth - END_PLUG.skin]))).translate([0, 0, -0.01]))
+    })
+    const whole = tmp(tmp(half.add(tongue)).subtract(tmp(Manifold.union(pockets))))
+    const placed = foot ? tmp(whole.translate([0, 0, zMin])) : tmp(tmp(whole.mirror([0, 0, 1])).translate([0, 0, zMax]))
+    return Manifold.difference([placed, ...barsGrown(gap)])
+  }
+  const plugs = plugGap === undefined ? null : { foot: plugFor(true), rim: plugFor(false) }
   held.forEach((x) => x.delete())
-  return { cut, grips }
+  return { cut, grips, plugs }
 }

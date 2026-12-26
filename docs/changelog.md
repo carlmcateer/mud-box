@@ -2,6 +2,24 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.6.0 · 25 December 2026 {#v0-6-0}
+
+- **End plugs** are a new option for hollow side boards, in **Parts** under **Flexing boards**. Two loose plugs fill the ends of the shell while
+  you pour. They keep plaster out and stop the shell squeezing in. The walls hold them in place, and you pull them out before you flex the
+  board. See [End plugs](./parts#end-plugs).
+- They are off to begin with, so nothing changes until you turn them on. Then **print the side boards again** and the plugs with them. Walls,
+  clips and foot boards still fit.
+
+## 0.5.7 · 25 December 2026 {#v0-5-7}
+
+- **Walls hold to the bed much better.** A side wall lifted at its ends and came off in a test print. Its brim ears now run inside the wall as
+  well as outside, right up to the ends, with three times as much join. The tabs inside break off below the surface, so that the board still
+  fits: snip them, then twist off what is left. See [Brim ears](./parts#brim-ears).
+- **Stronger keys.** Round keys snapped off the plaster at their base. New designs have long ones, 15 mm wide and 28 mm long, with three and a
+  half times the base. **Key length** is a new Advanced setting in **Mould**. See [Keys](./mould#keys).
+- **Designs you have saved keep their round keys**, because every side of a mould must have the same ones. The link above says how to change them.
+- Walls, clips and foot boards still fit those from 0.5.5 and 0.5.6. For the long keys, print the side boards again and cast every side again.
+
 ## 0.5.6 · 25 December 2026 {#v0-5-6}
 
 - **Brim ears hold better and take less room.** The wall of an inset foot still came off the bed in a test print. Each ear was a disc on one

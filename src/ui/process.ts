@@ -573,6 +573,8 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
           })
         }
         else if (x.kind === 'plug') add(key, x.mesh, along(b.bench, [0, 0, up + 70 * (1 - span(box, 0, 0.2)) + 4 * span(liftOff, 0.3, 0.42)]), COLORS.plug, Math.min(gone, span(box, 0, 0.08)), 'plug', b.name)
+        // End plugs slide into the ends of the shell before the walls go on, and out again before it is squeezed.
+        else if (x.kind === 'end-plug') add(key, x.mesh, along(b.bench, [0, x.end * (45 * (1 - span(box, 0.02, 0.18)) + 60 * span(flex, 0.02, 0.26)), up]), COLORS['end-plug'], Math.min(1 - span(flex, 0.2, 0.28), span(box, 0, 0.08)), 'end-plug', b.name)
         else if (x.kind === 'wall') add(key, x.mesh, wallAt(x.side, slide * (1 - span(box, 0.2, 0.5)) + (slide - behind.opened) * span(strip, 0, 0.85)), COLORS.wall, (0.35 + 0.4 * (span(unclip, 0.5, 1) - span(strip, 0, 0.5))) * seen, 'wall', b.name)
         // A label drops into its holder once the wall is on, and leaves with it.
         else if (x.kind === 'label') add(key, x.mesh, along(wallAt(x.side, (slide - behind.opened) * span(strip, 0, 0.85)), [0, 0, 45 * (1 - span(box, 0.5, 0.65))]), COLORS.label, Math.min(seen, span(box, 0.5, 0.55)), 'label', b.name)
