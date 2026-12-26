@@ -2,6 +2,12 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.6.1 · 26 December 2026 {#v0-6-1}
+
+- **Every piece has its name in front of it** in the [Pieces view](./review-and-export#views), under **One of each**. The names match the
+  list in **Review**. The pieces line up along their front edges, and the view starts from the front so that the names are easy to read.
+- The pieces themselves haven't changed, so there is nothing to print again.
+
 ## 0.6.0 · 25 December 2026 {#v0-6-0}
 
 - **End plugs** are a new option for hollow side boards, in **Parts** under **Flexing boards**. Two loose plugs fill the ends of the shell while

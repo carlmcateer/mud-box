@@ -27,6 +27,13 @@ const PIECE_LABEL: Record<string, string> = {
   'one-piece-clip-handle': 'Clip handle',
 }
 export const pieceLabel = (name: string) => PIECE_LABEL[name] ?? name
+/** A piece's name on one or two lines, split where the longer line is shortest, so that names side by side don't run together. */
+export function labelLines(label: string): string[] {
+  const words = label.split(' ')
+  const splits = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])
+  const longest = (lines: string[]) => Math.max(...lines.map((l) => l.length))
+  return splits.reduce((best, lines) => (longest(lines) < longest(best) ? lines : best), [label])
+}
 export const PART_LABEL: Record<PartName, string> = { 'side-a': 'Side A', 'side-b': 'Side B', 'side-c': 'Side C', 'side-d': 'Side D', foot: 'Foot', 'one-piece': 'Whole mould' }
 
 export function sharingNote(mouldType: MouldType, sidesMatch: boolean): string {

@@ -11,7 +11,7 @@ import { Segmented } from './controls'
 import { useGeometry } from './geometry'
 import { helpHover } from './HelpCard'
 import { PART_LABEL } from './labels'
-import { bedsLayout, layoutView, pieceLayout, plasterLayout, releaseLayout, type Item } from './layout'
+import { bedsLayout, layoutView, NAME, pieceLayout, plasterLayout, releaseLayout, type Item } from './layout'
 import { CARD, PlayerBar, usePlayback } from './Player'
 import { ProcessView } from './ProcessView'
 import { Scene } from './Scene'
@@ -109,35 +109,45 @@ function Assembled({ result, project, bed }: { result: MouldResult; project: Pro
 }
 
 function Plain({ result, view, bed }: { result: MouldResult; view: 'pieces' | 'assembled'; bed: BedSize }) {
-  const { items, ...camera } = useMemo(() => layoutView(result, view, bed), [result, view, bed])
+  const { items, names, ...camera } = useMemo(() => layoutView(result, view, bed), [result, view, bed])
+  const dark = useResolvedTheme() === 'dark'
   return (
     <Scene {...camera}>
       <Items items={items} />
+      {names?.map(({ key, lines, position }) => <GroundText key={key} lines={lines} line={NAME.line} color={dark ? '#a1a1aa' : '#57534e'} position={position} />)}
     </Scene>
   )
 }
 
-/** Lettering that lies on the ground in front of a bed. */
-function BedLabel({ text, color, position }: { text: string; color: string; position: [number, number, number] }) {
-  const texture = useMemo(() => {
+/** Lettering that lies on the ground. `position` is the middle of its top edge, or its left end. */
+function GroundText({ lines, line, color, position, left = false }: { lines: string[]; line: number; color: string; position: [number, number, number]; left?: boolean }) {
+  const text = lines.join('\n')
+  const { texture, width, height } = useMemo(() => {
+    const lines = text.split('\n')
+    const px = 112
+    const font = '600 92px system-ui, sans-serif'
     const canvas = document.createElement('canvas')
-    canvas.width = 720
-    canvas.height = 128
     const ctx = canvas.getContext('2d')!
-    ctx.font = '600 92px system-ui, sans-serif'
+    ctx.font = font
+    canvas.width = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + 8
+    canvas.height = lines.length * px
+    // Setting the size clears the font.
+    ctx.font = font
+    ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = color
-    ctx.fillText(text, 0, 68)
-    const t = new THREE.CanvasTexture(canvas)
-    t.colorSpace = THREE.SRGBColorSpace
-    t.anisotropy = 8
-    return t
+    lines.forEach((l, i) => ctx.fillText(l, canvas.width / 2, (i + 0.5) * px + 4))
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    texture.anisotropy = 8
+    return { texture, width: canvas.width / px, height: lines.length }
   }, [text, color])
   useEffect(() => () => texture.dispose(), [texture])
+  const [x, y, z] = position
   return (
-    <mesh position={position}>
-      <planeGeometry args={[90, 16]} />
-      <meshBasicMaterial map={texture} transparent toneMapped={false} />
+    <mesh position={[x + (left ? (width * line) / 2 : 0), y - (height * line) / 2, z + 0.3]}>
+      <planeGeometry args={[width * line, height * line]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
     </mesh>
   )
 }
@@ -155,7 +165,7 @@ function Beds({ result, bed }: { result: MouldResult; bed: BedSize }) {
             <meshStandardMaterial color={dark ? '#26262b' : '#dcd9d4'} roughness={0.9} />
           </mesh>
           <gridHelper args={[width, Math.round(width / 20), dark ? '#3d3d44' : '#bfbab3', dark ? '#3d3d44' : '#bfbab3']} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, depth / width]} position={[0, 0, -0.4]} />
-          <BedLabel text={`Bed ${i + 1} of ${beds.length}`} color={dark ? '#a1a1aa' : '#57534e'} position={[-width / 2 + 45, -depth / 2 - 12, 0]} />
+          <GroundText lines={[`Bed ${i + 1} of ${beds.length}`]} line={16} color={dark ? '#a1a1aa' : '#57534e'} position={[-width / 2, -depth / 2 - 4, 0]} left />
         </group>
       ))}
       <Items items={items} />

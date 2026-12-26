@@ -3,8 +3,9 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.6.0',
+  version: '0.6.1',
   bullets: [
+    'Every piece has its name in front of it in the Pieces view.',
     'End plugs are a new option in the Parts tab. They fill the ends of a hollow side board while you pour.',
     'Boards fit closer in their walls, and you can set the gap: Board clearance, in the Parts tab.',
     'Brim ears now hold the walls to the bed inside as well as outside, right up to the ends.',

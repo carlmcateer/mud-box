@@ -24,7 +24,7 @@ export const HELP = {
   'pieces.layout': { title: 'One of each or print beds', body: 'Print beds shows every copy you need to print, laid out on beds of the printer size you chose. Red means too big for the bed.', docs: 'review-and-export#beds' },
   'export.threemf': { title: 'Bambu Studio project', body: 'One 3MF file with every piece already laid out on build plates, set up for the printer you pick here.', docs: 'review-and-export#threemf' },
   'view.closeUp': { title: 'Foot close-up', body: 'Zooms in on the foot, where the points of the foot ring are close together.', docs: 'pot#foot-ring' },
-  'view.pieces': { title: 'Pieces view', body: 'One of each plastic piece, the way up it prints. A piece turns red if it is too big for your printer.', clip: true, docs: 'review-and-export#views' },
+  'view.pieces': { title: 'Pieces view', body: 'One of each plastic piece, the way up it prints, with its name in front of it. A piece turns red if it is too big for your printer.', clip: true, docs: 'review-and-export#views' },
   'assembled.boxes': { title: 'Boxes', body: 'Every box clipped together with its plaster in, pulled apart so you can see each one.', docs: 'review-and-export#views' },
   'assembled.process': { title: 'Step by step', body: 'Plays the whole job with your own mould: clip the box, pour the plaster, take it out, close the mould, cast the slip, drain it and take out the pot. Drag the slider to look at any moment.', docs: 'review-and-export#step-by-step' },
   'view.assembled': { title: 'Assembled view', body: 'The plastic pieces clipped together with the plaster poured in. Use it to see how the parts go together.', clip: true, docs: 'review-and-export#views' },

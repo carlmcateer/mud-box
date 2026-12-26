@@ -2,6 +2,7 @@ import { bedOf, fitsBed, type BedSize } from '../core/printBed'
 import { sideAngle } from '../core/textures'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import { packPlates, plateOrigin } from '../core/plates'
+import { labelLines, pieceLabel } from './labels'
 
 /** What `layoutView` can lay out. `plaster` is the opened mould with the pot in it. */
 export type LayoutMode = 'plaster' | 'pieces' | 'assembled'
@@ -29,6 +30,9 @@ export function explode(result: MouldResult, name: PartName, by = 40): [number, 
   return [by * Math.cos(angle), by * Math.sin(angle), 0]
 }
 const GAP = 15
+/** The names on the ground in front of the pieces, mm: the height of a line, about how wide a letter is, the gap to the piece,
+ * and the space kept behind the row in front so that its pieces don't hide them. */
+export const NAME = { line: 13, letter: 6, gap: 6, behind: 50 }
 
 export interface Item {
   key: string
@@ -42,10 +46,14 @@ export interface Item {
 }
 export interface Layout {
   items: Item[]
+  /** What is written on the ground, and the middle of its top edge. */
+  names?: { key: string; lines: string[]; position: [number, number, number] }[]
   /** What the camera frames (model space, Z up), and a key that changes when it should re-frame. */
   center: [number, number, number]
   size: number
   fitKey: string
+  /** Where the camera starts, when it isn't the usual corner (see Scene). */
+  from?: [number, number, number]
 }
 
 /** The pot by itself, with whatever locks into the plaster in red. */
@@ -159,28 +167,34 @@ export function bedsLayout(result: MouldResult, bed: BedSize): Layout & { beds: 
 /** Where everything goes in a view. Shared by the 3D view and the help clips. `open` scales how far the parts are pulled apart. */
 export function layoutView(result: MouldResult, view: LayoutMode, bed: BedSize = Infinity, open = 1): Layout {
   if (view === 'pieces') {
-    // As printed: one of each distinct piece on the bed, with the foot's in a row of their own in front.
-    // An air plug is small, so it goes in front of its board, where nothing hides it.
-    const plug = result.pieces.find((p) => p.kind === 'plug')
-    const inRows = result.pieces.filter((p) => p !== plug)
-    const rows = [inRows.filter((p) => !p.name.startsWith('foot-')), inRows.filter((p) => p.name.startsWith('foot-'))].filter((r) => r.length > 0)
-    const widths = rows.map((r) => r.reduce((sum, p) => sum + p.size[0] + GAP, -GAP))
-    const deepest = Math.max(...result.pieces.map((p) => p.size[1]))
-    const placed = rows.flatMap((row, i) => {
+    // As printed: one of each distinct piece, with the foot's in a row of their own in front. Each row's front edges line
+    // up, with the names on the ground along them.
+    const rows = [result.pieces.filter((p) => !p.name.startsWith('foot-')), result.pieces.filter((p) => p.name.startsWith('foot-'))].filter((r) => r.length > 0)
+    const named = rows.map((row) => row.map((p) => {
+      const lines = labelLines(pieceLabel(p.name))
+      return { p, lines, wide: Math.max(p.size[0], ...lines.map((l) => l.length * NAME.letter)) }
+    }))
+    const widths = named.map((r) => r.reduce((sum, { wide }) => sum + wide + GAP, -GAP))
+    const deep = rows.map((r) => Math.max(...r.map((p) => p.size[1])))
+    const pitch = deep[deep.length - 1] + NAME.behind + NAME.gap + 2 * NAME.line
+    const placed = named.flatMap((row, i) => {
       let x = -widths[i] / 2
-      return row.map((p) => {
-        const at: [number, number, number] = [x + p.size[0] / 2, ((rows.length - 1) / 2 - i) * (deepest + GAP), 0]
-        x += p.size[0] + GAP
-        return { p, at }
+      const front = (rows.length - 1 - i) * pitch
+      return row.map(({ p, lines, wide }) => {
+        const middle = x + wide / 2
+        x += wide + GAP
+        return { p, at: [middle, front + p.size[1] / 2, 0] as [number, number, number], name: { key: p.name, lines, position: [middle, front - NAME.gap, 0] as [number, number, number] } }
       })
     })
-    const board = placed.find(({ p }) => plug && p.name === plug.name.replace('air-plug', 'board'))
-    if (plug && board) placed.push({ p: plug, at: [board.at[0], board.at[1] - board.p.size[1] / 2 - GAP - plug.size[1] / 2, 0] })
+    const back = (rows.length - 1) * pitch + deep[0]
     return {
       items: placed.map(({ p, at }) => ({ key: p.name, mesh: p.print, color: fitsBed(p.size, bed) ? COLORS[p.kind] : COLORS.tooBig, opacity: 1, position: at, what: p.kind })),
-      center: [0, 0, 30],
-      size: Math.max(...widths) * 0.75,
-      fitKey: `pieces-${result.parts[0].name}`,
+      names: placed.map(({ name }) => name),
+      center: [0, back / 2 - NAME.line, 20],
+      size: Math.max(...widths) * 0.62,
+      // From nearly straight in front, so that the names read easily.
+      from: [0.24, 0.66, 0.95],
+      fitKey: `pieces-${result.parts[0].name}-${result.pieces.length}`,
     }
   }
   const withPieces = view === 'assembled'

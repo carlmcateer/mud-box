@@ -4,7 +4,7 @@
 
 - **Profile**: the pot from the side, where you [draw it](./drawing).
 - **Preview**: the finished pot, the plaster mould, or the mould coming off the pot. See below.
-- **Pieces**: the plastic pieces, the way up they print. A piece turns red if it is too big for the printer size you chose.
+- **Pieces**: the plastic pieces, the way up they print. Under **One of each**, every piece has its name in front of it. A piece turns red if it is too big for the printer size you chose.
 - **Assembled**: the pieces clipped together with the plaster poured in, or the whole job [step by step](#step-by-step).
 
 <Clip id="view.assembled" caption="The Assembled view." />
