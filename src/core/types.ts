@@ -218,9 +218,10 @@ export type MouldType = 'one-piece' | 'two-part' | 'three-part' | 'four-part' | 
 
 /**
  * Where a three-part mould's foot goes: a slab under the two sides, the same size as them, or a round plug inside them
- * that they lock round.
+ * that they lock round. With `seam` it is a **base** that takes in the pot as far up as `Project.seamHeight`, and the sides
+ * stand on it.
  */
-export type FootStyle = 'outside' | 'inset'
+export type FootStyle = 'outside' | 'inset' | 'seam'
 
 /** Outline of the plaster seen down the pot's axis. */
 export type BlockShape = 'box' | 'octagon' | 'round'
@@ -307,7 +308,7 @@ export interface Project {
   /** The built-in cup for the one-piece mould. */
   taperedCup: TaperedCupParams
   mould: MouldSettings
-  /** How high up the pot a two-part mould splits, fired mm. Null follows the pot's widest place. */
+  /** How high up the pot a two-part mould splits, or the base of one with sides ends, fired mm. Null follows the shape (`restingSeam`, `restingBase`). */
   seamHeight: number | null
   plaster: PlasterSettings
   /** Lines to draw by in the Profile view. */
@@ -320,7 +321,7 @@ export interface MeshArrays {
   indices: Uint32Array
 }
 
-export type PartName = 'side-a' | 'side-b' | 'side-c' | 'side-d' | 'foot' | 'one-piece' | 'bottom-half' | 'top-half'
+export type PartName = 'side-a' | 'side-b' | 'side-c' | 'side-d' | 'foot' | 'base' | 'one-piece' | 'bottom-half' | 'top-half'
 
 export interface MouldPartResult {
   name: PartName
@@ -376,7 +377,7 @@ export interface MouldResult {
   handled: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */
   draftAngle: number | null
-  /** Where a two-part mould splits, cast mm up the pot. */
+  /** Where a two-part mould splits, or the base of one with sides ends, cast mm up the pot. */
   seam: number | null
   warnings: string[]
 }

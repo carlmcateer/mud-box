@@ -2,6 +2,16 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.10.0 · 26 December 2026 {#v0-10-0}
+
+- **A mould with sides can stand on a base.** Under **Mould › Foot part**, choose **Base**. It takes the whole lower part of the pot instead of only the foot, up to
+  the same kind of seam as a two-part mould's. Drag it anywhere the pot lets go. It works for three, four and five parts. See [Base](./mould#base).
+- **The seam follows the shape** until you move it: a third of the way up, or lower where the pot would catch. The part of the outline that would catch turns red.
+- **A cup with a handle** can have a base too, but only up to where the handle starts.
+- Inset and outside feet haven't changed, so there is nothing to print again. If you change a design to a base, print all its pieces again.
+  In a fixed box, the side walls and side clips still fit, so print only the rest.
+- A base is still to be tested with a real pour. Print its board and one side board first.
+
 ## 0.9.0 · 26 December 2026 {#v0-9-0}
 
 - **Two-part moulds** are a new kind, under **Start**: a top half and a bottom half, split across the pot. They suit shapes that get wider and then narrower

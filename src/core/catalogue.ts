@@ -241,5 +241,8 @@ export function tooBigFor(size: StartSize, points: ControlPoint[], { mould: m, m
   const tall = Math.max(deep, box?.height ?? 0)
   const handle = size.handle && mouldType === 'three-part' && !box ? startHandle(size, height) : null
   const reach = handle ? (Math.max(...handle.points.map((p) => p.out)) + handle.middle.thickness / 2) * k : 0
+  // A base is as wide as the sides together, and its walls and clips are like a one-piece mould's.
+  const base = m.footStyle === 'seam' ? Math.max((handle ? 0.1 : 1 / 3) * height * k + m.plasterThickness, box?.depth ?? 0) : 0
+  if (base > 0 && (!fitsBed([across + reach + 22, across / 2 + 10, base + 11], bed) || !clip(base))) return true
   return !fitsBed([across + reach, across / 2, tall], bed) || !fitsBed([across / 2 + 13, tall + 22, across / 2 + 13], bed) || !clip(across / 2)
 }

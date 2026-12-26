@@ -1,11 +1,11 @@
 import { curveShape, sampleCurve, scaleNodes, type CurveNode } from './curve'
-import { castsHandle, cupHandleNodes, cupHandlePoints, handleJoins, stretchHandle } from './cupHandle'
+import { castsHandle, handleFoot, cupHandleNodes, cupHandlePoints, handleJoins, stretchHandle } from './cupHandle'
 import { BOX_SIZES, CUP_HANDLE, defaultCupHandle, defaultTexture, FOOT, handlePointsFor, MIN_ROUND_FADE, POINTS, RING_POINTS, ringFrom, sideCount } from './defaults'
 import { buildProfile, outlineNodes, outlinePoints, radiusAt, thin, type ProfileTable } from './profile'
 import { cupProfile, footRecess, maxRadius, taperedProfile, type Profile } from './shape'
 import { edgeWeight, goesInward, textureReach } from './textures'
 import { makeWall, type Wall } from './wall'
-import { aboveSeam, belowSeam, seamAt, withPointAt } from './seam'
+import { aboveSeam, belowSeam, clampSeam, restingBase, seamAt, withPointAt } from './seam'
 import type { ControlPoint, CupHandle, FootRingPoint, MouldType, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings } from './types'
 
 /** How much bigger the mould's cavity is than the fired pot. */
@@ -16,7 +16,7 @@ const OUTLINE_TOLERANCE = 0.02
 
 /** The pot as the mould builders need it. */
 export interface CastPot {
-  /** Where a two-part mould splits, cast mm up. The wall has a row exactly there. */
+  /** Where a two-part mould splits, or a base ends, cast mm up. The wall has a row exactly there. */
   seam?: number
   /** The outer wall, foot to rim. */
   wall: Wall
@@ -32,8 +32,8 @@ export interface CastPot {
 export const FOLDED = 'The outline folds back down on itself. Move the points so that it keeps rising.'
 
 /** The texture as the mould makes it. With a round foot part, the texture has to be gone by the foot. */
-export const builtTexture = (t: TextureSettings, mouldType: MouldType): TextureSettings =>
-  sideCount(mouldType) > 0 && t.footFadeHeight < MIN_ROUND_FADE ? { ...t, footFadeHeight: MIN_ROUND_FADE } : t
+export const builtTexture = (t: TextureSettings, mouldType: MouldType, base = false): TextureSettings =>
+  sideCount(mouldType) > 0 && !base && t.footFadeHeight < MIN_ROUND_FADE ? { ...t, footFadeHeight: MIN_ROUND_FADE } : t
 
 /** The foot ring's points as nodes, with x inwards from the edge of the foot. */
 export const ringNodes = (points: FootRingPoint[]): CurveNode[] => points.map(({ inset, height, ...shape }) => ({ x: inset, y: height, ...shape }))
@@ -120,25 +120,25 @@ const distinct = (curve: Profile) => curve.filter(([r, z], i, all) => i === 0 ||
  * The pot at its size in the mould. This is the only place shrinkage is applied: the project holds fired sizes, and
  * everything built from what this returns is in cast mm. The mould's own settings are never scaled.
  */
-export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'potSource' | 'pot' | 'shape' | 'taperedCup' | 'shrinkagePercent'>, detail = 1): CastPot {
+export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'potSource' | 'pot' | 'shape' | 'taperedCup' | 'shrinkagePercent' | 'mould'>, detail = 1): CastPot {
   const k = castScale(project.shrinkagePercent)
   if (project.potSource === 'test-cup') {
     const scaled = <T extends TestCupParams | TaperedCupParams>(cup: T) => Object.fromEntries(Object.entries(cup).map(([key, mm]) => [key, mm * k])) as unknown as T
     const shape = scaled(project.shape)
     const onePiece = project.mouldType === 'one-piece'
     const plain = onePiece ? taperedProfile(scaled(project.taperedCup)) : cupProfile(shape)
-    const seam = project.mouldType === 'two-part' ? seamOf(project) * k : undefined
+    const seam = hasSeam(project) ? seamOf(project) * k : undefined
     // The built-in tapered cup has a flat foot.
     return { ...(seam === undefined ? {} : { seam }), wall: makeWall(seam === undefined ? plain : withPointAt(plain, seam)), footDiameter: shape.footDiameter, recess: onePiece ? [] : footRecess(shape), footRingCut: false, footRingStraightened: false }
   }
   const table = buildProfile(project.pot.points)
   if (!table.rises) throw new Error(FOLDED)
-  const texture = builtTexture(project.pot.texture, project.mouldType)
+  const texture = builtTexture(project.pot.texture, project.mouldType, hasBase(project))
   const ring = fitFootRing({ ...project.pot, texture }, table, sideCount(project.mouldType))
   // Points on top of each other have no direction, so they'd upset the slope checks.
   const cast = (curve: Profile) => thin(distinct(curve).map(([r, z]) => [r * k, z * k]), OUTLINE_TOLERANCE)
   const pot = { height: table.height, circumference: 2 * Math.PI * table.maxRadius, sides: sideCount(project.mouldType), ...(castsHandle(project) ? { joins: handleJoins(project.pot) } : {}) }
-  const split = project.mouldType === 'two-part' ? seamAt(project.seamHeight, table.curve) : null
+  const split = hasSeam(project) ? seamOf(project) : null
   // Each half is thinned by itself, so that the seam stays exactly on the outline.
   const outline = split === null ? cast(table.curve) : [...cast(belowSeam(table.curve, split)), ...cast(aboveSeam(table.curve, split)).slice(1)]
   return {
@@ -158,8 +158,25 @@ export function firedOutline(project: Pick<Project, 'mouldType' | 'potSource' | 
   return { curve, height: curve[curve.length - 1][1], maxRadius: maxRadius(curve), rises: true }
 }
 
-/** Where a two-part mould of this design splits, fired mm up. */
-export const seamOf = (project: Parameters<typeof firedOutline>[0] & Pick<Project, 'seamHeight'>) => seamAt(project.seamHeight, firedOutline(project).curve)
+type Seamed = Pick<Project, 'mouldType' | 'mould' | 'potSource' | 'pot'>
+/** A base must end this far below the handle, and be at least this deep, fired mm. */
+const UNDER_HANDLE = 3
+const LEAST_BASE = 5
+/** The highest a base may go: the handle lies on the upright seam between the sides, so the base stays below it. */
+export const mostSeam = (project: Seamed) => (project.mouldType !== 'two-part' && castsHandle(project) ? handleFoot(project.pot) - UNDER_HANDLE : Infinity)
+/** The bottom of the mould is a base that ends at a level seam, with the sides on it. A handle that starts right at the foot leaves no room for one. */
+export const hasBase = (project: Seamed) => sideCount(project.mouldType) > 0 && project.mould.footStyle === 'seam' && mostSeam(project) >= LEAST_BASE
+/** The mould has a level seam to move: a two-part one, or one with a base. */
+export const hasSeam = (project: Seamed) => project.mouldType === 'two-part' || hasBase(project)
+
+type WithSeam = Seamed & Parameters<typeof firedOutline>[0] & Pick<Project, 'seamHeight'>
+/** Where the seam goes until it is moved, and goes back to, fired mm. */
+export function restOf(project: WithSeam): number {
+  const { curve, height } = firedOutline(project)
+  return project.mouldType === 'two-part' ? seamAt(null, curve) : clampSeam(restingBase(curve), height, mostSeam(project))
+}
+/** Where a two-part mould of this design splits, or its base ends, fired mm up. */
+export const seamOf = (project: WithSeam) => (project.seamHeight === null ? restOf(project) : clampSeam(project.seamHeight, firedOutline(project).height, mostSeam(project)))
 
 /** The plaster round the pot in the fixed box size chosen, seen from the front, in cast mm. Null when it is made to fit. */
 export function fixedBoxOutline(mouldType: Project['mouldType'], m: Project['mould'], castHeight: number, castSeam = 0): { halfWidth: number; bottom: number; top: number } | null {
@@ -167,6 +184,7 @@ export function fixedBoxOutline(mouldType: Project['mouldType'], m: Project['mou
   if (!box) return null
   if (mouldType === 'one-piece') return { halfWidth: box.width / 2, bottom: castHeight + m.galleryHeight - box.depth, top: castHeight + m.galleryHeight }
   if (mouldType === 'two-part') return { halfWidth: box.width / 2, bottom: castSeam - box.depth, top: castSeam + box.depth }
+  if (m.footStyle === 'seam') return { halfWidth: box.width / 2, bottom: castSeam - box.depth, top: castSeam + box.height }
   const bottom = m.footStyle === 'inset' ? -m.plasterThickness : -FOOT.discHeight
   return { halfWidth: box.width / 2, bottom, top: bottom + box.height }
 }

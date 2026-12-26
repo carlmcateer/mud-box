@@ -1,5 +1,5 @@
 import { sideCount } from '../core/defaults'
-import type { MouldResult, MouldType, PartName } from '../core/types'
+import type { MouldResult, MouldType, PartName, Project } from '../core/types'
 
 const PIECE_LABEL: Record<string, string> = {
   'side-board': 'Side board',
@@ -22,6 +22,12 @@ const PIECE_LABEL: Record<string, string> = {
   'foot-label': 'Foot label',
   'foot-clip-jaw': 'Foot clip jaw',
   'foot-clip-handle': 'Foot clip handle',
+  'base-board': 'Base board',
+  'base-air-plug': 'Base air plug',
+  'base-wall': 'Base wall',
+  'base-label': 'Base label',
+  'base-clip-jaw': 'Base clip jaw',
+  'base-clip-handle': 'Base clip handle',
   'one-piece-board': 'Board',
   'one-piece-air-plug': 'Air plug',
   'one-piece-wall': 'Wall',
@@ -52,13 +58,20 @@ export function labelLines(label: string): string[] {
   const longest = (lines: string[]) => Math.max(...lines.map((l) => l.length))
   return splits.reduce((best, lines) => (longest(lines) < longest(best) ? lines : best), [label])
 }
-export const PART_LABEL: Record<PartName, string> = { 'side-a': 'Side A', 'side-b': 'Side B', 'side-c': 'Side C', 'side-d': 'Side D', foot: 'Foot', 'one-piece': 'Whole mould', 'bottom-half': 'Bottom half', 'top-half': 'Top half' }
+export const PART_LABEL: Record<PartName, string> = { 'side-a': 'Side A', 'side-b': 'Side B', 'side-c': 'Side C', 'side-d': 'Side D', foot: 'Foot', base: 'Base', 'one-piece': 'Whole mould', 'bottom-half': 'Bottom half', 'top-half': 'Top half' }
 
-export function sharingNote(mouldType: MouldType, { sidesMatch, handled }: Pick<MouldResult, 'sidesMatch' | 'handled'>): string {
+/** What the sides close round or stand on: a foot, or a base that goes further up the pot. */
+export const hasBasePart = ({ parts }: Pick<MouldResult, 'parts'>) => parts.some((p) => p.name === 'base')
+/** The foot is a plug inside the sides, so it comes out after them. */
+export const footIsInset = (result: Pick<MouldResult, 'parts'>, { mould }: Pick<Project, 'mould'>) => mould.footStyle !== 'outside' && !hasBasePart(result)
+
+export function sharingNote(mouldType: MouldType, result: Pick<MouldResult, 'sidesMatch' | 'handled' | 'parts'>): string {
+  const { sidesMatch, handled } = result
+  const bottom = hasBasePart(result) ? 'base' : 'foot'
   if (mouldType === 'one-piece') return 'Let the plaster dry fully before casting.'
   if (mouldType === 'two-part') return 'The two halves have their own boards. In a fixed box size they can share walls and clips if you pour one at a time: then print half as many.'
   const sides = sideCount(mouldType)
   const [count, fewer] = [['two', 'half as many'], ['three', 'a third as many'], ['four', 'a quarter as many']][sides - 2]
-  if (!sidesMatch) return `${handled ? 'The handle' : 'The texture'} makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The foot has its own.`
-  return `The ${count} sides are the same piece, so they can share a board, walls and clips if you pour one at a time: then print ${fewer}. The foot has its own.`
+  if (!sidesMatch) return `${handled ? 'The handle' : 'The texture'} makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The ${bottom} has its own.`
+  return `The ${count} sides are the same piece, so they can share a board, walls and clips if you pour one at a time: then print ${fewer}. The ${bottom} has its own.`
 }

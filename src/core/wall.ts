@@ -1,5 +1,6 @@
 import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
+import { aboveSeam } from './seam'
 import { minDraft, revolve, REVOLVE_SEGMENTS, steepest as steepestOf, type Profile } from './shape'
 import { busyHeights, fromSeam, hasTexture, rowSpacing, sideAngle, sideAt, stepsAround, textureOffset, type TexturedPot } from './textures'
 import type { MeshArrays, TextureSettings, TwistSettings } from './types'
@@ -158,7 +159,7 @@ const wallSin = (i: number, n: number) => (i % (n / 2) === 0 ? 0 : Math.sin((2 *
 export interface ReleaseCheck {
   /** The parts of the wall that lock into the plaster (cast mm, cup space), or null when it all lets go. */
   locking: MeshArrays | null
-  /** Which sides of the mould have some of it (0 for a one-piece mould's single block; 0 and 1 for a bottom and a top half). */
+  /** Which sides of the mould have some of it (0 for a one-piece mould's single block; 0 and 1 for a bottom and a top half). A base comes after the sides. */
   lockedSides: number[]
   /** How far round from a seam the locking reaches, degrees. */
   lockedTo: number
@@ -174,7 +175,8 @@ const HOLD = Math.sin((0.5 * Math.PI) / 180)
  * Checks every face of the wall against the way the plaster comes off. Each of a mould's `sides` pulls straight away
  * from the axis, so its share of the pot must nowhere face back that way. A one-piece mould (0 sides) lets the pot out
  * upwards, so nowhere may the wall face up. With a `seam` (cast mm up) that is its bottom half (0), and the top half (1)
- * lifts off, so above the seam nowhere may the wall face down.
+ * lifts off, so above the seam nowhere may the wall face down. With both, there is a base below the seam, which lets the pot
+ * out upwards, and the sides pull away above it.
  */
 export function checkRelease(wall: Wall, sides: number, seam = Infinity): ReleaseCheck {
   const pulls = Array.from({ length: sides }, (_, i) => [Math.cos(sideAngle(i, sides)), Math.sin(sideAngle(i, sides))])
@@ -190,14 +192,15 @@ export function checkRelease(wall: Wall, sides: number, seam = Infinity): Releas
     const length = Math.hypot(nx, ny, nz)
     if (length < 1e-9) return
     const above = (az + p[b * 3 + 2] + p[c * 3 + 2]) / 3 > seam
-    const way = above ? -1 : 1
+    const base = sides > 0 && seam !== Infinity && !above
+    const way = sides === 0 && above ? -1 : 1
     const up = way * Math.asin(nz / length) * (180 / Math.PI)
     leastDraft = Math.min(leastDraft, -up)
-    steepest = Math.max(steepest, up)
-    if (sides === 0) {
+    if (!base) steepest = Math.max(steepest, up)
+    if (sides === 0 || base) {
       if ((way * nz) / length <= HOLD) return
       locked.push(a, b, c)
-      lockedSides.add(above ? 1 : 0)
+      lockedSides.add(base ? sides : above ? 1 : 0)
       return
     }
     const angle = Math.atan2(ay + (uy + vy) / 3, ax + (ux + vx) / 3)
@@ -217,6 +220,7 @@ export function checkRelease(wall: Wall, sides: number, seam = Infinity): Releas
     }
   // A plain pot's outline gives these exactly; its facets are very slightly flatter.
   if (!wall.textured && seam === Infinity) [leastDraft, steepest] = [minDraft(wall.plain), steepestOf(wall.plain)]
+  else if (!wall.textured && sides > 0) steepest = steepestOf(aboveSeam(wall.plain, seam))
   if (locked.length === 0) return { locking: null, lockedSides: [], lockedTo: 0, leastDraft, steepest }
   const positions = new Float32Array(locked.length * 3)
   // Just proud of the pot, so it shows on top of it.

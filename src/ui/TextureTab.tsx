@@ -1,6 +1,7 @@
 // Adapted from Mud Wire (the Texture tab and AttractorsPanel.tsx there).
 import { AlignVerticalSpaceAround, Crosshair, ImagePlus, Link, Minus, Plus, Spline, Trash2, Unlink, Waves } from 'lucide-react'
 import { useMemo, useRef } from 'react'
+import { hasBase } from '../core/pot'
 import { defaultFades, FLUTES, MAX_ATTRACTORS, MIN_ROUND_FADE, sideCount } from '../core/defaults'
 import { buildProfile } from '../core/profile'
 import { bubblesAround, cutsFlat, flutesAround, goesOutward, textureBand, textureReach, TEXTURES, wavesAround } from '../core/textures'
@@ -23,7 +24,8 @@ export function TextureTab() {
   const mouldType = useStore((s) => s.project.mouldType)
   const sides = sideCount(mouldType)
   const onePiece = sides === 0
-  const leastFoot = onePiece ? 0 : MIN_ROUND_FADE
+  const base = useStore((s) => hasBase(s.project))
+  const leastFoot = onePiece || base ? 0 : MIN_ROUND_FADE
   const { setTexture, editAsProfile } = useStore.getState()
   const on = t.type !== 'none'
   if (!drawn)
@@ -94,8 +96,8 @@ export function TextureTab() {
             hint={mouldType === 'two-part' ? 'Does nothing in a two-part mould, whose seam is level.' : onePiece ? 'Does nothing in a one-piece mould, which has no seam.' : cutsFlat(t) ? 'Flat faces let go without it, because a ridge lies on every seam.' : sides === 2 ? 'Smooths the texture away towards the two seams, where it would lock into the plaster.' : `Smooths the texture away towards the ${sides} seams. With this many sides, most textures let go without it.`}
           />
           <NumberField label="Rim fade" help="texture.edgeFade" unit="mm" value={t.rimFadeHeight} min={0} max={50} step={0.5} onChange={(v) => setTexture({ rimFadeHeight: v })} hint={t.rimFadeHeight === 0 ? 'The texture runs right to the rim, which is cut off flat.' : onePiece ? `Fading out here can lock the pot into a ${mouldType} mould. 0 runs the texture right to the rim.` : 'Smooths the texture away over this height below the rim.'} />
-          <Adv inUse={t.footFadeHeight !== defaultFades(mouldType, t).footFadeHeight}>
-            <NumberField label="Foot fade" help="texture.edgeFade" unit="mm" value={Math.max(t.footFadeHeight, leastFoot)} min={leastFoot} max={50} step={0.5} onChange={(v) => setTexture({ footFadeHeight: v })} hint={onePiece ? (t.footFadeHeight > 0 ? `Fading out here can lock the pot into a ${mouldType} mould. 0 runs the texture right to the foot.` : undefined) : 'At least 1 mm, because the foot part is round.'} />
+          <Adv inUse={t.footFadeHeight !== defaultFades(mouldType, t, base ? 'seam' : 'inset').footFadeHeight}>
+            <NumberField label="Foot fade" help="texture.edgeFade" unit="mm" value={Math.max(t.footFadeHeight, leastFoot)} min={leastFoot} max={50} step={0.5} onChange={(v) => setTexture({ footFadeHeight: v })} hint={onePiece ? (t.footFadeHeight > 0 ? `Fading out here can lock the pot into a ${mouldType} mould. 0 runs the texture right to the foot.` : undefined) : base ? (t.footFadeHeight > 0 ? 'Fading out here can lock the pot into the base. 0 runs the texture right to the foot.' : undefined) : 'At least 1 mm, because the foot part is round.'} />
           </Adv>
         </Section>
       )}

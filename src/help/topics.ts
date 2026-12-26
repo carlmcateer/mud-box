@@ -88,13 +88,13 @@ export const HELP = {
   'attractor.outside': { title: 'Away from grow attractors', body: 'How much texture is left where no grow attractor reaches. 0 is smooth, 100 is full strength everywhere.', docs: 'texture#attractors' },
 
   // Mould
-  'mould.seam': { title: 'Seam', body: 'Where the top and bottom halves meet. The pot lets go if it is widest there, so the seam follows the widest place until you move it. Drag the line in the Profile view, or type its height.', clip: true, docs: 'mould#seam' },
+  'mould.seam': { title: 'Seam', body: 'Where the upper and lower plaster meet. Two halves let go where the pot is widest. A base lets go anywhere below that. It follows the shape until you drag its line in the Profile view, or type its height.', clip: true, docs: 'mould#seam' },
   'mould.blockShape': { title: 'Block shape', body: 'The outside shape of the plaster. A box is easy to strap and stack; an octagon or round block uses less plaster and dries more evenly.', clip: true, docs: 'mould#block-shape' },
   'mould.boxSize': { title: 'Box size', body: 'Fit makes the smallest box for this design. S, M and L are fixed sizes, so the walls and clips you print can be used again for other designs.', clip: true, docs: 'mould#box-size' },
   'mould.plasterThickness': { title: 'Plaster thickness', body: 'Plaster beside the cup and under its foot. Thicker plaster takes in more water before it needs drying, but is heavier.', clip: true, docs: 'mould#thickness' },
   'mould.chamfer': { title: 'Edge chamfer', body: 'A 45° bevel on the outside edges of the plaster. Sharp plaster edges chip, and the chips can end up in your slip. Thicker plaster allows a bigger one.', clip: true, docs: 'mould#chamfer' },
   'mould.sanding': { title: 'Sanding allowance', body: 'Extra plaster above the chamfer. Sand it back until you reach the edge of the chamfer, and the back of the mould is flat.', docs: 'mould#sanding' },
-  'mould.footStyle': { title: 'Foot part', body: 'Outside is a slab under the sides. Inset is a round plug that the sides close around, so it cannot drop out.', clip: true, docs: 'mould#foot-part' },
+  'mould.footStyle': { title: 'Foot part', body: 'Inset is a round plug that the sides close around. Outside is a slab under them. A base takes the whole lower part of the pot, up to a line you can drag.', clip: true, docs: 'mould#foot-part' },
   'mould.slipWell': { title: 'Slip well', body: 'Space above the rim for spare slip. The level drops as the plaster drinks water, and the well stops it falling below the rim.', clip: true, docs: 'mould#slip-well' },
   'mould.ledge': { title: 'Trimming ledge', body: 'A flat step out from the rim. Run a knife along it to trim off the clay left in the slip well.', docs: 'mould#slip-well' },
   'mould.keys': { title: 'Keys', body: 'Shallow bumps that sit in hollows, so the sides always line up. Each side has its bumps on the right and its hollows on the left, so they are all the same piece.', clip: true, docs: 'mould#keys' },

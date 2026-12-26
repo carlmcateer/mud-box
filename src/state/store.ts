@@ -5,11 +5,11 @@ import { START_KINDS, startChoice, startHandle, startPoints } from '../core/cata
 import { resizeToHold } from '../core/capacity'
 import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
 import { clampSeam } from '../core/seam'
-import { cupAsPot, CURVE_LIMITS, firedOutline, handleFor, nodesOf, resizePoints, withNodes, type CurveId } from '../core/pot'
+import { cupAsPot, CURVE_LIMITS, firedOutline, handleFor, nodesOf, resizePoints, withNodes, type CurveId, mostSeam } from '../core/pot'
 import { defaultFades, defaultMould, defaultProject, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { Attractor, CupHandle, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
+import type { FootStyle, Attractor, CupHandle, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
@@ -145,7 +145,7 @@ interface State {
   notify: (n: Notice | null) => void
   setMouldType: (t: MouldType) => void
   setShrinkage: (percent: number) => void
-  /** Puts a two-part mould's seam at a fired height, or back to following the pot's widest place with null. */
+  /** Puts a two-part mould's seam, or the top of a base, at a fired height, or back to following the shape with null. */
   setSeamHeight: (height: number | null) => void
   setShape: (patch: Partial<TestCupParams>) => void
   setPot: (patch: Partial<PotDesign>) => void
@@ -228,6 +228,17 @@ function same(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(y).length && keys.every((k) => k in y && same(x[k], y[k]))
 }
 
+/** Another kind of mould or of foot. What starts differently for it follows, unless you changed it. */
+function withKind(project: Project, mouldType: MouldType, footStyle: FootStyle, patch: Partial<MouldSettings> = {}) {
+  const { pot: { texture }, mould } = project
+  const [was, now] = [defaultFades(project.mouldType, texture, mould.footStyle), defaultFades(mouldType, texture, footStyle)]
+  const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
+  const [before, after] = [defaultMould(project.mouldType, mould.footStyle), defaultMould(mouldType, footStyle)]
+  const airRelease = mould.airRelease === before.airRelease ? after.airRelease : mould.airRelease
+  const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
+  return withTexture({ ...project, mouldType, mould: changeMould(project, { airRelease, reliefCutCount, footStyle, ...patch }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+}
+
 export const useStore = create<State>()(
   persist(
     (put): State => {
@@ -298,16 +309,7 @@ export const useStore = create<State>()(
       setShrinkage: (shrinkagePercent) => set((s) => ({ project: { ...s.project, shrinkagePercent: normalizeProject({ ...s.project, shrinkagePercent }).shrinkagePercent } })),
       // Each kind of mould needs different fades, and only a one-piece starts with an air valve. What you have set yourself stays.
       setMouldType: (mouldType) =>
-        set((s) => {
-          const { texture } = s.project.pot
-          const [was, now] = [defaultFades(s.project.mouldType, texture), defaultFades(mouldType, texture)]
-          const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
-          // What starts differently for a one-piece mould follows the kind, unless you changed it.
-          const [mould, before, after] = [s.project.mould, defaultMould(s.project.mouldType), defaultMould(mouldType)]
-          const airRelease = mould.airRelease === before.airRelease ? after.airRelease : mould.airRelease
-          const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
-          return withTexture({ ...s.project, mouldType, mould: changeMould(s.project, { airRelease, reliefCutCount }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
-        }),
+        set((s) => withKind(s.project, mouldType, s.project.mould.footStyle)),
       setPot: (patch) => set((s) => ({ ...withPot(s.project, { ...s.project.pot, ...patch }, !patch.handle), ...(patch.points ? NOTHING_SELECTED : {}) })),
       // Flat cuts let go without a seam fade, so it follows the pattern too, unless you have set it yourself.
       setTexture: (patch) =>
@@ -326,7 +328,7 @@ export const useStore = create<State>()(
         }),
       setAttractor: (id, patch) => set((s) => withTexture(s.project, { attractors: s.project.pot.texture.attractors.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       removeAttractor: (id) => set((s) => ({ ...withTexture(s.project, { attractors: s.project.pot.texture.attractors.filter((a) => a.id !== id) }), selectedAttractor: null })),
-      setSeamHeight: (height) => set((s) => ({ project: { ...s.project, seamHeight: height === null ? null : clampSeam(height, firedOutline(s.project).height) } })),
+      setSeamHeight: (height) => set((s) => ({ project: { ...s.project, seamHeight: height === null ? null : clampSeam(height, firedOutline(s.project).height, mostSeam(s.project)) } })),
       // A seam put somewhere by hand stays as far up the pot as it was.
       resizePot: (to) => set((s) => withSeam(s.project, withPot(s.project, { ...s.project.pot, points: 'holds' in to ? resizeToHold(s.project.pot, to.holds, s.pieceWall) : resizePoints(s.project.pot.points, to, s.lockProportions) }, true))),
       startKind: null,
@@ -374,10 +376,10 @@ export const useStore = create<State>()(
       setTaperedCup: (patch) =>
         set((s) => ({ project: { ...s.project, taperedCup: sanitizeTaperedCup({ ...s.project.taperedCup, ...patch }) } })),
       setShape: (patch) => set((s) => ({ project: { ...s.project, shape: sanitizeShape({ ...s.project.shape, ...patch }) } })),
-      setMould: (patch) => set((s) => ({ project: { ...s.project, mould: changeMould(s.project, patch) } })),
+      setMould: (patch) => set((s) => (patch.footStyle && patch.footStyle !== s.project.mould.footStyle ? withKind(s.project, s.project.mouldType, patch.footStyle, patch) : { project: { ...s.project, mould: changeMould(s.project, patch) } })),
       setPlaster: (patch) => set((s) => ({ project: { ...s.project, plaster: sanitizePlaster({ ...s.project.plaster, ...patch }) } })),
       newProject: () => set({ project: defaultProject(), view: 'profile', startKind: null, ...NOTHING_SELECTED }),
-      resetMould: () => set((s) => ({ project: { ...s.project, mould: defaultMould(s.project.mouldType), seamHeight: null } })),
+      resetMould: () => set((s) => ({ project: { ...withKind(s.project, s.project.mouldType, 'inset').project, mould: defaultMould(s.project.mouldType), seamHeight: null } })),
       setTheme: (theme) => set({ theme }),
       setView: (view) => set({ view }),
       }

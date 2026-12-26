@@ -1,6 +1,9 @@
 import type { Profile } from './shape'
 
 /**
+ * The level seam of a two-part mould, or between the base of a mould with sides and the sides on it. Only what is below it
+ * matters to a base: the sides pull straight out, so above the seam the pot may do as it likes.
+ *
  * The seam of a two-part mould: level, at a height up the pot. The bottom half lets the pot out upwards and the top half
  * lifts off it, so the pot may only widen up to the seam, and only narrow above it. All of this works in the units of
  * the outline it is given.
@@ -15,9 +18,9 @@ export const STRAIGHT = { taper: 3, most: 15 }
 
 const heightOf = (curve: Profile) => curve[curve.length - 1][1]
 /** Kept clear of the foot and the rim. */
-export const clampSeam = (height: number, potHeight: number) => {
+export const clampSeam = (height: number, potHeight: number, most = Infinity) => {
   const margin = Math.min(SEAM_MARGIN, potHeight / 2)
-  return Math.min(Math.max(height, margin), potHeight - margin)
+  return Math.min(Math.max(height, margin), potHeight - margin, most)
 }
 
 /** How high the pot's widest place is: half way up it, if it is straight there. */
@@ -39,6 +42,24 @@ export const restingSeam = (curve: Profile) => clampSeam(widestHeight(curve), he
 
 /** How high the seam is: where it was put (`Project.seamHeight`), or at the widest place. */
 export const seamAt = (seamHeight: number | null, curve: Profile) => (seamHeight === null ? restingSeam(curve) : clampSeam(seamHeight, heightOf(curve)))
+
+/** How far up from the foot a base lets go of the pot: to where it first gets narrower. */
+export function freeTo(curve: Profile): number {
+  const held = curve.findIndex(([r, z], i) => i > 0 && curve[i - 1][0] - r > Math.max((z - curve[i - 1][1]) * HOLD, 1e-6))
+  return held < 0 ? heightOf(curve) : curve[held - 1][1]
+}
+/** Where a base ends until it is moved: a third of the way up, or lower if the pot would hold on to it or stick there. */
+export function restingBase(curve: Profile): number {
+  let [z, straight] = [0, 0]
+  const slope = Math.tan((STRAIGHT.taper * Math.PI) / 180)
+  for (const [[r0, z0], [r1, z1]] of pieces(curve)) {
+    if (Math.abs(r1 - r0) < (z1 - z0) * slope) straight += z1 - z0
+    // Fired mm here, and the mould is a little bigger.
+    if (straight > STRAIGHT.most * 0.75) break
+    z = z1
+  }
+  return clampSeam(Math.min(heightOf(curve) / 3, freeTo(curve), z), heightOf(curve))
+}
 
 /** The outline with a point exactly on the seam, so that both halves end there. */
 export function withPointAt(curve: Profile, height: number): Profile {

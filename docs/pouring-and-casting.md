@@ -127,6 +127,7 @@ under the bottom, one on each side of the opening. The [guide](./review-and-expo
 
 - **Outside foot**: stand the sides on the foot part.
 - **Inset foot**: close the sides round the foot, so their ridge sits in its groove.
+- **Base**: stand it on the bench with its opening up. Put the sides together, then lower them onto its keys. Put the bands round the sides, and keep a hand on the base when you tip the slip out.
 
 Then strap the mould tightly, with a strong rubber band near the top, the middle and the bottom. The
 [guide](./review-and-export#guide) says what **diameter** of band suits your mould: one that stretches to about 1¾ times its size. Bands are
@@ -158,6 +159,8 @@ The clips here show a mould cut in half, so you can see inside.
    described under [Foot part](./mould#foot-part).
 
 <Clip id="make.open" caption="Take off the bands, pull the sides away, and lift the pot off the foot." />
+
+For a mould on a [base](./mould#base), take the bands off, put a flat bat on the rim and turn it all over. Lift the base straight off, then pull the sides apart.
 
 For a two-part mould, take the bands off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.
 

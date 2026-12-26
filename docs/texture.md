@@ -77,7 +77,7 @@ the pot may also narrow above the [seam](./mould#seam).
 
 - **Rim fade** starts at 0: the texture runs right to the top and is cut off flat there.
 - **Foot fade** (Advanced) starts at 0 in a one-piece or two-part mould. With a foot part it starts at 4 mm and can't go below 1 mm,
-  because the foot part is round.
+  because the foot part is round. On a [base](./mould#base) it starts at 0, because a fade there can lock the pot in.
 
 ## Z gradient {#gradient}
 

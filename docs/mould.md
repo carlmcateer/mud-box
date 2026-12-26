@@ -4,7 +4,9 @@ The **Mould** tab sets the size and shape of the plaster.
 
 ## Seam {#seam}
 
-*Two-part moulds only.* Where the top and bottom halves meet. The bottom half lets the pot out upwards, and the top half lifts off it. So the pot may only get
+A line across the pot where the plaster splits. A **two-part** mould has one, and so does a mould with sides that stands on a [base](#base).
+
+In a two-part mould it is where the top and bottom halves meet. The bottom half lets the pot out upwards, and the top half lifts off it. So the pot may only get
 wider on the way up to the seam, and only get narrower above it. That puts the seam at the pot's **widest place**.
 
 <Clip id="tour.seam" caption="Drag the seam, then let it follow the widest place again." wide />
@@ -41,15 +43,15 @@ A cup with a [handle](./handles#mould) is always made in a **Box**, wider on the
 **S**, **M** and **L** are fixed sizes. Walls and clips printed for one design fit any other design in the same size, as
 long as the other settings in Mould and Parts, and the kind of mould, stay the same. You then print only new boards.
 
-| | Across | With sides, tall | One-piece, or each half of a two-part, deep |
+| | Across | With sides, tall | One-piece, a base, or each half of a two-part, deep |
 |---|---|---|---|
 | S | 125 mm | 125 mm | 100 mm |
 | M | 160 mm | 160 mm | 130 mm |
 | L | 200 mm | 200 mm | 170 mm |
 
 - In a fixed box, the plaster beside the cup can be up to a third thinner than you set.
-- Spare height makes the slip well taller. You only need to fill it as far as usual. In a one-piece mould, and the bottom half
-  of a two-part, spare depth goes into the plaster under the foot.
+- Spare height makes the slip well taller. You only need to fill it as far as usual. In a one-piece mould, the bottom half
+  of a two-part, and a base, spare depth goes into the plaster under the foot.
 - An inset foot has its own round walls, which follow the foot diameter.
 - A design that is too big moves up a size, with a [warning](./troubleshooting#too-big-for-box).
 
@@ -83,12 +85,26 @@ reach the edge of the chamfer, and the back of the mould is flat.
 In a mould with sides, a separate part forms the underside of the pot. A one-piece mould has no foot part, and a two-part
 mould has the foot in its bottom half, so this setting does nothing there.
 
-<Clip id="mould.footStyle" caption="Inset and outside foot parts." />
+<Clip id="mould.footStyle" caption="An outside foot, an inset foot and a base." />
 
 - **Inset**, to begin with, is a round plug inside the sides. A ridge in the sides locks into its groove, so it can't drop out. To
   open the mould, pull the sides apart first, then take the foot off the cup.
 - **Outside** is a slab under the sides, about the same size as them. To open the mould, take the foot off first, then
   pull the sides apart.
+- **Base** takes the whole lower part of the pot, up to a [seam](#seam) you can drag. The sides stand on it.
+
+### Base {#base}
+
+Use a base to choose where the lower seam goes: along an edge or a change of texture, for example, instead of round the foot. The upright seams then stop there, so there is
+less to clean off the lower part of the pot, and the side boards are shorter.
+
+- The base comes off first, straight down. So below the seam the pot may only get **wider on the way up**. Above it, the sides pull away as usual, and the pot can be any shape they let go of.
+- To begin with the seam **follows the shape**: a third of the way up, or lower where the pot narrows or its wall is nearly straight. Drag it in the [Profile view](./drawing) or type its height
+  to put it anywhere else. It stays at least 10 mm from the foot and the rim, unless a handle or the shape leaves less room.
+- The part of the outline that would catch on the base is **red**.
+- Low keys on top of the base sit in hollows under the sides, across the upright seams, so they hold the sides together as well.
+- A base has its own board, walls and clips, and an [air valve](./parts#air-release) to begin with. In a fixed box size its walls are as deep as a one-piece mould's.
+- A [handle](./handles) lies on the upright seams, so the seam has to stay below it. A mug's handle often starts near the foot, which leaves room for only a low base.
 
 ## Slip well {#slip-well}
 

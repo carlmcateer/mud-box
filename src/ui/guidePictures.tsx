@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import * as THREE from 'three'
 import type { GuidePictures, GuideShot } from '../io/guide'
 import type { MouldResult, Project } from '../core/types'
+import { footIsInset } from './labels'
 import { processLayout, type Process, type StepId } from './process'
 import { ActorMesh, sizeOf } from './ProcessView'
 import { ExtraMesh } from './Tools'
@@ -71,7 +72,7 @@ export interface Painter {
 /** Draws the step-by-step animation off screen, for the guide and the docs' clips. */
 export async function processPainter(project: Project, result: MouldResult, wall: number, rim: number, { width = WIDTH, height = HEIGHT, background = '#ffffff' } = {}): Promise<Painter> {
   const cast = await makeCast(project, wall, rim, result.cavity).catch(() => null)
-  const process = processLayout(result, cast, project.mould.footStyle === 'inset')
+  const process = processLayout(result, cast, footIsInset(result, project))
   extend(THREE as unknown as Parameters<typeof extend>[0])
   const canvas = document.createElement('canvas')
   const root = createRoot(canvas)

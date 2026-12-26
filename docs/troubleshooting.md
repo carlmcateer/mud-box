@@ -43,6 +43,12 @@ Here the texture is the cause: lower its amplitude, or use upright waves with th
 In a [two-part mould](./mould#seam), the pot must be widest at the seam. If moving the seam is enough, press **Move the seam**. A pot that gets wide, narrow and wide
 again has no such place: use a **three-part** mould. One that widens all the way up needs only a **one-piece** mould.
 
+*"The pot gets narrower below the seam, so the base holds on to it. Move the seam down to 46.5 mm or lower."*
+
+*"The pot gets narrower below the seam, so the base holds on to it. It is narrower right from the foot, so use an inset or outside foot."*
+
+A [base](./mould#base) comes off downwards, so below the seam the pot may only get wider on the way up. **Move the seam** puts it back where it follows the shape.
+
 ### Nearly straight walls {#nearly-straight}
 
 *"The pot is nearly straight for 40 mm of the top half, so it may stick there. Give it a taper of at least 3°, or change to a three-part mould."*
@@ -50,12 +56,29 @@ again has no such place: use a **three-part** mould. One that widens all the way
 Each half of a two-part mould has to slide off along the wall. A short upright stretch, as at the widest place of a ball, is fine. Over a longer one the plaster rubs. The limit is
 15 mm in each half, which is a guess until it has been tested.
 
+*"The pot is nearly straight for 40 mm of the base, so it may stick there. Lower the seam, or give it a taper of at least 3°."*
+
+The same goes for a [base](./mould#base), with the same limit.
+
 ### A texture in a two-part mould {#texture-two-part}
 
 *"The texture holds on to the mould above or below the seam. Change to a three-part mould, or use upright waves or flutes with no fades."*
 
 Each half moves straight up or down, so nothing may stick out past something narrower on its way. Upright **waves** and **flutes** work, with the **rim fade**, the **foot fade** and
 both smooth bands at 0.
+
+### A texture on a base {#texture-base}
+
+*"The texture holds on to the base below the seam. Lower the seam, or use upright waves or flutes with no foot fade."*
+
+The [base](./mould#base) slides straight down off the pot, so below the seam nothing may stick out above something narrower. Upright **waves** and **flutes** work there with the
+**foot fade** at 0. Above the seam, the sides pull away as in any other mould.
+
+### No room for a base {#no-room-for-base}
+
+*"The handle starts too close to the foot to leave room for a base under it, so the mould has an inset foot. Move its lower join up."*
+
+A handle lies on the upright seams, so a [base](./mould#base) has to end below it. Drag the handle's lower join up in the Profile view, or choose **Inset** or **Outside**.
 
 ### The texture locks near the seam {#texture-locks}
 

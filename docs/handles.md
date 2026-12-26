@@ -73,7 +73,7 @@ A [texture](./texture) fades out round each join, so that the clay there is smoo
 - The block is always a plain **box**. An octagon or a round block would leave no room for the half handles.
 - The keys on the handle's side move out past it.
 
-An inset foot doesn't change. An outside foot follows the wider block.
+An inset foot doesn't change. An outside foot follows the wider block. A [base](./mould#base) has to end below the handle, so give the handle's lower join some room above the foot if you want one.
 
 ## Put it together {#assemble}
 

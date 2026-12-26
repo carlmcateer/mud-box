@@ -1,7 +1,7 @@
 import { curveShape, fromControlPoints, MAX_CORNER, type CurveNode } from './curve'
 import { GUIDE_FROM, MAX_GUIDES } from './guides'
 import { defaultPlaster, EXTRA_PLASTER, WATER_RATIO } from './plaster'
-import type { CupHandle, CupHandlePoint, CurveShape, HandleSectionPoint, HandleSize, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
+import type { FootStyle, CupHandle, CupHandlePoint, CurveShape, HandleSectionPoint, HandleSize, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -18,7 +18,9 @@ export const MIN_DRAFT = 3
 
 /** Starting values from the design doc, section 3. Most still need a real print or pour to confirm. */
 /** An air valve helps a one-piece block, or a two-part mould's bottom half, most. A mould with sides has small parts that flex off their boards. */
-export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings {
+export function defaultMould(mouldType: MouldType = 'three-part', footStyle: FootStyle = 'inset'): MouldSettings {
+  // It covers the whole foot, so it needs help to come off.
+  const block = sideCount(mouldType) === 0 || footStyle === 'seam'
   return {
     plasterThickness: 30,
     blockShape: 'box',
@@ -52,8 +54,8 @@ export function defaultMould(mouldType: MouldType = 'three-part'): MouldSettings
     sandingAllowance: 5,
     galleryHeight: 15,
     galleryLedge: 4,
-    footStyle: 'inset',
-    airRelease: sideCount(mouldType) === 0,
+    footStyle,
+    airRelease: block,
     airSocketDiameter: 18,
     amountsOnWalls: true,
   }
@@ -370,9 +372,9 @@ export const sideCount = (t: MouldType): number => ({ 'one-piece': 0, 'two-part'
 export const MIN_ROUND_FADE = 1
 /**
  * The fades each kind of mould starts with. Two sides run almost along the pull at their seams, so a texture must fade
- * there; three or four don't, and nor do flat faces that meet at the seam. A one-piece or two-part mould has no foot part, and there a fade is what locks upright waves in.
+ * there; three or four don't, and nor do flat faces that meet at the seam. A one-piece or two-part mould has no foot part, nor has one with a base, and there a fade is what locks upright waves in.
  */
-export const defaultFades = (t: MouldType, texture?: Pick<TextureSettings, 'type' | 'fluteCut'>): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 || (texture?.type === 'flutes' && texture.fluteCut === 'flat') ? 0 : 45, footFadeHeight: sideCount(t) === 0 ? 0 : 4 })
+export const defaultFades = (t: MouldType, texture?: Pick<TextureSettings, 'type' | 'fluteCut'>, footStyle: FootStyle = 'inset'): Pick<TextureSettings, 'seamFadeAngle' | 'footFadeHeight'> => ({ seamFadeAngle: sideCount(t) > 2 || (texture?.type === 'flutes' && texture.fluteCut === 'flat') ? 0 : 45, footFadeHeight: sideCount(t) === 0 || footStyle === 'seam' ? 0 : 4 })
 
 /** How many flutes to start with, for each cut, and the fewest and most. */
 export const FLUTES = { scooped: 24, flat: 12, min: 6, max: 120 }
@@ -457,6 +459,11 @@ export const RELIEF_CUTS = { min: 0, max: 9, between: 3 }
 
 /** Gap kept between a key and the piece, and the least floor left under a key dip, mm. */
 export const KEY_MARGIN = 2
+/**
+ * The keys between a base and the sides on it: long pyramids on the base, one at each upright seam. Every face is at 45°
+ * or steeper, because half of each prints standing up on a side board. `width` is half of one's width, and nearly its height.
+ */
+export const BASE_KEY = { width: 8, least: 1, length: 26, rise: 1.03, blunt: 0.6 }
 /** The longest a key can be, mm. A small mould has room for less. */
 export const KEY_LENGTH = 80
 /** A fixed box makes a long key this narrow (its radius) before a design has to move up a size. */
@@ -697,7 +704,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     galleryHeight: num(m.galleryHeight, d.galleryHeight, 5, 60),
     galleryLedge: num(m.galleryLedge, d.galleryLedge, 0, 15),
     // A design saved without it had the only foot there was then.
-    footStyle: m.footStyle === 'inset' ? 'inset' : 'outside',
+    footStyle: m.footStyle === 'inset' || m.footStyle === 'seam' ? m.footStyle : 'outside',
     airRelease: typeof m.airRelease === 'boolean' ? m.airRelease : d.airRelease,
     airSocketDiameter: num(m.airSocketDiameter, d.airSocketDiameter, 10, 30),
     amountsOnWalls: bool(m.amountsOnWalls, d.amountsOnWalls),

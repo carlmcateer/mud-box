@@ -418,6 +418,11 @@ export interface HandleCheck {
   creased: boolean
 }
 
+/** The heights of the handle's edges, wherever it is outside the pot, fired mm. */
+const heightsOf = (sweep: ReturnType<typeof sweepHandle>, table: ProfileTable) => handleEdges(sweep).flat().filter(([x, z]) => x > radiusAt(table, Math.min(Math.max(z, 0), table.height)) - 0.05).map(([, z]) => z)
+/** How low on the pot the handle reaches, fired mm. */
+export const handleFoot = (pot: Pick<PotDesign, 'points' | 'handle'>) => Math.min(...heightsOf(sweepHandle(pot), buildProfile(pot.points)))
+
 /** What can go wrong with the handle as it is drawn, whether or not it is on. */
 export function checkHandle(pot: Pick<PotDesign, 'points' | 'handle'>): HandleCheck {
   const sweep = sweepHandle(pot)
@@ -425,7 +430,7 @@ export function checkHandle(pot: Pick<PotDesign, 'points' | 'handle'>): HandleCh
   const table = buildProfile(pot.points)
   const edge = (s: Station, side: 1 | -1): XY => [s.at[0] + side * s.out[0] * s.halfThick, s.at[1] + side * s.out[1] * s.halfThick]
   const between = stations.filter((s) => s.along >= 0 && s.along <= length)
-  const heights = handleEdges(sweep).flat().filter(([x, z]) => x > radiusAt(table, Math.min(Math.max(z, 0), table.height)) - 0.05).map(([, z]) => z)
+  const heights = heightsOf(sweep, table)
   const [low, high] = [Math.min(...heights), Math.max(...heights)]
   const gapAt = (s: Station) => {
     const [x, z] = edge(s, -1)

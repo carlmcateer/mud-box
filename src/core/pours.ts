@@ -78,7 +78,7 @@ export interface MouldSolids {
   draftAngle: number | null
   /** The cup's outline without its texture. */
   plain: Profile
-  /** Where a two-part mould splits, cast mm up the pot. */
+  /** Where a two-part mould splits, or a base ends, cast mm up the pot. */
   seam: number | null
   /** What the plaster holds on to, and the steepest overhang of the boards' cups, which print standing on their rims. */
   release: ReleaseCheck
@@ -432,18 +432,18 @@ export const printBoard = (api: ManifoldApi, m: Project['mould'], name: string, 
 
 /**
  * A block poured over a pot that stands foot up on its board, whose top is at `top` in cup space: a whole one-piece
- * mould, or the bottom half of a two-part one. `former` is what the plaster is cast on and `inner` its outline, never
+ * mould, the bottom half of a two-part one, or a base. `former` is what the plaster is cast on and `inner` its outline, never
  * outside it, foot ring first; both are in cup space. `keys` are too: what stands out past the board's top and what goes in.
+ * The pot's axis is `across` from the middle of the block. Without `cutsToo`, a board with an air valve has no relief cuts.
  */
 export function pourOverFoot(
   api: ManifoldApi,
   m: Project['mould'],
-  { wall, recess, former, inner, top, foot, floor, keys }: { wall: Wall; recess: Profile; former: Manifold; inner: Profile; top: number; foot: Footprint; floor: number; keys?: { raised: Manifold[]; hollows: Manifold[]; dips: Manifold[] } },
+  { wall, recess, former, inner, top, foot, floor, keys, across = 0, cutsToo = true }: { wall: Wall; recess: Profile; former: Manifold; inner: Profile; top: number; foot: Footprint; floor: number; keys?: { raised: Manifold[]; hollows: Manifold[]; dips: Manifold[] }; across?: number; cutsToo?: boolean },
   tmp: ReturnType<typeof scope>['keep'],
 ) {
   /** Cup space to cast space: y = top - z. */
-  const toCast = (x: Manifold) => tmp(tmp(x.rotate([90, 0, 0])).translate([0, top, 0]))
-  const reliefCuts = reliefCutPositions(foot.halfWidth - chamferFor(m, foot), m)
+  const toCast = (x: Manifold) => tmp(tmp(x.rotate([90, 0, 0])).translate([across, top, 0]))
   const kit = castingKit(api, m, foot, floor, tmp)
   const around = tmp(kit.pourSpace.subtract(toCast(former)))
   const poured = keys ? tmp(api.Manifold.union([tmp(api.Manifold.difference([around, ...keys.hollows.map(toCast)])), ...keys.raised.map(toCast)])) : around
@@ -453,7 +453,8 @@ export function pourOverFoot(
   const ring = recess[0]?.[1] ?? 0
   const seatTo = ring + AIR.land + AIR.seat + AIR.chamber
   const air = airRadius(m, Math.min(recess[0]?.[0] ?? wall.plain[0][0], ...wall.inner.filter(([, z], i) => i === 0 || z <= seatTo).map(([r]) => r)))
-  const valve = air > 0 ? kit.airValve(top - ring, air) : undefined
+  const valve = air > 0 ? kit.airValve(top - ring, air, across) : undefined
+  const reliefCuts = valve && !cutsToo ? [] : reliefCutPositions(foot.halfWidth - chamferFor(m, foot), m)
   const board = kit.makeBoard(poured, { inset, top: top + 2 }, reliefCuts, valve, undefined, keys?.dips.map(toCast))
   return { kit, poured, board, valve, reliefCuts }
 }

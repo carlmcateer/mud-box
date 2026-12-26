@@ -10,7 +10,7 @@ import { useStore, type AssembledMode, type PreviewMode } from '../state/store'
 import { Segmented } from './controls'
 import { useGeometry } from './geometry'
 import { helpHover } from './HelpCard'
-import { PART_LABEL } from './labels'
+import { PART_LABEL, footIsInset } from './labels'
 import { bedsLayout, layoutView, NAME, pieceLayout, plasterLayout, releaseLayout, type Item } from './layout'
 import { CARD, PlayerBar, usePlayback } from './Player'
 import { ProcessView } from './ProcessView'
@@ -204,7 +204,7 @@ function Preview({ result, project }: { result: MouldResult; project: Project })
       ]}
     />
   )
-  if (mode === 'release') return <ReleasePlayer result={result} piece={piece} footInset={project.mould.footStyle === 'inset'} modes={modes} />
+  if (mode === 'release') return <ReleasePlayer result={result} piece={piece} footInset={footIsInset(result, project)} modes={modes} />
   return (
     <>
       {mode === 'plaster' ? <PlasterOnly result={result} /> : piece && <Above><FinishedPiece piece={piece} scale={1 / castScale(project.shrinkagePercent)} /></Above>}

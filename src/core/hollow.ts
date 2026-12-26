@@ -84,10 +84,12 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
   const heights = Array.from({ length: count + 1 }, (_, i) => zMin - 1 + ((zMax - zMin + 2) * i) / count)
   const section = tmp(new CrossSection([[...profile, ...[...profile].reverse().map(([r, z]): [number, number] => [-r, z])]]))
   const leaning = (radii: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i === 0 ? r : Math.min(r, out[i - 1] + LEAN * (heights[i] - heights[i - 1]))], [])
+  /** The same, for what is already within 45° but where a sloping pot meets the thicker end of its shell. */
+  const eased = (radii: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i > 0 && r > out[i - 1] + LEAN * (heights[i] - heights[i - 1]) + 1e-6 ? out[i - 1] + LEAN * (heights[i] - heights[i - 1]) : r], [])
   const inside = (skin: number) => leaning(reachOf(tmp(section.offset(-skin, 'Round', 2, 64)), heights))
   // Thicker at both ends, for the bead's groove, and back to the shell at 45°.
   const rims = inside(Math.max(shell, 2 * SEAL.in))
-  const radii = inside(shell).map((r, i) => Math.min(r, rims[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin, zMax - heights[i]) - SEAL.along)))
+  const radii = eased(inside(shell).map((r, i) => Math.min(r, rims[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin, zMax - heights[i]) - SEAL.along))))
   /** Turned about the axis, in as many pieces as there are stretches wide enough to be worth hollowing. */
   const turned = (rs: number[]) => {
     const runs: Profile[] = []
@@ -108,7 +110,7 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
 
   const { depth, width, clear } = HOLLOW.notch
   // Each notch deepens from nothing at both ends, at 45°.
-  const deeper = inside(shell - Math.min(depth, shell - HOLLOW.notch.leaves)).map((r, i) => Math.min(r, radii[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin - clear, zMax - clear - heights[i]))))
+  const deeper = eased(inside(shell - Math.min(depth, shell - HOLLOW.notch.leaves)).map((r, i) => Math.min(r, radii[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin - clear, zMax - clear - heights[i])))))
   const open = Math.PI / 2 - slope
   const angles = slope > 0 ? [0, 0.6, -0.6] : [0, 1 / 3, -1 / 3, 2 / 3, -2 / 3]
   const deep = tmp(Manifold.union(turned(deeper)))

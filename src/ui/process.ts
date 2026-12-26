@@ -255,6 +255,9 @@ interface Box {
   strips: Strip[]
 }
 
+/** What the sides stand on, or close round. */
+const isUnder = (name: PartName) => name === 'foot' || name === 'base'
+
 /**
  * The whole job, start to finish: the box clipped together, the plaster poured and taken out, the mould closed and
  * banded, then slip poured, left, drained and trimmed, and the pot taken out. It uses the mould's own parts; `cast` is what the slip
@@ -263,6 +266,9 @@ interface Box {
 export function processLayout(result: MouldResult, cast: Cast | null, footInset: boolean): Process {
   const onePiece = result.parts[0].name === 'one-piece'
   const twoPart = result.parts[0].name === 'bottom-half'
+  const base = result.parts.some((p) => p.name === 'base')
+  /** The sides close this high over what they stand on, clear of its keys, and then come down. */
+  const CLEAR = base ? 13 : 6
   const pot = cast?.piece ?? result.shape
   const slip = cast?.slip ?? null
   const spare = cast?.spare ?? []
@@ -277,7 +283,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   // --- The boxes on the bench, the way up they are poured.
   const sides = result.parts.filter((p) => p.name.startsWith('side-')).length
   const flat = result.parts.map((part, i) => {
-    const q = onePiece ? new Quaternion() : part.name === 'top-half' ? new Quaternion() : part.name === 'foot' || part.name === 'bottom-half' ? turned(X, 180) : turned(X, 90).multiply(turned(Z, (-360 * i) / sides))
+    const q = onePiece ? new Quaternion() : part.name === 'top-half' ? new Quaternion() : part.name === 'foot' || part.name === 'base' || part.name === 'bottom-half' ? turned(X, 180) : turned(X, 90).multiply(turned(Z, (-360 * i) / sides))
     // A one-piece block is given as it is poured, and its plaster as it is used: the other way up.
     const qPlaster = onePiece ? turned(X, 180) : q
     const pieces = result.assembly.filter((x) => x.side === part.name)
@@ -397,8 +403,8 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const overMiddle = over ? (Math.min(...over.loop.map(([, z]) => z)) + Math.max(...over.loop.map(([, z]) => z))) / 2 : 0
   /** Two halves stand on the bands that go under them. */
   const STAND = twoPart ? 7 : 0
-  const band = onePiece ? null : over ? bandAlong(over.loop.map(([x, z]) => [x, z - overMiddle])) : bandRound(result.parts.filter((p) => p.name !== 'foot').map((p) => p.plaster))
-  const sideZ = plasterBounds.filter((_, i) => result.parts[i].name !== 'foot')
+  const band = onePiece ? null : over ? bandAlong(over.loop.map(([x, z]) => [x, z - overMiddle])) : bandRound(result.parts.filter((p) => !isUnder(p.name)).map((p) => p.plaster))
+  const sideZ = plasterBounds.filter((_, i) => !isUnder(result.parts[i].name))
   const [sideLow, sideHigh] = [Math.min(...sideZ.map((b) => b.min.z)) + lift, Math.max(...sideZ.map((b) => b.max.z)) + lift]
   /** How high the boxes are lifted to take their boards off. */
   const RISE = air ? 112 : 85
@@ -416,7 +422,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ...(flexes ? [['flex', result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
     ['lift', result.handled ? 'Lift the plaster off its board, then take out the half handles' : !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : twoPart ? 'Lift the plaster off, with air under the foot' : 'Lift the plaster off, with air under the foot', air || result.handled ? 6 : 4],
     ['sand', twoPart ? 'Rasp both halves flat, then let them dry' : 'Rasp the back flat, then let it dry', 5],
-    ['close', onePiece ? 'Turn the mould over' : twoPart ? 'Close the mould: the top half goes on the bottom' : 'Close the mould', onePiece ? 3 : 5],
+    ['close', onePiece ? 'Turn the mould over' : twoPart ? 'Close the mould: the top half goes on the bottom' : 'Close the mould', onePiece ? 3 : base ? 6.5 : 5],
     ...(onePiece ? [] : [['band', twoPart ? 'Put rubber bands over the top and under the bottom' : 'Hold it with rubber bands', 3] as [StepId, string, number]]),
     ['slip', 'Pour in the slip', 6],
     ['wait', 'Wait while the wall builds up', 3],
@@ -675,16 +681,24 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     const out = mouldHalf + 55
     const taken = onePiece || twoPart ? 0 : footInset ? span(open, 0.3, 0.62) : span(open, 0.52, 0.85)
     // The pot, and the sides round it, come up off an outside foot. An inset one is left behind once the sides are off.
-    const offFoot = onePiece || twoPart ? 0 : 38 * (footInset ? span(open, 0.62, 0.8) : span(open, 0.26, 0.48))
+    const offFoot = onePiece || twoPart ? 0 : (base ? outOfBottom : 38) * (footInset ? span(open, 0.62, 0.8) : span(open, 0.26, 0.48))
     const outOf = onePiece ? (mouldTop + 12) * span(open, 0.14, 0.75) : twoPart ? outOfBottom * span(open, 0.66, 0.9) : 0
     /** The top half goes straight up off the pot. */
     const topOff = twoPart ? offTheTop * span(open, 0.34, 0.6) : 0
     const leave = 1 - (onePiece ? span(open, 0.8, 1) : twoPart ? span(open, 0.9, 1) : footInset ? span(open, 0.8, 0.95) : span(open, 0.84, 1))
     for (const b of boxes) {
-      const isFoot = b.name === 'foot'
+      const isFoot = isUnder(b.name)
       const pull = explode(result, b.name, 1)
       let pose: Pose
       if (onePiece) pose = between(b.benchPlaster, home, b.middle, span(close, 0.1, 0.9), mouldHalf * 0.9)
+      else if (b.name === 'base') {
+        // As wide as the sides, so it goes over them: up, turning as it rises, across, and down between them.
+        const [from, to] = [b.benchPlaster, home].map(({ q, p }) => b.middle.clone().applyQuaternion(q).add(p))
+        const [high, over] = [mouldTop + CLEAR + to.z + [15, 85, 40 + mouldTop][sides - 2], span(close, 0.34, 0.6)]
+        const q = b.benchPlaster.q.clone().slerp(home.q, span(close, 0.02, 0.26))
+        const middle = new Vector3(mix(from.x, to.x, over), mix(from.y, to.y, over), close < 0.5 ? mix(from.z, high, span(close, 0, 0.26)) : mix(high, to.z, span(close, 0.56, 0.78)))
+        pose = { q, p: middle.sub(b.middle.clone().applyQuaternion(q)) }
+      }
       else if (isFoot) pose = between(b.benchPlaster, home, b.middle, span(close, 0, 0.4), mouldHalf)
       else if (b.name === 'bottom-half') pose = between(b.benchPlaster, home, b.middle, span(close, 0.08, 0.5), mouldHalf)
       // Out of the way first: up, across over the bottom half, and down onto its keys.
@@ -694,9 +708,10 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
         pose = { q: home.q, p: new Vector3(mix(from.x, home.p.x, over), mix(from.y, home.p.y, over), z) }
       }
       else {
-        const apart = along(home, [pull[0] * out, pull[1] * out, 6])
-        pose = between(b.benchPlaster, apart, b.middle, span(close, 0.12, 0.62), 40)
-        if (close > 0.62) pose = along(home, [pull[0] * out * (1 - span(close, 0.66, 1)), pull[1] * out * (1 - span(close, 0.66, 1)), 6 * (1 - span(close, 0.62, 0.68))])
+        // Of three or four sides, every other one goes over the top, or they would cross each other's way.
+        const apart = along(home, [pull[0] * out, pull[1] * out, CLEAR])
+        pose = between(b.benchPlaster, apart, b.middle, base ? span(close, 0.2, 0.5) : span(close, 0.12, 0.62), 40 + (sides > 2 && b.name.charCodeAt(5) % 2 === 0 ? mouldTop : 0))
+        if (close > 0.62) pose = along(home, [pull[0] * out * (1 - (base ? span(close, 0.78, 0.93) : span(close, 0.66, 1))), pull[1] * out * (1 - (base ? span(close, 0.78, 0.93) : span(close, 0.66, 1))), CLEAR * (1 - (base ? span(close, 0.93, 1) : span(close, 0.62, 0.68)))])
       }
       if (close <= 0) pose = along(pose, [0, 0, -b.block.min.z])
       else if (close < 1) pose = along(pose, [0, 0, -b.block.min.z * (1 - span(close, 0, 0.12))])

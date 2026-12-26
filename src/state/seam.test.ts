@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { seamOf } from '../core/pot'
+import { mostSeam, seamOf } from '../core/pot'
 import { useStore } from './store'
 
 const state = () => useStore.getState()
@@ -47,5 +47,50 @@ describe('the seam of a two-part mould', () => {
     state().setMouldType('two-part')
     expect(seam()).toBe(33)
     expect(state().project.mould.airRelease).toBe(true)
+  })
+})
+
+describe('the seam of a mould on a base', () => {
+  beforeEach(() => state().setMouldType('three-part'))
+  const { mould, pot } = { mould: () => state().project.mould, pot: () => state().project.pot }
+
+  it('brings its air valve and drops the foot fade, and gives both back', () => {
+    const was = [mould().airRelease, pot().texture.footFadeHeight]
+    expect(was).toEqual([false, 4])
+    state().setMould({ footStyle: 'seam' })
+    expect([mould().airRelease, pot().texture.footFadeHeight]).toEqual([true, 0])
+    state().setMould({ footStyle: 'outside' })
+    expect([mould().airRelease, pot().texture.footFadeHeight]).toEqual(was)
+    // What you changed stays as it is.
+    state().setMould({ footStyle: 'seam' })
+    state().setMould({ airRelease: false })
+    state().setTexture({ footFadeHeight: 7 })
+    state().setMould({ footStyle: 'inset' })
+    state().setMould({ footStyle: 'seam' })
+    expect(pot().texture.footFadeHeight).toBe(7)
+  })
+  it('starts a third of the way up, and follows the shape until it is moved', () => {
+    state().setMould({ footStyle: 'seam' })
+    const height = () => pot().points[pot().points.length - 1].height
+    expect(seamOf(state().project)).toBeCloseTo(height() / 3, 0)
+    state().resizePot({ height: height() * 1.5 })
+    expect(seam()).toBeNull()
+    expect(seamOf(state().project)).toBeCloseTo(height() / 3, 0)
+    state().setSeamHeight(20)
+    state().setMould({ keyDepth: 3 })
+    expect(seam()).toBe(20)
+  })
+  it('stays below a handle', () => {
+    state().setMould({ footStyle: 'seam' })
+    state().setCupHandle({ enabled: true })
+    state().setSeamHeight(60)
+    expect(seam()).toBe(mostSeam(state().project))
+    expect(seam()).toBeLessThan(20)
+  })
+  it('goes back to an inset foot and its fades when the mould is reset', () => {
+    state().setMould({ footStyle: 'seam' })
+    state().setSeamHeight(20)
+    state().resetMould()
+    expect([mould().footStyle, seam(), pot().texture.footFadeHeight]).toEqual(['inset', null, 4])
   })
 })

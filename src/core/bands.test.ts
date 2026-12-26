@@ -32,6 +32,12 @@ describe('rubber bands', () => {
     expect(around).toBeLessThanOrEqual(4 * 160)
   }, 60_000)
 
+  it('go round the sides only when they stand on a base', () => {
+    const [base, foot] = [bandsFor('three-part', { boxSize: 'medium', footStyle: 'seam' })!, bandsFor('three-part', { boxSize: 'medium' })!]
+    expect(base.count).toBe(3)
+    expect(base.around).toBeCloseTo(foot.around, 0)
+  }, 60_000)
+
   it('go over the top and under the bottom of two halves', () => {
     const b = bandsFor('two-part', { boxSize: 'medium' })!
     expect(b.count).toBe(2)

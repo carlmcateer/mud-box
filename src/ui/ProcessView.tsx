@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { MouldResult, Project } from '../core/types'
 import { useStore } from '../state/store'
+import { footIsInset } from './labels'
 import { useGeometry } from './geometry'
 import { PlayerBar, usePlayback } from './Player'
 import { processLayout, type Actor, type Cut, type Frame } from './process'
@@ -84,7 +85,8 @@ export function ProcessView({ result, project, children }: { result: MouldResult
   const wall = useStore((s) => s.pieceWall)
   const rim = useStore((s) => s.pieceRim)
   const cast = usePiece(project, wall, rim, true, result.cavity)
-  const process = useMemo(() => processLayout(result, cast, project.mould.footStyle === 'inset'), [result, cast, project.mould.footStyle])
+  const inset = footIsInset(result, project)
+  const process = useMemo(() => processLayout(result, cast, inset), [result, cast, inset])
   const playback = usePlayback(process.duration)
   const { t } = playback
   const { actors, extras, frame } = process.at(t)

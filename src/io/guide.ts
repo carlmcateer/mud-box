@@ -5,7 +5,7 @@ import { bucketLitres, formatBucket, formatWeight, mixes } from '../core/plaster
 import { castScale, firedOutline } from '../core/pot'
 import { BOOK } from '../help/credits'
 import type { MouldResult, MouldType, Project } from '../core/types'
-import { PART_LABEL, pieceLabel, sharingNote } from '../ui/labels'
+import { PART_LABEL, pieceLabel, sharingNote, footIsInset, hasBasePart } from '../ui/labels'
 
 /** What each picture shows. A guide is still made if some, or all, are missing. */
 export type GuideShot = 'pot' | 'walls' | 'clips' | 'pour' | 'strip' | 'lift' | 'close' | 'slip' | 'drain' | 'trim'
@@ -214,7 +214,9 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   const { units, extraPercent, waterRatio } = settings
   const onePiece = project.mouldType === 'one-piece'
   const twoPart = project.mouldType === 'two-part'
-  const inset = mould.footStyle === 'inset'
+  const base = hasBasePart(result)
+  const inset = footIsInset(result, project)
+  const bottom = base ? 'base' : 'foot'
   const many = ['', '', 'two', 'three', 'four'][sideCount(project.mouldType)] ?? ''
   const air = result.pieces.some((p) => p.kind === 'plug')
   const label = result.pieces.some((p) => p.kind === 'label')
@@ -239,7 +241,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   // --- What it is, and what it takes.
   s.title(name, 'Mould guide: print, pour, take apart and cast')
   s.pictures([{ image: images.pot, caption: 'The finished pot' }, { image: images[onePiece ? 'lift' : 'close'], caption: onePiece ? 'The mould' : 'The mould it comes from' }])
-  s.table(['Your mould', ''], [['Kind', KIND[project.mouldType]], ['Size after firing', size(1)], ...(k > 1 ? [['Size in the mould', `${size(k)} (${shrinkagePercent}% shrinkage)`]] : [])], { widths: [300] })
+  s.table(['Your mould', ''], [['Kind', base ? KIND[project.mouldType].replace('a foot', 'a base') : KIND[project.mouldType]], ['Size after firing', size(1)], ...(k > 1 ? [['Size in the mould', `${size(k)} (${shrinkagePercent}% shrinkage)`]] : [])], { widths: [300] })
   for (const warning of result.warnings) s.note(`Check this first: ${warning}`, true)
   s.subheading('Plaster and water', 90 + 20 * each.length)
   s.table(['Pour', 'Plaster', 'Water'], [...each.map(({ part, mix }) => [PART_LABEL[part.name], weight(mix.plaster), weight(mix.water)]), ...(each.length > 1 ? [['Total', weight(total.plaster), weight(total.water)]] : [])], { widths: [100, 100], total: each.length > 1 })
@@ -270,7 +272,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Fit the walls.|Push two walls onto the board, one from each side, until they click. The V round the board fits into the walls on every side, and the tongue on the end of each wall goes into the groove in the other.',
     'Add the clips.|Slide a clip down each rail until its top rests on the wall.',
     ...(label ? ['Add the label.|Drop it into the holder on the outside of a wall. It says how much plaster and water that box takes.'] : []),
-    ...(air ? [`Seal the air valve.|Smear the loose plug and its seat ${onePiece ? 'in the board' : twoPart ? 'in the bottom half’s board' : 'in the foot board'} with petroleum jelly and press it in flush. It should stay put when you tip the board.`] : []),
+    ...(air ? [`Seal the air valve.|Smear the loose plug and its seat ${onePiece ? 'in the board' : twoPart ? 'in the bottom half’s board' : `in the ${bottom} board`} with petroleum jelly and press it in flush. It should stay put when you tip the board.`] : []),
     ...(twoPart ? ['Put in the reservoir plug.|Push its stem into the hole in the rim on the top half’s board, until it sits flat on the rim all round. It should stay put when you tip the board.'] : []),
     'Apply mould release.|Coat every face the plaster will touch: the board, the shape on it, any plug and the inside of the walls. Without it, the plaster grips the plastic.',
     'Set it level.|Stand the box on a flat, level bench that you can tap, with something under it to catch drips.',
@@ -312,22 +314,22 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     `Sand the back flat.|Take the raised part down to the edge of the bevel${onePiece ? '' : ' on every piece'}. Round any sharp edges a little, but not where the plaster meets the pot.`,
     'Let it dry.|Stand it on edge with air all round it for several days, until it stops getting lighter. Don’t use strong heat, which weakens plaster. A damp mould won’t draw water out of the slip.',
   ])
-  if (air) s.note(`Using the air valve: take the walls off first and wear eye protection. Lay the block on something soft, facing away from everyone. Press the rubber tip into the socket under ${onePiece ? 'the board' : twoPart ? 'the bottom half’s board' : 'the foot board'} and give short bursts. Start at 5 psi and never go above 15 psi.`, true)
+  if (air) s.note(`Using the air valve: take the walls off first and wear eye protection. Lay the block on something soft, facing away from everyone. Press the rubber tip into the socket under ${onePiece ? 'the board' : twoPart ? 'the bottom half’s board' : `the ${bottom} board`} and give short bursts. Start at 5 psi and never go above 15 psi.`, true)
 
   // --- 4. The first pot.
   s.heading(onePiece ? '4. Cast your first pot' : '4. Close the mould and cast', 480)
-  s.pictures([...(onePiece ? [] : [{ image: images.close, caption: twoPart ? 'The top half goes on the bottom half' : 'The mould closes round the foot' }]), { image: images.slip, caption: 'Fill it past the rim, into the slip well' }])
+  s.pictures([...(onePiece ? [] : [{ image: images.close, caption: twoPart ? 'The top half goes on the bottom half' : base ? 'The sides go on the base' : 'The mould closes round the foot' }]), { image: images.slip, caption: 'Fill it past the rim, into the slip well' }])
   s.steps([
     ...(onePiece
       ? ['Turn the mould over.|The opening goes at the top.']
       : twoPart
       ? ['Close the mould.|Stand the bottom half on the bench with its opening up, and lower the top half onto it. One of the four keys is the other way up from the rest, so it only fits one way round.', `Strap it tightly.|Put two rubber bands${bands ? ` (diameter ${length(bands.diameter)})` : ''} over the top and under the bottom, one on each side of the opening.`]
-      : [inset ? `Close the mould.|Close the ${many} sides round the foot, so that their ridge sits in its groove. The raised keys fit the hollows in the next side.` : `Close the mould.|Stand the ${many} sides on the foot. The raised keys fit the hollows in the next side.`, `Strap it tightly.|Put a rubber band${bands ? ` (diameter ${length(bands.diameter)})` : ''} round it near the top, the middle and the bottom.`]),
+      : [inset ? `Close the mould.|Close the ${many} sides round the foot, so that their ridge sits in its groove. The raised keys fit the hollows in the next side.` : base ? `Close the mould.|Stand the base on the bench with its opening up. Put the ${many} sides together, raised keys into hollows, and lower them onto the keys of the base.` : `Close the mould.|Stand the ${many} sides on the foot. The raised keys fit the hollows in the next side.`, `Strap it tightly.|Put a rubber band${bands ? ` (diameter ${length(bands.diameter)})` : ''} round ${base ? 'the sides' : 'it'} near the top, the middle and the bottom.`]),
     'Pour in the slip.|Fill the mould without stopping, past the rim and into the slip well.',
     'Wait for the wall to build up.|Look at the edge of the slip to see how thick it is. Top it up if the level drops near the rim.',
-    'Pour the slip out.|Tip it slowly, then leave the mould upside down to drain.',
+    `Pour the slip out.|Tip it slowly${base ? ', with a hand on the base to hold it on' : ''}, then leave the mould upside down to drain.`,
     `Trim the rim.|When the clay has firmed up, cut the spare clay away along the ledge.${twoPart ? ' Do this before you open the mould, or the spare clay will hold the top half on.' : ''}`,
-    `Take the pot out.|${handled ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : twoPart ? ' Take the straps off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
+    `Take the pot out.|${handled ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : twoPart ? ' Take the straps off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : base ? ' Take the straps off, put a flat bat on the rim and turn it all over. Lift the base straight off, then pull the sides apart.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
     'Dry the mould again.|Let it dry out before the next pot.',
   ])
   s.pictures([{ image: images.drain, caption: 'Pour out the rest' }, { image: images.trim, caption: 'Trim the spare clay off the rim' }])

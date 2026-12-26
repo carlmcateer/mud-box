@@ -8,8 +8,8 @@ import { bedLabel, fitsBed, PRINT_BEDS, printerFor, printersFor } from '../core/
 import { buildProfile } from '../core/profile'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { isEnd, longestStretch, splitStretch, type CurveNode } from '../core/curve'
-import { castScale, CURVE_LIMITS, firedOutline, nodesOf, POT_SIZE, ringDepth, seamOf, type CurveId } from '../core/pot'
-import { catches, clampSeam, holdsOn, restingSeam } from '../core/seam'
+import { castScale, CURVE_LIMITS, firedOutline, hasBase, mostSeam, nodesOf, POT_SIZE, restOf, ringDepth, seamOf, type CurveId } from '../core/pot'
+import { catches, clampSeam, holdsOn } from '../core/seam'
 import { bucketLitres, formatBucket, EXTRA_PLASTER, formatRatio, formatWeight, mixes, WATER_RATIO } from '../core/plaster'
 import type { CupHandle, HandleSize, WeightUnits, BlockShape, BoxSize, FootStyle, Handle, TwistSettings, MouldResult, MouldSettings, MouldType } from '../core/types'
 import { docsPageUrl } from '../help/topics'
@@ -645,37 +645,42 @@ const changed = (m: MouldSettings, ...keys: (keyof MouldSettings)[]) => {
   return keys.some((k) => m[k] !== d[k])
 }
 
-function boxHint(size: BoxSize, mouldType: MouldType, inset: boolean): string {
+function boxHint(size: BoxSize, mouldType: MouldType, foot: FootStyle): string {
   const sides = sideCount(mouldType) > 0
   const box = BOX_SIZES.find((b) => b.name === size)
   if (!box) return 'Its walls and clips may not fit another design.'
-  return `Plaster ${box.width} mm across and ${mouldType === 'two-part' ? `each half ${box.depth} mm deep` : !sides ? `${box.depth} mm deep` : `${box.height} mm tall`}. Its walls and clips fit any design in this size, if the other mould and part settings match.${sides && inset ? ' An inset foot has its own walls, which follow the foot diameter.' : ''}`
+  return `Plaster ${box.width} mm across and ${mouldType === 'two-part' ? `each half ${box.depth} mm deep` : !sides ? `${box.depth} mm deep` : foot === 'seam' ? `the sides ${box.height} mm tall on a base ${box.depth} mm deep` : `${box.height} mm tall`}. Its walls and clips fit any design in this size, if the other mould and part settings match.${sides && foot === 'inset' ? ' An inset foot has its own walls, which follow the foot diameter.' : ''}`
 }
 
-/** Where a two-part mould is split. The Profile view has the same seam to drag. */
-function SeamSection() {
+/** Where a two-part mould is split, or a base ends. The Profile view has the same seam to drag. */
+function SeamControls() {
   const project = useStore((s) => s.project)
   const { setSeamHeight, setMouldType } = useStore.getState()
   const { curve, height } = firedOutline(project)
-  const [seam, best] = [seamOf(project), restingSeam(curve)]
+  const twoPart = project.mouldType === 'two-part'
+  const [seam, best, most] = [seamOf(project), restOf(project), mostSeam(project)]
   const follows = project.seamHeight === null
-  const held = holdsOn(catches(curve, seam))
-  const fixed = held && !holdsOn(catches(curve, best))
+  // Only what is below it holds on to a base.
+  const holds = (at: number) => (twoPart ? holdsOn(catches(curve, at)) : catches(curve, at).bottom.length > 0)
+  const held = holds(seam)
+  const fixed = held && !holds(best)
+  const place = twoPart ? 'the widest place' : 'the shape'
+  const under = most < height ? ` It has to stay below the handle, so ${round(most)} mm is as high as it goes.` : ''
   return (
-    <Section title="Seam" icon={<SplitSquareVertical size={15} />} help="mould.seam">
-      <NumberField label="Seam height" help="mould.seam" unit="mm" value={round(seam)} min={round(clampSeam(0, height))} max={round(clampSeam(height, height))} step={0.5} onChange={setSeamHeight} hint={follows ? 'Follows the widest place as you change the shape. You can also drag it in the Profile view.' : `Stays where you put it. The widest place is at ${round(best)} mm.`} />
+    <>
+      <NumberField label="Seam height" help="mould.seam" unit="mm" value={round(seam)} min={round(clampSeam(0, height, most))} max={round(clampSeam(height, height, most))} step={0.5} onChange={setSeamHeight} hint={(twoPart ? (follows ? 'Follows the widest place as you change the shape. You can also drag it in the Profile view.' : `Stays where you put it. The widest place is at ${round(best)} mm.`) : follows ? 'Follows the shape: a third of the way up, or lower where the pot would catch. You can also drag it in the Profile view.' : 'Stays where you put it.') + under} />
       {held && (
         <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-snug">
-          <p>{fixed ? 'The pot catches on the mould here: see the red parts of its outline.' : 'No level seam will let this shape out.'}</p>
-          {!fixed && <Button onClick={() => setMouldType('three-part')}>Change to three-part</Button>}
+          <p>{fixed ? `The pot catches on the ${twoPart ? 'mould' : 'base'} here: see the red parts of its outline.` : twoPart ? 'No level seam will let this shape out.' : 'The pot narrows right from its foot, so a base can’t let go of it.'}</p>
+          {!fixed && twoPart && <Button onClick={() => setMouldType('three-part')}>Change to three-part</Button>}
         </div>
       )}
       {!follows && (
         <Button className="w-full" onClick={() => setSeamHeight(null)}>
-          <RotateCcw size={14} /> Follow the widest place
+          <RotateCcw size={14} /> Follow {place}
         </Button>
       )}
-    </Section>
+    </>
   )
 }
 
@@ -684,10 +689,15 @@ function MouldTab() {
   const mouldType = useStore((s) => s.project.mouldType)
   const [onePiece, twoPart] = [mouldType === 'one-piece', mouldType === 'two-part']
   const { setMould, resetMould } = useStore.getState()
+  const base = useStore((s) => hasBase(s.project))
   const mostChamfer = Math.floor(maxEdgeChamfer(mould, onePiece ? 'one-piece' : undefined) * 2) / 2
   return (
     <>
-      {twoPart && <SeamSection />}
+      {twoPart && (
+        <Section title="Seam" icon={<SplitSquareVertical size={15} />} help="mould.seam">
+          <SeamControls />
+        </Section>
+      )}
       <Section title="Plaster block" icon={<Box size={15} />}>
         <Row label="Shape" help="mould.blockShape">
           <Segmented<BlockShape>
@@ -715,7 +725,7 @@ function MouldTab() {
               ]}
             />
           </Row>
-          <Hint>{boxHint(mould.boxSize, mouldType, mould.footStyle === 'inset')}</Hint>
+          <Hint>{boxHint(mould.boxSize, mouldType, mould.footStyle === 'seam' && !base ? 'inset' : mould.footStyle)}</Hint>
         </div>
         <NumberField label="Plaster thickness" help="mould.plasterThickness" unit="mm" value={mould.plasterThickness} min={15} max={80} onChange={(v) => setMould({ plasterThickness: v })} />
         <Adv inUse={changed(mould, 'edgeChamfer')}>
@@ -737,9 +747,11 @@ function MouldTab() {
             options={[
               { value: 'inset', label: 'Inset' },
               { value: 'outside', label: 'Outside' },
+              { value: 'seam', label: 'Base' },
             ]}
           />
         </Row>
+        {!onePiece && !twoPart && mould.footStyle === 'seam' && (base ? <SeamControls /> : <Hint>The handle starts too close to the foot to leave room for a base, so the foot is inset. Move the handle’s lower join up.</Hint>)}
       </Section>
       <Section title="Slip well" icon={<Droplets size={15} />} help="mould.slipWell">
         <NumberField label="Well height" help="mould.slipWell" unit="mm" value={mould.galleryHeight} min={5} max={60} onChange={(v) => setMould({ galleryHeight: v })} />
@@ -771,6 +783,10 @@ function PartsTab() {
   const mouldType = useStore((s) => s.project.mouldType)
   /** Whether there are side boards. */
   const sides = sideCount(mouldType) > 0
+  const bottom = useStore((s) => (hasBase(s.project) ? 'base' : 'foot'))
+  /** A base's board has them only without an air valve. */
+  const baseCuts = bottom === 'base' && !mould.airRelease
+  const cutBoards = !sides ? 'each board.' : mould.hollowBoards ? 'the base board.' : `each side board${baseCuts ? ' and the base board.' : `. The ${bottom} board has none${bottom === 'base' ? ' while it has an air valve' : ''}.`}`
   const { setMould } = useStore.getState()
   return (
     <>
@@ -797,7 +813,7 @@ function PartsTab() {
                 How to use it →
               </a>
             </div>
-            {sides && <Hint>Only the foot board has it. On the sides it would mark the pot.</Hint>}
+            {sides && <Hint>Only the {bottom} board has it. On the sides it would mark the pot.</Hint>}
             {mouldType === 'two-part' && <Hint>Only the bottom half has it. The top half pushes out through its opening.</Hint>}
           </>
         )}
@@ -820,7 +836,7 @@ function PartsTab() {
           <Hint>{mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
         </Section>
       )}
-      {(!sides || !mould.hollowBoards) && <Section title="Relief cuts" icon={<Scissors size={15} />} help="parts.relief">
+      {(!sides || !mould.hollowBoards || baseCuts) && <Section title="Relief cuts" icon={<Scissors size={15} />} help="parts.relief">
         <NumberField label="Number of cuts" help="parts.reliefCount" value={mould.reliefCutCount} min={RELIEF_CUTS.min} max={RELIEF_CUTS.max} step={1} onChange={(v) => setMould({ reliefCutCount: v })} />
         <Adv inUse={changed(mould, 'reliefCutWidth')}>
           <NumberField label="Cut width" help="parts.relief" unit="mm" value={mould.reliefCutWidth} min={0.4} max={3} step={0.1} onChange={(v) => setMould({ reliefCutWidth: v })} />
@@ -828,7 +844,7 @@ function PartsTab() {
         <Adv inUse={changed(mould, 'reliefSkin')}>
           <NumberField label="Skin" help="parts.relief" unit="mm" value={round(mould.reliefSkin)} min={0.4} max={round(mould.boxFloorThickness - 0.5)} step={0.1} onChange={(v) => setMould({ reliefSkin: v })} />
         </Adv>
-        <Hint>{mould.reliefCutCount === 0 ? 'None, so the board stays stiff.' : `Evenly spaced across each ${!sides ? 'board.' : 'side board. The foot board has none.'}`}</Hint>
+        <Hint>{mould.reliefCutCount === 0 ? 'None, so the board stays stiff.' : `Evenly spaced across ${cutBoards}`}</Hint>
       </Section>}
     </>
   )
@@ -844,7 +860,7 @@ export function Warning({ text, error = false }: { text: string; error?: boolean
         <a href={docsPageUrl(warningDocs(text))} target="_blank" rel="noreferrer" className="whitespace-nowrap font-medium underline">
           What to do →
         </a>
-        {text.includes('Move the seam to') && (
+        {text.includes('Move the seam') && (
           <button type="button" onClick={() => useStore.getState().setSeamHeight(null)} className="mt-1.5 block rounded-md border border-current px-2 py-0.5 font-medium hover:bg-warn/10">
             Move the seam
           </button>
@@ -854,7 +870,7 @@ export function Warning({ text, error = false }: { text: string; error?: boolean
   )
 }
 
-const STEPS = (mouldType: MouldType, inset: boolean, air: boolean): string[] => [
+const STEPS = (mouldType: MouldType, foot: 'inset' | 'outside' | 'base', air: boolean): string[] => [
   'Print every piece the way up it comes. Push a handle down through each clip jaw until it snaps.',
   'Close two walls round the board, so its edge sits in their groove, and slide a clip down each rail.',
   ...(mouldType === 'two-part' ? ['Push the reservoir plug into the rim on the top half’s board.'] : []),
@@ -862,8 +878,8 @@ const STEPS = (mouldType: MouldType, inset: boolean, air: boolean): string[] => 
   'Mix the plaster and water in the table above, pour it to the top of the walls and let it set.',
   ...(mouldType === 'two-part' ? ['Pull the reservoir plug out of the top half.'] : []),
   'Pull the clips up. Turn the key on a clip handle in the slots of each seam to spread the walls, then pull them off sideways.',
-  `Lift the plaster off the board.${air ? (mouldType === 'one-piece' ? ' The air valve can help.' : mouldType === 'two-part' ? ' The air valve can help with the bottom half. Push the top half’s board out through its opening.' : ' On the foot, the air valve can help.') : ''} Sand the raised back down to the chamfer, and let the plaster dry fully.`,
-  ...(mouldType === 'one-piece' ? [] : [mouldType === 'two-part' ? 'Put the top half on the bottom half, and strap them over the top and under the bottom.' : inset ? 'Close the sides round the foot, so their ridge sits in its groove, and strap them.' : 'Stand the sides on the foot and strap them.']),
+  `Lift the plaster off the board.${air ? (mouldType === 'one-piece' ? ' The air valve can help.' : mouldType === 'two-part' ? ' The air valve can help with the bottom half. Push the top half’s board out through its opening.' : ` On the ${foot === 'base' ? 'base' : 'foot'}, the air valve can help.`) : ''} Sand the raised back down to the chamfer, and let the plaster dry fully.`,
+  ...(mouldType === 'one-piece' ? [] : [mouldType === 'two-part' ? 'Put the top half on the bottom half, and strap them over the top and under the bottom.' : foot === 'inset' ? 'Close the sides round the foot, so their ridge sits in its groove, and strap them.' : foot === 'base' ? 'Put the sides together over the base, lower them onto its keys, and strap them.' : 'Stand the sides on the foot and strap them.']),
 ]
 
 /** The finished pot to print in plastic, with the wall and rim that the Preview shows. */
@@ -1031,7 +1047,7 @@ function ReviewTab({ result, busy, error, warnings }: MouldState) {
       <PrototypeSection ready={ready} />
       <Section title="From print to pot" icon={<ListChecks size={15} />} help="review.steps">
         <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-snug text-muted">
-          {STEPS(project.mouldType, project.mould.footStyle === 'inset', project.mould.airRelease).map((s) => (
+          {STEPS(project.mouldType, hasBase(project) ? 'base' : project.mould.footStyle === 'outside' ? 'outside' : 'inset', project.mould.airRelease).map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ol>

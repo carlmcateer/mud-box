@@ -1,13 +1,14 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
-import { airDepth, CUP_HANDLE, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, NARROW_KEY, SEAL, sideCount } from './defaults'
+import { airDepth, BASE_KEY, CUP_HANDLE, KEY_MARGIN, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, NARROW_KEY, SEAL, sideCount } from './defaults'
 import { castsHandle, checkHandle, halfHandle, handleSolid, sweepHandle, type HandleCheck } from './cupHandle'
 import { hollowOut } from './hollow'
 import { cutsFlat, goesOutward } from './textures'
-import { castPot, castScale, firedOutline, recessDepth, seamOf } from './pot'
+import { baseBlock, baseKeys, buildBase, topReach } from './base'
+import { castPot, castScale, firedOutline, hasBase, recessDepth, seamOf } from './pot'
 import { airRadius, INSIDE_DOWN, insetPiece, AS_CAST, keyGeometry, KEY_SEGMENTS, onBed, ON_RIM, pickBox, placeInCup, pour, pourOverFoot, printBoard, printKit, printPlug, reliefCutPositions, roundOutside, UPRIGHT, withAmounts, withEars, type Kit, type MouldSolids, type PourSolids } from './pours'
-import { catches, holdsOn, restingSeam, STRAIGHT, straightIn } from './seam'
+import { aboveSeam, catches, clampSeam, freeTo, holdsOn, restingSeam, STRAIGHT, straightIn } from './seam'
 import { extend, extendWell, footDisc, footPlug, maxRadius, minDraft, revolve, steepest, withGallery, type Profile } from './shape'
 import { buildTwoPart } from './twoPart'
 import { checkRelease, wallSolid } from './wall'
@@ -42,6 +43,8 @@ export function buildMouldSolids(api: ManifoldApi, project: Project, detail = 1)
  *
  * That is the outside foot. An **inset** foot is a round plug as deep as the plaster is thick, inside the sides, which
  * run down past it. A ridge in them locks into a groove round it, so here the sides come off first.
+ *
+ * With a **base** (`base.ts`) the sides start at a level seam up the pot instead, and stand on it.
  */
 function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSolids {
   const { Manifold } = api
@@ -54,17 +57,20 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const m = handled ? { ...project.mould, blockShape: 'box' as const } : project.mould
   const t = m.plasterThickness
   const count = sideCount(project.mouldType)
-  const { wall, footDiameter, recess, footRingCut, footRingStraightened } = castPot(project, detail)
+  const { wall, footDiameter, recess, footRingCut, footRingStraightened, seam } = castPot(project, detail)
   const shape = { footDiameter }
   const ringDepth = recessDepth(recess)
   const cup = wall.plain
   const well = withGallery(cup, m, wall.rim)
-  const inset = m.footStyle === 'inset'
+  // A base that has no room under the handle is an inset foot instead.
+  const inset = m.footStyle !== 'outside'
   /** The foot part where it fills the sides: smaller by `gap` than the socket it sits in. */
   const plug = (gap: number) => (inset ? footPlug(shape, t, gap) : footDisc(shape, gap))
-  const disc = plug(0)
+  /** Where the foot part goes into the sides, if there is one, and the pot from there up. */
+  const disc = seam === undefined ? plug(0) : []
+  const [plainUp, innerUp] = seam === undefined ? [cup, wall.inner] : [aboveSeam(cup, seam), aboveSeam(wall.inner, seam)]
   const radius = wall.outer
-  const bottom = disc[0][1]
+  const bottom = seam ?? disc[0][1]
   const endsOf = (profile: Profile) => Math.max(radius, maxRadius(profile), maxRadius(disc))
   // The well and the disc may cut into some of the plaster's thickness, but not into the keys.
   const besideEnds = (ends: number, keyRadius = m.keyRadius) => ends + Math.max(t * MIN_SURROUND, m.keyInset + keyRadius + 2)
@@ -77,7 +83,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const { box: fixed, note: boxNote } = pickBox(m, (b) => {
     const full = bottom + b.height
     const least = Math.max(radius + t * MIN_SURROUND, besideEnds(endsOf(extendWell(well, full)), narrowest))
-    return full >= well[well.length - 1][1] - 1e-6 && b.width / 2 >= least + shiftFor(least, narrowest)
+    return full >= well[well.length - 1][1] - 1e-6 && (seam === undefined || b.depth >= seam + t * MIN_SURROUND) && b.width / 2 >= least + shiftFor(least, narrowest)
   })
   // A fixed box may be taller than the cup needs: the slip well runs on up to its top.
   const inside = fixed ? extendWell(well, bottom + fixed.height) : well
@@ -94,12 +100,28 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const facets = FACETS[m.blockShape]
 
   // --- Sides: cast space is cup space for side A, and turned about the axis for the others.
-  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: fixed ? half : plain, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [disc[0][0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
+  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: fixed ? half : plain, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
   /** How far the parting faces slope up from flat. */
   const slope = Math.PI / 2 - Math.PI / count
+  // --- Base, if there is one: its keys come first, because the sides have the hollows for them.
+  const under = seam === undefined ? null : baseBlock(m, half, sides.depth, fixed ? fixed.depth : seam + t, count, fixed !== null)
+  const lowKeys = (() => {
+    if (seam === undefined || !under) return null
+    // The most the pot reaches out beside a key.
+    const near = seam + BASE_KEY.width * BASE_KEY.rise + 1
+    const from = wall.points.reduce((most, z, i, p) => (i % 3 === 2 && z > seam - 1 && z < near ? Math.max(most, Math.hypot(p[i - 2], p[i - 1])) : most), 0) + KEY_MARGIN
+    const angle = Math.PI / 2 - Math.PI / count
+    const places = Array.from({ length: count }, (_, i) => {
+      const at = angle + (2 * Math.PI * i) / count
+      return { angle: at, from: Math.max(from, i === 0 && handled ? reach + KEY_MARGIN : 0), to: topReach(m, under, axisOf(0), at) }
+    })
+    // A block that is longer on the handle's side only fits one way round as it is.
+    return baseKeys(api, m, seam, places, angle, !wall.sidesMatch && !handled, tmp)
+  })()
+  const lowest = seam === undefined ? (inset ? sides.zMin : 0) : seam + lowKeys!.height
   // On a slope a key needs to be shallower to pull straight off.
   const keyed = fixed ? { mould: { ...m, keyRadius: Math.min(m.keyRadius, Math.max(narrowest, Math.min(plain - ends, half + shift - reach) - m.keyInset - 2)) } } : project
-  const keys = keyGeometry(keyed, seamLength(m.blockShape, plain, chamferFor(m, sides), slope), inset ? sides.zMin : 0, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
+  const keys = keyGeometry(keyed, seamLength(m.blockShape, plain, chamferFor(m, sides), slope), lowest, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
   const reliefCuts = m.hollowBoards ? [] : reliefCutPositions(plain - chamferFor(m, sides), m)
   // Thick enough to keep a floor under the key dips.
   const floor = Math.max(m.boxFloorThickness, keys.depth - keys.clearance + MIN_FLOOR_UNDER_KEY)
@@ -107,7 +129,8 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   /** The kit for each side's own board. They differ only in where the pot is. */
   const kits = shift > 0 ? [kit, castingKit(api, m, { ...sides, axis: axisOf(1) }, floor, tmp)] : [kit]
   const aboveRim = inside.slice(cup.length)
-  const formerCut = tmp(wallSolid(api, wall, extend(disc, OVERCUT, 0), extend(aboveRim, 0, OVERCUT)))
+  const potCut = tmp(wallSolid(api, wall, disc.length > 0 ? extend(disc, OVERCUT, 0) : [], extend(aboveRim, 0, OVERCUT)))
+  const formerCut = lowKeys ? tmp(Manifold.union([potCut, ...lowKeys.hollows])) : potCut
   const valley = count > 2 ? kit.valley(slope) : null
   const capSlab = kit.box([-2 * half, 0, sides.zMin], [2 * half, keys.depth + OVERCUT, top])
   /** From a flat parting face to the sloping one on the right (1) or the left (-1). */
@@ -134,10 +157,10 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const pourAround = (cut: Manifold, i: number, { hollows, bumps }: ReturnType<typeof keysOn>) =>
     tmp(Manifold.union([tmp(Manifold.difference([tmp((kits[i] ?? kit).pourSpace.subtract(inBox(cut, i))), ...(valley ? [valley.space] : []), ...hollows.map((x) => inBox(x, i))])), ...bumps.map((x) => inBox(x, i))]))
   const past = 2 * m.reliefSkin + OVERCUT
-  const piece = { inset: tmp(insetPiece(api, extend([...disc, ...wall.inner, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
+  const piece = { inset: tmp(insetPiece(api, extend([...disc, ...innerUp, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
   // Offsetting the outline inwards takes the shell's thickness off its ends too, and the shell is thicker there for the bead.
   const spare = 2 * Math.max(m.shellThickness, 2 * SEAL.in)
-  const hollowed = m.hollowBoards ? hollowOut(api, { profile: extend([...disc, ...wall.inner, ...aboveRim], spare, spare), shell: m.shellThickness, zMin: bottom, zMax: top, floor, slope, plugGap: m.endPlugs ? m.boardClearance : undefined }) : null
+  const hollowed = m.hollowBoards ? hollowOut(api, { profile: extend([...disc, ...innerUp, ...aboveRim], spare, spare), shell: m.shellThickness, zMin: bottom, zMax: top, floor, slope, plugGap: m.endPlugs ? m.boardClearance : undefined }) : null
   if (hollowed) for (const x of [hollowed.cut, hollowed.plugs?.foot, hollowed.plugs?.rim]) if (x) tmp(x)
   const endPlugsOf = (i: number) => (['foot', 'rim'] as const).flatMap((end) => {
     const solid = hollowed?.plugs?.[end]
@@ -145,7 +168,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   })
   const endPlugs = endPlugsOf(0)
   /** Half of the handle for side A's board. Side B's is its mirror image. */
-  const half1 = handled && sweep && halfHandle(api, handled, sweep, { pot: formerCut, clear: tmp(insetPiece(api, extend([...disc, ...cup, ...aboveRim], past, past), -m.boardClearance)), gap: m.boardClearance, floor, skin: m.reliefSkin })
+  const half1 = handled && sweep && halfHandle(api, handled, sweep, { pot: potCut, clear: tmp(insetPiece(api, extend([...disc, ...plainUp, ...aboveRim], past, past), -m.boardClearance)), gap: m.boardClearance, floor, skin: m.reliefSkin })
   if (half1) for (const x of [half1.piece, half1.seat, half1.column, ...(half1.pegs ? [half1.pegs] : [])]) tmp(x)
   // Every side is the same piece, unless the texture differs from one to the next or there is a handle on the seam.
   const sidesMatch = wall.sidesMatch && !handled
@@ -169,34 +192,41 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
 
   // --- Foot: poured from below, so its board lies against its top face, at z = -sunk, with what stands above that
   // face (the disc, or only the foot ring's boss) sunk into it.
-  const sunk = inset ? 0 : FOOT.discHeight
-  const across = inset ? footDiameter / 2 - FOOT.discGap : half
-  // In a fixed box the board's thickness, and so its walls' height, changes only in steps with the foot ring's depth.
-  const steady = fixed !== null && !inset
-  const foot: Footprint = { halfWidth: across, zMin: inset ? -across : -sides.depth, zMax: inset ? across : sides.depth, depth: t, squareEnds: false, shared: steady, ...(inset ? { round: { groove: FOOT.lock } } : { outline: footOutline(m.blockShape, count) }) }
-  /** The board's face in the middle of the pot's foot. */
-  const footFace = -sunk - (recess[0]?.[1] ?? 0)
-  const airFoot = airRadius(m, recess[0]?.[0] ?? footDiameter / 2)
-  const deepest = steady ? sunk + FOOT_RING_STEP * Math.max(1, Math.ceil(ringDepth / FOOT_RING_STEP)) : sunk + ringDepth
-  const floorFoot = Math.max(m.boxFloorThickness, FOOT.minFloor + deepest, airFoot > 0 || (steady && m.airRelease) ? airDepth(m.airSocketDiameter) + deepest : 0)
-  const footKit = castingKit(api, m, foot, floorFoot, tmp)
-  /** An outside foot is as big as the sides' whole block, so the pot is off its middle too. */
-  const footAxis = inset ? 0 : axisOf(0)
-  const footToCup: PourSolids['toCup'] = { turn: [-90, 0, 0], lift: -sunk, ...(footAxis !== 0 ? { across: footAxis } : {}) }
-  // The boss's outline is the recess's, read from the ring up to the middle.
-  const hollow = [...recess].reverse()
-  const above = inset ? hollow : [...plug(FOOT.discGap), ...hollow]
-  const boss = above.length > 0 ? [tmp(tmp(tmp(revolve(api, extend(above, OVERCUT, 0))).rotate([90, 0, 0])).translate([footAxis, -sunk, 0]))] : []
-  const pouredFoot = tmp(Manifold.union([footKit.pourSpace, ...boss]))
-  // No relief cuts: the sunken shape stops this board folding, and its tapers let go without.
-  const valve = airFoot > 0 ? footKit.airValve(footFace, airFoot, footAxis) : undefined
-  const boardFoot = footKit.makeBoard(pouredFoot, undefined, [], valve)
+  const lower = ((): { name: 'foot' | 'base'; foot: Footprint; kit: Kit; poured: Manifold; board: Manifold; floor: number; valve: { plug: Manifold } | undefined; cuts: number[]; toCup: PourSolids['toCup'] } => {
+    if (seam !== undefined && under && lowKeys) {
+      const made = buildBase(api, m, { wall, recess, seam }, under, lowKeys, axisOf(0), tmp)
+      return { name: 'base', foot: under, kit: withAmounts(made.kit, project, 'BASE', made.poured.volume()), poured: made.poured, board: made.board, floor: made.floor, valve: made.valve, cuts: made.reliefCuts, toCup: { turn: [-90, 0, 0], lift: seam, ...(shift > 0 ? { across: axisOf(0) } : {}) } }
+    }
+    const sunk = inset ? 0 : FOOT.discHeight
+    const across = inset ? footDiameter / 2 - FOOT.discGap : half
+    // In a fixed box the board's thickness, and so its walls' height, changes only in steps with the foot ring's depth.
+    const steady = fixed !== null && !inset
+    const foot: Footprint = { halfWidth: across, zMin: inset ? -across : -sides.depth, zMax: inset ? across : sides.depth, depth: t, squareEnds: false, shared: steady, ...(inset ? { round: { groove: FOOT.lock } } : { outline: footOutline(m.blockShape, count) }) }
+    /** The board's face in the middle of the pot's foot. */
+    const footFace = -sunk - (recess[0]?.[1] ?? 0)
+    const airFoot = airRadius(m, recess[0]?.[0] ?? footDiameter / 2)
+    const deepest = steady ? sunk + FOOT_RING_STEP * Math.max(1, Math.ceil(ringDepth / FOOT_RING_STEP)) : sunk + ringDepth
+    const floorFoot = Math.max(m.boxFloorThickness, FOOT.minFloor + deepest, airFoot > 0 || (steady && m.airRelease) ? airDepth(m.airSocketDiameter) + deepest : 0)
+    const footKit = castingKit(api, m, foot, floorFoot, tmp)
+    /** An outside foot is as big as the sides' whole block, so the pot is off its middle too. */
+    const footAxis = inset ? 0 : axisOf(0)
+    const footToCup: PourSolids['toCup'] = { turn: [-90, 0, 0], lift: -sunk, ...(footAxis !== 0 ? { across: footAxis } : {}) }
+    // The boss's outline is the recess's, read from the ring up to the middle.
+    const hollow = [...recess].reverse()
+    const above = inset ? hollow : [...plug(FOOT.discGap), ...hollow]
+    const boss = above.length > 0 ? [tmp(tmp(tmp(revolve(api, extend(above, OVERCUT, 0))).rotate([90, 0, 0])).translate([footAxis, -sunk, 0]))] : []
+    const pouredFoot = tmp(Manifold.union([footKit.pourSpace, ...boss]))
+    // No relief cuts: the sunken shape stops this board folding, and its tapers let go without.
+    const valve = airFoot > 0 ? footKit.airValve(footFace, airFoot, footAxis) : undefined
+    const boardFoot = footKit.makeBoard(pouredFoot, undefined, [], valve)
+    return { name: 'foot', foot, kit: withAmounts(footKit, project, 'FOOT', pouredFoot.volume()), poured: pouredFoot, board: boardFoot, floor: floorFoot, valve, cuts: [], toCup: footToCup }
+  })()
+  const lowKit = lower.kit
 
   // The sides share their walls, so if they differ there is enough for the biggest.
   const sideKit = withAmounts(kit, project, 'SIDE', Math.max(...cast.map((x) => x.poured.volume())), 'HANDLE SIDE')
   // Turned half round, side A's walls are side B's.
   const kitOf = (i: number): Kit => (shift > 0 && i === 1 ? { ...sideKit, walls: [kit.turnedRound(sideKit.walls[1]), kit.turnedRound(sideKit.walls[0])] } : sideKit)
-  const lowKit = withAmounts(footKit, project, 'FOOT', pouredFoot.volume())
 
   const withHandle = (pot: Manifold) => {
     if (!handled) return pot
@@ -209,14 +239,14 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     cavity: withHandle(wallSolid(api, wall, recess, aboveRim)),
     keys,
     plain: cup,
-    release: checkRelease(wall, count),
+    release: checkRelease(wall, count, seam),
     textured: wall.textured,
     sidesMatch,
     draftAngle: null,
-    seam: null,
+    seam: seam ?? null,
     handled: !!handled,
     boxNote,
-    noRoomForAir: m.airRelease && !valve,
+    noRoomForAir: m.airRelease && !lower.valve,
     noRoomForPlugs: m.hollowBoards && m.endPlugs && endPlugs.length < 2,
     footRingCut,
     footRingStraightened,
@@ -227,9 +257,9 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
         const axis = shift > 0 ? { across: axisOf(i) } : {}
         return pour(kitOf(i), i === 1 && shift > 0 ? { ...sides, axis: axisOf(1) } : sides, poured, { name, board, floorThickness: floor, plug: null, endPlugs: plugs, cupHandle, reliefCuts: cuts, grips: hollowed?.grips, bends: hollowed ? [axis.across ?? 0] : cuts, toCup: { turn: [0, 0, (360 * i) / count], lift: 0, ...axis } })
       }),
-      pour(lowKit, foot, pouredFoot, { name: 'foot', board: boardFoot, floorThickness: floorFoot, plug: valve?.plug ?? null, endPlugs: [], cupHandle: null, reliefCuts: [], bends: [], toCup: footToCup }),
+      pour(lowKit, lower.foot, lower.poured, { name: lower.name, board: lower.board, floorThickness: lower.floor, plug: lower.valve?.plug ?? null, endPlugs: [], cupHandle: null, reliefCuts: lower.cuts, bends: lower.cuts, toCup: lower.toCup }),
     ],
-    print: [...(sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor, shift > 0 ? axisOf(i) : 0))), ...cast.flatMap(({ cupHandle }, i): MouldSolids['print'] => (cupHandle ? [{ name: `${SIDE_NAMES[i]}-handle`, kind: 'cup-handle', count: 1, solid: withEars(api, m, onBed(cupHandle, UPRIGHT), roundOutside) }] : [])), ...endPlugs.map(({ end, solid }): MouldSolids['print'][number] => ({ name: `side-${end}-plug`, kind: 'end-plug', count, solid: onBed(solid, end === 'rim' ? AS_CAST : INSIDE_DOWN) })), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, 'foot', boardFoot), ...printPlug('foot', valve?.plug ?? null), ...printKit(api, m, lowKit, 'foot', 1)],
+    print: [...(sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor, shift > 0 ? axisOf(i) : 0))), ...cast.flatMap(({ cupHandle }, i): MouldSolids['print'] => (cupHandle ? [{ name: `${SIDE_NAMES[i]}-handle`, kind: 'cup-handle', count: 1, solid: withEars(api, m, onBed(cupHandle, UPRIGHT), roundOutside) }] : [])), ...endPlugs.map(({ end, solid }): MouldSolids['print'][number] => ({ name: `side-${end}-plug`, kind: 'end-plug', count, solid: onBed(solid, end === 'rim' ? AS_CAST : INSIDE_DOWN) })), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, lower.name, lower.board), ...printPlug(lower.name, lower.valve?.plug ?? null), ...printKit(api, m, lowKit, lower.name, 1)],
   }
   s.free()
   return solids
@@ -330,13 +360,30 @@ function seamWarnings(project: Project, { textured, release }: MouldSolids): str
   return []
 }
 
+/** What stops a base letting go of the pot, and what would help. The sides on it pull straight out, whatever is above the seam. */
+function baseWarnings(project: Project, { textured, release }: MouldSolids): string[] {
+  const { curve, height } = firedOutline(project)
+  const seam = seamOf(project)
+  if (catches(curve, seam).bottom.length > 0) {
+    const free = freeTo(curve)
+    const fits = clampSeam(free, height) <= free + 1e-6
+    return [`The pot gets narrower below the seam, so the base holds on to it. ${fits ? `Move the seam down to ${Math.floor(free * 10) / 10} mm or lower.` : 'It is narrower right from the foot, so use an inset or outside foot.'}`]
+  }
+  if (textured && release.lockedSides.includes(sideCount(project.mouldType))) return ['The texture holds on to the base below the seam. Lower the seam, or use upright waves or flutes with no foot fade.']
+  const k = castScale(project.shrinkagePercent)
+  const { bottom } = straightIn(curve.map(([r, z]) => [r * k, z * k]), seam * k)
+  return bottom > STRAIGHT.most ? [`The pot is nearly straight for ${Math.round(bottom)} mm of the base, so it may stick there. Lower the seam, or give it a taper of at least ${STRAIGHT.taper}°.`] : []
+}
+
 /** Builds the mould and returns plain arrays (for the worker, the views and the exports). */
 export function buildMould(api: ManifoldApi, project: Project, detail = 1): MouldResult {
   const solids = buildMouldSolids(api, project, detail)
   try {
     const warnings: string[] = []
     const { release, textured } = solids
-    const plainOverhang = steepest(solids.plain)
+    const sides = sideCount(project.mouldType)
+    // A base's part of the pot isn't on the side boards.
+    const plainOverhang = steepest(sides > 0 && solids.seam !== null ? aboveSeam(solids.plain, solids.seam) : solids.plain)
     if (release.steepest > 45.05) {
       const why = plainOverhang > 45 ? 'The cup spreads out steeply below its rim' : 'The texture has ledges steeper than 45°'
       if (project.mouldType === 'one-piece') warnings.push(`${why}, so its board will need supports.`)
@@ -346,7 +393,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     }
     const { type, plainFoot, plainRim } = project.pot.texture
     const flat = cutsFlat(project.pot.texture)
-    if (sideCount(project.mouldType) > 0 && release.locking) {
+    if (sides > 0 && release.lockedSides.some((i) => i < sides)) {
       const pattern = type === 'waves' ? 'use fewer waves' : type === 'flutes' ? 'use fewer flutes' : 'make the pattern bigger'
       const more = { 'three-part': ' A four-part or five-part mould also lets go more easily.', 'four-part': ' A five-part mould also lets go more easily.', 'five-part': '' }[project.mouldType as 'three-part' | 'four-part' | 'five-part']
       warnings.push(`The texture locks into the mould near the seam. ${flat ? 'Use more faces' : `Lower the ${goesOutward(type) ? 'amplitude' : 'depth'}, ${pattern}`}, or widen the seam fade.${more}`)
@@ -358,7 +405,8 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
       else if (textured && solids.draftAngle < -0.05) warnings.push(`The texture stops this pot lifting out of a one-piece mould. Change to a three-part mould, or ${type === 'waves' || type === 'flutes' ? `set the foot and rim fades${plainFoot + plainRim > 0 ? ' and the smooth bands' : ''} to 0` : 'use upright waves or flutes'}.`)
       else if (solids.draftAngle < MIN_DRAFT - 0.05) warnings.push(`This ${textured ? 'texture leaves a taper of' : 'shape tapers by'} only ${least}° in places, so it may stick in a one-piece mould. Give it at least ${MIN_DRAFT}°, or change to a three-part mould.`)
     }
-    if (solids.seam !== null) warnings.push(...seamWarnings(project, solids))
+    if (solids.seam !== null) warnings.push(...(sides > 0 ? baseWarnings : seamWarnings)(project, solids))
+    if (sides > 0 && project.mould.footStyle === 'seam' && !hasBase(project)) warnings.push('The handle starts too close to the foot to leave room for a base under it, so the mould has an inset foot. Move its lower join up.')
     if (solids.footRingCut) warnings.push('The foot ring is too big for this foot, so it has been made smaller.')
     if (solids.footRingStraightened) warnings.push("The foot ring's curve widens on the way up, which would lock into the plaster, so it has been straightened there.")
     if (solids.boxNote) warnings.push(solids.boxNote)

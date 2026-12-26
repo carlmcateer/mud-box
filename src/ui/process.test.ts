@@ -6,7 +6,7 @@ import { buildMould } from '../core/mould'
 import { castPiece } from '../core/piece'
 import type { FootStyle, MeshArrays, MouldType } from '../core/types'
 import { loadManifold, type ManifoldApi } from '../geom/manifold'
-import { COLORS } from './layout'
+import { COLORS, releaseLayout } from './layout'
 import { bandRound, processLayout, type Actor, type Process } from './process'
 
 let api: ManifoldApi
@@ -59,7 +59,7 @@ describe('casting', () => {
   })
 })
 
-describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside'], ['three-part', 'inset', 'with a handle'], ['three-part', 'outside', 'with a handle']] as const)('step by step: %s, %s foot %s', (kind, foot, more?: string) => {
+describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part', 'outside'], ['three-part', 'inset'], ['five-part', 'outside'], ['three-part', 'seam'], ['five-part', 'seam'], ['three-part', 'inset', 'with a handle'], ['three-part', 'outside', 'with a handle']] as const)('step by step: %s, %s foot %s', (kind, foot, more?: string) => {
   it('goes through every step with the same cast of things, and never jumps', () => {
     const { process } = make(kind, foot, { handle: !!more })
     expect(process.steps[0].from).toBe(0)
@@ -139,7 +139,7 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
     const blown = (name: string) => result.assembly.some((x) => x.side === name && x.kind === 'plug')
     const cut = result.parts.filter((p) => p.bends.length > 0 && !blown(p.name))
     expect(process.steps.some((s) => s.id === 'flex')).toBe(cut.length > 0)
-    expect(cut.length).toBe(result.parts.filter((p) => p.name.startsWith('side-')).length)
+    expect(cut.length).toBe(result.parts.filter((p) => p.name.startsWith('side-') || p.name === 'base').length)
     if (cut.length === 0) return
     const [part] = cut
     const strips = (u: number) => moment(process, /^Flex/, u).actors.filter((a) => a.key.startsWith(`${part.name}-strip`))
@@ -254,6 +254,37 @@ describe('two halves, step by step', () => {
     const red = (u: number) => moment(process, /open the mould/, u).actors.filter((a) => a.color === COLORS.locking && a.opacity > 0).map((a) => a.key)
     expect(red(0.2)).toEqual([])
     expect(red(0.5)).toEqual(['top-half-plaster'])
+  })
+})
+
+describe('a base, step by step', () => {
+  it.each([['three-part', 'seam'], ['four-part', 'seam'], ['five-part', 'seam'], ['five-part', 'outside']] as const)('closes and opens without a %s mould (%s) going through itself, the pot or the bands', (kind, foot) => {
+    const { process } = make(kind, foot, { airRelease: true })
+    for (const u of [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.62, 0.68, 0.74, 0.8, 0.86, 0.9, 0.95]) {
+      const all = seen(moment(process, /^Close/, u), 'plaster')
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b), `${a.key} in ${b.key}, closing at ${u}`).toBeLessThan(1)))
+    }
+    for (const u of [0.3, 0.4, 0.5, 0.58, 0.64, 0.72, 0.8, 0.88]) {
+      const now = moment(process, /open the mould/, u)
+      const all = [...seen(now, 'plaster'), ...seen(now, 'shape')]
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlap(a, b), `${a.key} in ${b.key}, opening at ${u}`).toBeLessThan(60)))
+    }
+    const banded = moment(process, /^(Put|Hold it with) rubber/, 1)
+    expect(seen(banded, 'band')).toHaveLength(3)
+    for (const b of seen(banded, 'band')) for (const p of seen(banded, 'plaster')) expect(overlap(b, p)).toBeLessThan(1)
+  })
+  it('comes off first in the Preview, straight down, and turns red if it would catch', () => {
+    const { result } = make('three-part', 'seam')
+    const release = releaseLayout(result, null, false)
+    const part = (t: number, key: string) => release.at(t).find((x) => x.key.startsWith(key))!
+    const gap = (t: number) => part(t, 'side-a').position[2] - part(t, 'base').position[2]
+    expect(gap(1) - gap(0)).toBeGreaterThan(result.seam!)
+    // By the time the sides part, the pot is out of it.
+    const parting = [...Array(101)].map((_, i) => i / 100).find((t) => Math.hypot(...part(t, 'side-a').position.slice(0, 2)) > 0.5)!
+    expect(gap(parting) - gap(0)).toBeGreaterThan(result.seam!)
+    const d = defaultProject()
+    const caught = buildMould(api, normalizeProject({ ...d, seamHeight: 62, mould: { ...d.mould, footStyle: 'seam' } }))
+    expect(caught.lockedParts).toEqual(['base'])
   })
 })
 
