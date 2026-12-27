@@ -1,6 +1,6 @@
 import type { Manifold } from 'manifold-3d'
 import { Box3, Vector3 } from 'three'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { defaultProject, normalizeProject } from '../core/defaults'
 import { buildMould } from '../core/mould'
 import { castPiece } from '../core/piece'
@@ -13,17 +13,48 @@ let api: ManifoldApi
 beforeAll(async () => {
   api = await loadManifold()
 })
-const solid = (m: MeshArrays) => new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }))
+/**
+ * Solids live in wasm memory, which isn't garbage-collected and runs out if this whole file leaks them. So what a test
+ * keeps goes through `keep` and is freed after it, and what it only looks at once is freed there and then.
+ */
+const kept = new Set<Manifold>()
+const keep = (m: Manifold) => (kept.add(m), m)
+const free = (m: Manifold) => {
+  kept.delete(m)
+  m.delete()
+}
+afterEach(() => [...kept].forEach(free))
+const solid = (m: MeshArrays) => keep(new api.Manifold(new api.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices })))
+/** The volume two solids share. */
+const shared = (a: Manifold, b: Manifold) => {
+  const both = a.intersect(b)
+  const volume = both.volume()
+  both.delete()
+  return volume
+}
 /** An actor as a solid, where it is. */
 function placed(a: Actor): Manifold {
   const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => a.position.clone().set(v[0], v[1], v[2]).applyQuaternion(a.turn))
   const p = a.position
   const from = solid(a.mesh)
-  const to = from.transform([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, p.x, p.y, p.z, 1])
-  from.delete()
+  const to = keep(from.transform([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, p.x, p.y, p.z, 1]))
+  free(from)
   return to
 }
-const overlap = (a: Actor, b: Actor) => placed(a).intersect(placed(b)).volume()
+const overlap = (a: Actor, b: Actor) => {
+  const [x, y] = [placed(a), placed(b)]
+  const volume = shared(x, y)
+  free(x)
+  free(y)
+  return volume
+}
+/** How low an actor reaches, where it is. */
+const lowest = (a: Actor, as = placed) => {
+  const m = as(a)
+  const z = m.boundingBox().min[2]
+  free(m)
+  return z
+}
 function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean } = {}) {
   const d = defaultProject()
   const pot = { ...d.pot, handle: { ...d.pot.handle, enabled: !!more.handle }, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
@@ -33,7 +64,11 @@ function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { ai
   return { result, cast, process: processLayout(result, cast, footStyle === 'inset') }
 }
 /** What an actor's cutting planes leave of it: a strip of a flexed board, say. */
-const trimmed = (a: Actor) => a.cuts.reduce((m, { normal, constant }) => m.trimByPlane(normal, -constant), placed(a))
+const trimmed = (a: Actor) => a.cuts.reduce((m, { normal, constant }) => {
+  const rest = keep(m.trimByPlane(normal, -constant))
+  free(m)
+  return rest
+}, placed(a))
 /** The moment part way through the step whose label says this. */
 const moment = (p: Process, label: RegExp, u: number) => {
   const s = p.steps.find((x) => label.test(x.label))!
@@ -49,11 +84,11 @@ describe('casting', () => {
     const spare = cast.spare.map(solid)
     for (const x of spare) {
       expect(x.status()).toBe('NoError')
-      expect(x.intersect(piece).volume() + x.intersect(slip).volume()).toBeLessThan(0.5)
+      expect(shared(x, piece) + shared(x, slip)).toBeLessThan(0.5)
       // It is the slip well's lining, so nothing of the pot goes with it.
       expect(x.boundingBox().min[2]).toBeGreaterThan(piece.boundingBox().max[2] - 3)
     }
-    expect(piece.intersect(slip).volume()).toBeLessThan(1)
+    expect(shared(piece, slip)).toBeLessThan(1)
     const left = cavity.volume() - piece.volume() - slip.volume() - spare.reduce((sum, x) => sum + x.volume(), 0)
     expect(Math.abs(left) / cavity.volume()).toBeLessThan(0.002)
   })
@@ -94,8 +129,8 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
     for (const { name } of result.parts) {
       const [board] = seen(now, 'board', name)
       const [plaster] = seen(now, 'plaster', name)
-      expect(placed(board).boundingBox().min[2]).toBeCloseTo(0, 2)
-      expect(placed(plaster).boundingBox().min[2]).toBeGreaterThan(0)
+      expect(lowest(board)).toBeCloseTo(0, 2)
+      expect(lowest(plaster)).toBeGreaterThan(0)
       expect(overlap(board, plaster)).toBeLessThan(5)
       for (const x of [...seen(now, 'wall', name), ...seen(now, 'clip', name)]) expect(overlap(x, plaster)).toBeLessThan(5)
     }
@@ -106,13 +141,6 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
 
   it('parts the walls with a real key in each seam: it fits the slot, and turning it is what moves them', () => {
     const { result, process } = make(kind, foot, { handle: !!more })
-    /** Volume two actors share, freeing what it makes: this looks at far more pairs than the others. */
-    const shared = (a: Manifold, b: Manifold) => {
-      const both = a.intersect(b)
-      const volume = both.volume()
-      both.delete()
-      return volume
-    }
     let [widest, tight] = [0, Infinity]
     for (const u of [0.05, 0.12, 0.18, 0.25, 0.3, 0.36, 0.43, 0.47, 0.52, 0.6, 0.68, 0.75, 0.8, 0.86, 0.9, 0.95]) {
       const now = moment(process, /^Part the walls/, u)
@@ -127,7 +155,7 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
       widest = Math.max(widest, a.minGap(b, 20))
       // Turned as far as it goes, the key is up against both walls.
       if (u === 0.43) tight = Math.min(...handles.map((h) => Math.max(h.minGap(a, 5), h.minGap(b, 5))))
-      all.forEach((x) => x.at.delete())
+      all.forEach((x) => free(x.at))
     }
     expect(widest).toBeGreaterThan(2)
     expect(tight).toBeLessThan(0.6)
@@ -155,12 +183,12 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
       const solids = bent.map(trimmed)
       expect(solids.reduce((sum, m) => sum + m.volume(), 0) / whole).toBeCloseTo(1, 3)
       const [plaster] = seen(now, 'plaster', part.name).map(placed)
-      for (const m of solids) expect(m.intersect(plaster).volume() / whole, `at ${u}`).toBeLessThan(0.0005)
+      for (const m of solids) expect(shared(m, plaster) / whole, `at ${u}`).toBeLessThan(0.0005)
     }
     // Its edges bend down evenly on both sides, unless a handle makes one side longer.
-    const [first, last] = [strips(0.5)[0], strips(0.5)[part.bends.length]].map((a) => trimmed(a).boundingBox().min[2])
+    const [first, last] = [strips(0.5)[0], strips(0.5)[part.bends.length]].map((a) => lowest(a, trimmed))
     if (!more) expect(first).toBeCloseTo(last, 1)
-    expect(first).toBeLessThan(placed(strips(0.25)[0]).boundingBox().min[2] - 2)
+    expect(first).toBeLessThan(lowest(strips(0.25)[0]) - 2)
   })
 
   it('swaps the poured plaster for the finished part without moving it', () => {
@@ -168,7 +196,7 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
     const [before, after] = [moment(process, /^Rasp/, 0.99), moment(process, /^(Close|Turn)/, 0)]
     for (const { name } of result.parts) {
       const [a, b] = [before, after].map((x) => placed(seen(x, 'plaster', name)[0]))
-      expect(b.subtract(a).volume()).toBeLessThan(5)
+      expect(keep(b.subtract(a)).volume()).toBeLessThan(5)
     }
   })
 
@@ -176,14 +204,14 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
     const { process } = make(kind, foot, { handle: !!more })
     const closed = moment(process, /^Wait/, 1)
     const parts = [...seen(closed, 'plaster'), ...seen(closed, 'shape'), ...seen(closed, 'slip')]
-    const floor = Math.min(...parts.map((a) => placed(a).boundingBox().min[2]))
+    const floor = Math.min(...parts.map((a) => lowest(a)))
     // Two halves stand on the bands that go under them.
     expect(floor).toBeCloseTo(kind === 'two-part' ? 7 : 0, 2)
-    for (const a of seen(closed, 'band')) if (kind === 'two-part') expect(placed(a).boundingBox().min[2]).toBeGreaterThan(0)
+    for (const a of seen(closed, 'band')) if (kind === 'two-part') expect(lowest(a)).toBeGreaterThan(0)
     parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBeLessThan(60)))
     const end = process.at(1)
     expect(end.actors.filter((a) => a.opacity > 0).map((a) => a.key)).toEqual(['pot'])
-    expect(placed(seen(end, 'shape')[0]).boundingBox().min[2]).toBeCloseTo(0, 2)
+    expect(lowest(seen(end, 'shape')[0])).toBeCloseTo(0, 2)
     expect(end.extras).toEqual([])
   })
 
@@ -196,12 +224,14 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
       if (stream?.kind !== 'stream') continue
       ran++
       const parts = seen(now, 'plaster').map(placed)
+      const ball = keep(api.Manifold.sphere(1, 8))
       // The middle of the stream, from just past the lip on, is out in the open all the way down.
       const lip = stream.path[0]
       for (const [x, y, z] of stream.path) {
         if (Math.hypot(x - lip[0], y - lip[1], z - lip[2]) < 6) continue
-        const drop = api.Manifold.sphere(1, 8).translate([x, y, z])
-        for (const p of parts) expect(p.intersect(drop).volume(), `at ${u.toFixed(2)}`).toBeLessThan(0.01)
+        const drop = ball.translate([x, y, z])
+        for (const p of parts) expect(shared(p, drop), `at ${u.toFixed(2)}`).toBeLessThan(0.01)
+        drop.delete()
       }
       const tub = now.extras.find((x) => x.kind === 'tub')
       const end = stream.path[stream.path.length - 1]
@@ -213,7 +243,7 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
 
   it('stays above the bench while it is tipped out', () => {
     const { process } = make(kind, foot, { handle: !!more })
-    for (let u = 0; u <= 1; u += 0.05) for (const a of seen(moment(process, /^Pour out/, u), 'plaster')) expect(placed(a).boundingBox().min[2]).toBeGreaterThan(-0.5)
+    for (let u = 0; u <= 1; u += 0.05) for (const a of seen(moment(process, /^Pour out/, u), 'plaster')) expect(lowest(a)).toBeGreaterThan(-0.5)
     // Upside down, it is empty.
     expect(seen(moment(process, /^Pour out/, 0.6), 'slip')).toEqual([])
     // Trimming takes the spare clay and nothing else.
@@ -309,8 +339,8 @@ describe('step by step', () => {
     expect(band.status()).toBe('NoError')
     expect(band.volume()).toBeGreaterThan(0)
     expect(band.genus()).toBe(1)
-    const round = band.translate([0, 0, 40])
-    for (const p of sides) expect(round.intersect(solid(p.plaster)).volume()).toBeLessThan(0.01)
+    const round = keep(band.translate([0, 0, 40]))
+    for (const p of sides) expect(shared(round, solid(p.plaster))).toBeLessThan(0.01)
   })
 })
 
@@ -320,7 +350,7 @@ describe('half handles, step by step', () => {
     const now = (label: RegExp, u: number) => moment(process, label, u)
     const clash = (label: RegExp, u: number, what: Actor['what'][], most: number) => {
       const at = now(label, u)
-      for (const half of seen(at, 'cup-handle')) for (const w of what) for (const other of seen(at, w, half.part ?? undefined)) expect(placed(half).intersect(trimmed(other)).volume(), `${w} at ${label} ${u}`).toBeLessThan(most)
+      for (const half of seen(at, 'cup-handle')) for (const w of what) for (const other of seen(at, w, half.part ?? undefined)) expect(shared(placed(half), trimmed(other)), `${w} at ${label} ${u}`).toBeLessThan(most)
     }
     for (const u of [0.1, 0.19, 0.3, 0.45, 0.6]) clash(/^Clip/, u, ['board', 'wall'], 1)
     expect(seen(now(/^Pour the plaster/, 0.5), 'cup-handle')).toHaveLength(2)
