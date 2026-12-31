@@ -272,7 +272,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const pot = cast?.piece ?? result.shape
   const slip = cast?.slip ?? null
   const spare = cast?.spare ?? []
-  const FACING = result.handled ? ALONG_SEAM : CORNER
+  const FACING = result.hasHandle ? ALONG_SEAM : CORNER
   const cavity = boundsOf(result.cavity)
   const plasterBounds = result.parts.map((p) => boundsOf(p.plaster))
   /** The closed mould stands on the bench. */

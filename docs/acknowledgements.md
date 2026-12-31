@@ -24,5 +24,6 @@ None of them made Mud Box or is linked with it. Any mistakes are ours.
 ## The software {#software}
 
 Mud Box is made with open-source tools, among them [Manifold](https://github.com/elalish/manifold) for the solid shapes,
+[Open CASCADE](https://dev.opencascade.org) and [occt-import-js](https://github.com/kovacsv/occt-import-js) (both LGPL-2.1, unmodified) for reading STEP files,
 [three.js](https://threejs.org) for the 3D views, [React](https://react.dev), [pdf-lib](https://pdf-lib.js.org) for the guide and
 [VitePress](https://vitepress.dev) for these pages.

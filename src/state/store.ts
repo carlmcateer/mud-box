@@ -6,10 +6,12 @@ import { resizeToHold } from '../core/capacity'
 import { guideRefs, MAX_GUIDES, withoutGuide } from '../core/guides'
 import { clampSeam } from '../core/seam'
 import { cupAsPot, CURVE_LIMITS, firedOutline, handleFor, nodesOf, resizePoints, withNodes, type CurveId, mostSeam } from '../core/pot'
-import { defaultFades, defaultMould, defaultProject, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
+import { defaultFades, defaultMould, defaultProject, followKind, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeImported, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
-import type { FootStyle, Attractor, CupHandle, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
+import type { RawModel } from '../import/mesh'
+import { withOption, type MouldOption } from '../core/suggest'
+import type { ImportedPot, FootStyle, Attractor, CupHandle, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** Simple shows what a first mould needs; Advanced shows every setting. */
@@ -132,6 +134,17 @@ interface State {
   /** Not saved: the welcome screen is open; the message on show. */
   welcomeOpen: boolean
   notice: Notice | null
+  /** Not saved: a shape read from a file, waiting for the user to say which way up it is and how big. */
+  pendingModel: RawModel | null
+  setPendingModel: (raw: RawModel | null) => void
+  /** Takes in a design whose pot was just imported. */
+  importPot: (p: Project) => void
+  /** How big an imported pot is, and which way the seams go. */
+  setImported: (patch: Partial<Pick<ImportedPot, 'scalePercent' | 'turnDegrees'>>) => void
+  /** Back to the drawn pot, which is still there. */
+  drawInstead: () => void
+  /** Makes the mould one of the kinds that were judged. */
+  useOption: (option: MouldOption) => void
   setName: (name: string) => void
   /** Puts back a project as it was (undo and redo). */
   restoreProject: (p: Project) => void
@@ -216,6 +229,9 @@ function changeMould(project: Project, patch: Partial<MouldSettings>, mouldType 
   return mould
 }
 
+/** A design is called after the file its pot came from, without the ending. */
+const nameOf = (imported: ImportedPot | null) => (imported ? imported.name.replace(/\.[^.]+$/, '').slice(0, 80) : '')
+
 /** Every handle the catalogue makes, for a pot of a given height. */
 const START_HANDLES = START_KINDS.flatMap((k) => k.variations.flatMap((v) => v.sizes.filter((z) => z.handle).map((z) => (height: number) => startHandle(z, height))))
 
@@ -230,13 +246,8 @@ function same(a: unknown, b: unknown): boolean {
 
 /** Another kind of mould or of foot. What starts differently for it follows, unless you changed it. */
 function withKind(project: Project, mouldType: MouldType, footStyle: FootStyle, patch: Partial<MouldSettings> = {}) {
-  const { pot: { texture }, mould } = project
-  const [was, now] = [defaultFades(project.mouldType, texture, mould.footStyle), defaultFades(mouldType, texture, footStyle)]
-  const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
-  const [before, after] = [defaultMould(project.mouldType, mould.footStyle), defaultMould(mouldType, footStyle)]
-  const airRelease = mould.airRelease === before.airRelease ? after.airRelease : mould.airRelease
-  const reliefCutCount = mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount
-  return withTexture({ ...project, mouldType, mould: changeMould(project, { airRelease, reliefCutCount, footStyle, ...patch }, mouldType) }, { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') })
+  const { mould, fades } = followKind(project, mouldType, footStyle)
+  return withTexture({ ...project, mouldType, mould: changeMould(project, { ...mould, footStyle, ...patch }, mouldType) }, fades)
 }
 
 export const useStore = create<State>()(
@@ -285,6 +296,28 @@ export const useStore = create<State>()(
       welcomeSnoozeUntil: 0,
       welcomeOpen: !NO_WELCOME,
       notice: null,
+      pendingModel: null,
+      setPendingModel: (pendingModel) => set({ pendingModel }),
+      // Its file's name, unless the design already has one.
+      importPot: (p) =>
+        set((s) => {
+          const project = normalizeProject({ ...p, guides: s.project.guides })
+          const own = s.project.name !== defaultProject().name && s.project.name !== nameOf(s.project.imported)
+          return { project: { ...project, name: own ? s.project.name : nameOf(project.imported) }, view: 'preview', previewMode: 'plaster', sidebarTab: 'start', startKind: null, ...NOTHING_SELECTED }
+        }),
+      setImported: (patch) =>
+        set((s) => {
+          const imported = s.project.imported && sanitizeImported({ ...s.project.imported, ...patch })
+          if (!imported) return s
+          const k = imported.scalePercent / s.project.imported!.scalePercent
+          return { project: { ...s.project, imported, seamHeight: s.project.seamHeight === null ? null : Math.round(s.project.seamHeight * k * 10) / 10 } }
+        }),
+      drawInstead: () => set((s) => ({ project: { ...s.project, potSource: 'profile', imported: null, seamHeight: null }, view: 'profile', notice: null, ...NOTHING_SELECTED })),
+      useOption: (option) =>
+        set((s) => {
+          const { mould, seamHeight, imported } = withOption(s.project, option)
+          return { project: { ...withKind(s.project, option.mouldType, mould.footStyle).project, seamHeight, imported } }
+        }),
       setName: (name) => set((s) => ({ project: { ...s.project, name: name.slice(0, 80) } })),
       // What was picked stays picked if it is still there.
       restoreProject: (project) =>

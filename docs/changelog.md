@@ -2,6 +2,17 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.11.0 · 31 December 2026 {#v0-11-0}
+
+- **Import a pot** from another program, as an STL or STEP file. Press **Import an STL or STEP…** in the **Start** tab, or drop the file onto the window. Round, square,
+  oval and carved pots work, and so do mugs with a handle. See [Importing a shape](./import).
+- **Mud Box suggests the mould.** For an import it sets the simplest kind that lets the pot go, with the height of the seam and the way it runs. The **Start** tab shows how every
+  kind does, and why. See [The suggested mould](./import#suggest).
+- **Pots you draw are judged too**, but nothing changes unless you press **Use the suggestion**.
+- An imported handle is part of the side boards, so they need supports. A handle you draw still prints without any.
+- Designs you already have haven't changed, so there is nothing to print again. Walls and clips from a fixed box size fit an imported pot in the same size.
+- No imported pot has been cast yet. Print one side board first.
+
 ## 0.10.0 · 26 December 2026 {#v0-10-0}
 
 - **A mould with sides can stand on a base.** Under **Mould › Foot part**, choose **Base**. It takes the whole lower part of the pot instead of only the foot, up to

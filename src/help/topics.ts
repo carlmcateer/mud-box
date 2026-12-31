@@ -34,6 +34,12 @@ export const HELP = {
   // Start
   'start.design': { title: 'Your design', body: 'Mud Box remembers your design in this browser. Save it as a file to keep a copy, or to open it on another computer.', docs: 'getting-started#save' },
   'start.mouldType': { title: 'Kind of mould', body: 'One-piece is a single block of plaster, for a shape that widens all the way up and pulls straight out. Two-part is a top and a bottom, for a shape that gets wider and then narrower. The others split into two, three or four sides and a foot, so the pot can have a belly. More sides let bolder textures go.', clip: true, docs: 'getting-started#choose' },
+  'start.suggest': { title: 'Suggested mould', body: 'The simplest kind of mould that lets your pot go, judged from its shape. For an imported pot it also turns the pot so that the seams run where they catch least.', docs: 'import#suggest' },
+  'import.file': { title: 'Import a shape', body: 'Makes a mould of a pot from another program, saved as an STL or STEP file. It needs a level opening at the top and a flat foot. Handles, square pots and carved ones all work.', docs: 'import#file' },
+  'import.up': { title: 'Which way is up', body: 'The axis that points up in the file. The button beside it turns the pot upside down. The opening goes at the top.', docs: 'import#up' },
+  'import.units': { title: 'Units in the file', body: 'An STL file doesn’t say what its units are. Choose the one that makes the size below right.', docs: 'import#units' },
+  'import.size': { title: 'Size', body: 'The size after firing. Height and width scale together, so the shape stays as it is in the file.', docs: 'import#size' },
+  'import.turn': { title: 'Turn the pot', body: 'Moves where the upright seams of the mould fall on the pot. A handle must lie along a seam, and a square pot is best split at its corners.', docs: 'import#turn' },
   'start.printer': { title: 'Printer size', body: 'How big a piece your printer can make. It never changes the mould: it only warns you about pieces that will not fit.', docs: 'getting-started#printer' },
 
   // Form

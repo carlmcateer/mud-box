@@ -5,6 +5,7 @@ import { AIR, BOX_SIZES, EARS, HOLLOW, MAX_KEY_SLOPE, RAIL, RELIEF_CUTS, SEAL, S
 import type { Grips } from './hollow'
 import { boxName } from './lettering'
 import { boxWords } from './plaster'
+import { belowSeam } from './seam'
 import { extend, REVOLVE_SEGMENTS, type Profile } from './shape'
 import type { ReleaseCheck, Wall } from './wall'
 import type { PartName, PieceKind, Project } from './types'
@@ -98,6 +99,10 @@ export interface MouldSolids {
   boxNote: string | null
   /** The cup has a handle cast in one with it, whose block is always a plain box. */
   handled: boolean
+  /** The same, or a pot from a file with a handle on it. */
+  hasHandle: boolean
+  /** The outer part of the hollow under an imported pot's foot had to be filled in. */
+  hollowCut: boolean
 }
 
 /**
@@ -147,6 +152,16 @@ export function insetPiece(api: ManifoldApi, profile: Profile, skin: number): Ma
   const solid = api.Manifold.revolve(s.keep(s.keep(new api.CrossSection([section])).offset(-skin, 'Round', 2, 64)), REVOLVE_SEGMENTS)
   s.free()
   return solid
+}
+
+/** The inside edge of the pot from the hollow under its foot up to a seam, for what a board is cut out within. */
+export function insideEdge(wall: Wall, recess: Profile, seam = Infinity): Profile {
+  const inner = seam === Infinity ? wall.inner : belowSeam(wall.inner, seam)
+  if (!wall.body) return [...recess, ...inner]
+  // The hollow under a pot from a file may be any shape, so stop short of all of it.
+  const depth = recess[0]?.[1] ?? 0
+  const above = inner.filter(([, z]) => z >= depth)
+  return above.length > 1 ? above : inner.slice(-2)
 }
 
 export const copy = (x: Manifold) => x.translate([0, 0, 0])

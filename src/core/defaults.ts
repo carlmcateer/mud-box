@@ -1,7 +1,8 @@
 import { curveShape, fromControlPoints, MAX_CORNER, type CurveNode } from './curve'
 import { GUIDE_FROM, MAX_GUIDES } from './guides'
+import { unpackMesh, type PackedMesh } from './meshCode'
 import { defaultPlaster, EXTRA_PLASTER, WATER_RATIO } from './plaster'
-import type { FootStyle, CupHandle, CupHandlePoint, CurveShape, HandleSectionPoint, HandleSize, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
+import type { ImportedPot, FootStyle, CupHandle, CupHandlePoint, CurveShape, HandleSectionPoint, HandleSize, Guide, FootRing, FootRingPoint, MouldType, BlockShape, BoxSize, ControlPoint, MouldSettings, PlasterSettings, PotDesign, TextureImage, TextureSettings, TextureType, TwistSettings, Attractor, Project, TaperedCupParams, TestCupParams } from './types'
 
 /** A small, plain cup about 80 mm tall: quick and cheap to print and pour (design decision 3). */
 export function defaultShape(): TestCupParams {
@@ -410,7 +411,7 @@ export function defaultTexture(): TextureSettings {
 }
 
 export function defaultProject(): Project {
-  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), seamHeight: null, plaster: defaultPlaster(), guides: [] }
+  return { name: DEFAULT_NAME, mouldType: 'three-part', shrinkagePercent: DEFAULT_SHRINKAGE, potSource: 'profile', pot: defaultPot(), imported: null, shape: defaultShape(), taperedCup: defaultTaperedCup(), mould: defaultMould(), seamHeight: null, plaster: defaultPlaster(), guides: [] }
 }
 
 /**
@@ -717,6 +718,36 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
   }
 }
 
+/** The last shape that was read back well: this runs on every change, and the shape itself hardly ever does. */
+let checked: PackedMesh = { vertices: 0, triangles: 0, data: '' }
+export const IMPORT_SCALE = { min: 10, max: 1000 }
+export function sanitizeImported(raw: unknown): ImportedPot | null {
+  const p = object<ImportedPot>(raw)
+  const packed = object<PackedMesh>(p.mesh)
+  if (typeof packed.data !== 'string') return null
+  const mesh = { vertices: packed.vertices!, triangles: packed.triangles!, data: packed.data }
+  if (packed.data !== checked.data || mesh.vertices !== checked.vertices || mesh.triangles !== checked.triangles) {
+    if (!unpackMesh(mesh)) return null
+    checked = mesh
+  }
+  const outline = (Array.isArray(p.outline) ? p.outline : []).slice(0, 2000).filter((q): q is [number, number] => Array.isArray(q) && q.length === 2 && q.every((v) => typeof v === 'number' && Number.isFinite(v)))
+  // It must rise from the foot, or it isn't an outline.
+  if (outline.length < 2 || outline.some(([radius, height], i) => radius <= 0 || radius > 1000 || height > 1000 || (i === 0 ? height !== 0 : height < outline[i - 1][1]))) return null
+  const [height, widest] = [outline[outline.length - 1][1], 2 * Math.max(...outline.map(([r]) => r))]
+  const [width, depth] = [num(p.width, widest, 1, 1000), num(p.depth, widest, 1, 1000)]
+  const across = Math.max(width, depth, widest)
+  const turn = num(p.turnDegrees, 0, -100_000, 100_000)
+  return {
+    name: typeof p.name === 'string' ? p.name.slice(0, 200) : 'Imported pot',
+    mesh,
+    outline,
+    width,
+    depth,
+    scalePercent: num(p.scalePercent, 100, Math.max(IMPORT_SCALE.min, (100 * 20) / height), Math.max(IMPORT_SCALE.min, (100 * 20) / height, Math.min(IMPORT_SCALE.max, (100 * 300) / height, (100 * 250) / across))),
+    turnDegrees: ((turn % 360) + 360) % 360,
+  }
+}
+
 export function sanitizePlaster(raw: unknown): PlasterSettings {
   const [d, p] = [defaultPlaster(), object<PlasterSettings>(raw)]
   return {
@@ -743,6 +774,7 @@ export function normalizeProject(raw: unknown): Project {
   const r = raw as Partial<Project>
   const mouldType = oneOf<MouldType>(r.mouldType, ['one-piece', 'two-part', 'three-part', 'four-part', 'five-part'], 'three-part')
   const pot = sanitizePot(r.pot)
+  const imported = sanitizeImported(r.imported)
   // Saved when one fade did both ends, which locked every texture into a one-piece mould.
   if (mouldType === 'one-piece' && (r.pot?.texture as { edgeFadeHeight?: number } | undefined)?.edgeFadeHeight === 4) pot.texture.footFadeHeight = 0
   return {
@@ -750,13 +782,29 @@ export function normalizeProject(raw: unknown): Project {
     mouldType,
     // Before shrinkage was added, sizes meant "as it comes out of the mould".
     shrinkagePercent: num(r.shrinkagePercent, 0, 0, 40),
-    potSource: r.potSource === 'profile' ? 'profile' : 'test-cup',
+    // A file's shape that can't be read back leaves the drawn pot.
+    potSource: r.potSource === 'import' ? (imported ? 'import' : 'profile') : r.potSource === 'profile' ? 'profile' : 'test-cup',
     pot,
+    imported,
     shape: sanitizeShape(r.shape),
     taperedCup: sanitizeTaperedCup(r.taperedCup),
     mould: sanitizeMould(r.mould, mouldType),
     seamHeight: typeof r.seamHeight === 'number' && Number.isFinite(r.seamHeight) ? num(r.seamHeight, 0, 0, 300) : null,
     plaster: sanitizePlaster(r.plaster),
     guides: sanitizeGuides(r.guides),
+  }
+}
+
+/** The settings that start differently for another kind of mould or of foot: its own, unless you changed them. */
+export function followKind({ pot: { texture }, mould, mouldType: type }: Pick<Project, 'pot' | 'mould' | 'mouldType'>, mouldType: MouldType, footStyle: FootStyle) {
+  const [was, now] = [defaultFades(type, texture, mould.footStyle), defaultFades(mouldType, texture, footStyle)]
+  const fade = (key: keyof typeof was) => (texture[key] === was[key] ? now[key] : texture[key])
+  const [before, after] = [defaultMould(type, mould.footStyle), defaultMould(mouldType, footStyle)]
+  return {
+    mould: {
+      airRelease: mould.airRelease === before.airRelease ? after.airRelease : mould.airRelease,
+      reliefCutCount: mould.reliefCutCount === before.reliefCutCount ? after.reliefCutCount : mould.reliefCutCount,
+    },
+    fades: { seamFadeAngle: fade('seamFadeAngle'), footFadeHeight: fade('footFadeHeight') },
   }
 }

@@ -130,7 +130,7 @@ function asWall(like: Wall, { z, radii, around }: Radii): Wall {
       points.set([r * Math.cos(angle), r * Math.sin(angle), z[i]], (i * around + k) * 3)
     }),
   )
-  return { ...like, textured: true, around, rows: z.length, points }
+  return { ...like, body: undefined, textured: true, around, rows: z.length, points }
 }
 
 /** The wall with its top edge rounded inwards by `r`, following whatever texture runs up to the rim. */
@@ -168,7 +168,8 @@ export function castPiece(api: ManifoldApi, project: Project, wallThickness: num
   const t = wallThickness * castScale(project.shrinkagePercent)
   const [rimLeast, top] = wall.inner[wall.inner.length - 1]
   // Just under half the wall, so a sliver of flat is left between the two edges.
-  const r = Math.min(rimRadius * castScale(project.shrinkagePercent), t * 0.49, rimLeast * 0.4, top * 0.2)
+  // The rim of a pot from a file isn't rounded: its section may be any shape.
+  const r = wall.body ? 0 : Math.min(rimRadius * castScale(project.shrinkagePercent), t * 0.49, rimLeast * 0.4, top * 0.2)
   const rounded = r > 0.05
 
   // Fine enough that the balls leave no ridges to see, and coarser on a big pot.

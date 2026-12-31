@@ -65,13 +65,13 @@ export const hasBasePart = ({ parts }: Pick<MouldResult, 'parts'>) => parts.some
 /** The foot is a plug inside the sides, so it comes out after them. */
 export const footIsInset = (result: Pick<MouldResult, 'parts'>, { mould }: Pick<Project, 'mould'>) => mould.footStyle !== 'outside' && !hasBasePart(result)
 
-export function sharingNote(mouldType: MouldType, result: Pick<MouldResult, 'sidesMatch' | 'handled' | 'parts'>): string {
-  const { sidesMatch, handled } = result
+export function sharingNote(mouldType: MouldType, result: Pick<MouldResult, 'sidesMatch' | 'hasHandle' | 'imported' | 'parts'>): string {
+  const { sidesMatch, hasHandle, imported } = result
   const bottom = hasBasePart(result) ? 'base' : 'foot'
   if (mouldType === 'one-piece') return 'Let the plaster dry fully before casting.'
   if (mouldType === 'two-part') return 'The two halves have their own boards. In a fixed box size they can share walls and clips if you pour one at a time: then print half as many.'
   const sides = sideCount(mouldType)
   const [count, fewer] = [['two', 'half as many'], ['three', 'a third as many'], ['four', 'a quarter as many']][sides - 2]
-  if (!sidesMatch) return `${handled ? 'The handle' : 'The texture'} makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The ${bottom} has its own.`
+  if (!sidesMatch) return `${hasHandle ? 'The handle' : imported ? 'The shape' : 'The texture'} makes the ${count} sides different, so each has its own board. They can share walls and clips if you pour one at a time: then print ${fewer}. The ${bottom} has its own.`
   return `The ${count} sides are the same piece, so they can share a board, walls and clips if you pour one at a time: then print ${fewer}. The ${bottom} has its own.`
 }

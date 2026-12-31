@@ -68,7 +68,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,wasm}'],
         // The docs site and the preview are on the same origin: keep the app's service worker off them, and off the help clips.
-        globIgnores: ['docs/**', 'help/**', 'preview/**'],
+        globIgnores: ['docs/**', 'help/**', 'preview/**', '**/occt-import-js*'],
+        // The STEP reader is 7.6 MB and few need it, so it is kept once it has been used.
+        runtimeCaching: [{ urlPattern: /\/assets\/occt-import-js[^/]*$/, handler: 'CacheFirst', options: { cacheName: 'step-reader', expiration: { maxEntries: 4 } } }],
         // A path inside this build's own base, so that the preview's worker still serves the preview.
         navigateFallbackDenylist: [/\/docs(\/|$)/, ...(PREVIEW ? [] : [/\/preview(\/|$)/])],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,

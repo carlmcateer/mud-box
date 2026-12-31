@@ -1,7 +1,6 @@
-/**
- * The built-in test cup: a plain revolved form, Z up, foot at z = 0. All sizes in mm.
- * In stage 2 an uploaded STL, STEP or .mudwire shape takes its place.
- */
+import type { PackedMesh } from './meshCode'
+
+/** The built-in test cup: a plain revolved form, Z up, foot at z = 0. All sizes in mm. */
 export interface TestCupParams {
   height: number
   footDiameter: number
@@ -210,8 +209,26 @@ export interface PotDesign {
   twist: TwistSettings
 }
 
-/** A pot drawn as a profile, or one of the two built-in cups that older designs use. */
-export type PotSource = 'test-cup' | 'profile'
+/** A pot drawn as a profile, one from an STL or STEP file, or one of the two built-in cups that older designs use. */
+export type PotSource = 'test-cup' | 'profile' | 'import'
+
+/**
+ * A pot from an STL or STEP file, as `preparePot` makes it: solid, with a flat opening whose middle is on the axis, Z up,
+ * foot at z = 0. All in fired mm at 100% and before it is turned.
+ */
+export interface ImportedPot {
+  /** The file's name. */
+  name: string
+  mesh: PackedMesh
+  /** The widest it is at each height, foot to rim, without any handle: (radius, height). */
+  outline: [number, number][]
+  /** Its size in x and y, handle and all. */
+  width: number
+  depth: number
+  scalePercent: number
+  /** Turned about its axis before the mould is split, so this is where the seams go. */
+  turnDegrees: number
+}
 
 /** One block for a cup that pulls straight out, a top and a bottom half split across the pot, or two, three or four matching sides plus a foot. */
 export type MouldType = 'one-piece' | 'two-part' | 'three-part' | 'four-part' | 'five-part'
@@ -303,6 +320,8 @@ export interface Project {
   shrinkagePercent: number
   potSource: PotSource
   pot: PotDesign
+  /** The pot in use when `potSource` is `import`. Null when there is none. */
+  imported: ImportedPot | null
   /** The built-in cup for a mould with sides. */
   shape: TestCupParams
   /** The built-in cup for the one-piece mould. */
@@ -375,6 +394,10 @@ export interface MouldResult {
   sidesMatch: boolean
   /** The cup has a handle, cast in one with it. */
   handled: boolean
+  /** The pot has a handle, whether its halves are pieces of their own (`handled`) or part of an imported shape. */
+  hasHandle: boolean
+  /** The pot came from an STL or STEP file. */
+  imported: boolean
   /** Least draft angle of the cup, degrees, for a one-piece mould. */
   draftAngle: number | null
   /** Where a two-part mould splits, or the base of one with sides ends, cast mm up the pot. */

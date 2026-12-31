@@ -3,10 +3,11 @@ import type { ManifoldApi } from '../geom/manifold'
 import { blockOutline, castingKit, chamferFor, FACETS, OVERCUT, scope, type Footprint } from './casting'
 import { KEY_MARGIN, MAX_KEY_SLOPE, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, WELL_EXTENSION_FLARE, WELL_PLUG } from './defaults'
 import { castPot } from './pot'
-import { insetPiece, KEY_SEGMENTS, onBed, ON_CAP, pickBox, pour, pourOverFoot, printBoard, printKit, printPlug, reliefCutPositions, withAmounts, type MouldSolids } from './pours'
-import { aboveSeam, belowSeam } from './seam'
+import { insetPiece, insideEdge, KEY_SEGMENTS, onBed, ON_CAP, pickBox, pour, pourOverFoot, printBoard, printKit, printPlug, reliefCutPositions, withAmounts, type MouldSolids } from './pours'
+import { aboveSeam } from './seam'
 import { extend, extendWell, maxRadius, revolve, withGallery, type Profile } from './shape'
-import { checkRelease, wallSolid } from './wall'
+import { releaseOf } from './release'
+import { wallSolid } from './wall'
 import type { Project } from './types'
 
 /** Four keys on a level seam, one towards each corner of the block. */
@@ -148,7 +149,7 @@ export function buildTwoPart(api: ManifoldApi, project: Project, detail: number)
 
   // --- Bottom half: y = seam - z.
   const solid = tmp(wallSolid(api, wall, recess))
-  const bottom = pourOverFoot(api, m, { wall, recess, former: solid, inner: [...recess, ...belowSeam(wall.inner, seam)], top: seam, foot: low, floor, keys: { raised: raised(true), hollows: hollows(false), dips: dips(true) } }, tmp)
+  const bottom = pourOverFoot(api, m, { wall, recess, former: solid, inner: insideEdge(wall, recess, seam), top: seam, foot: low, floor, keys: { raised: raised(true), hollows: hollows(false), dips: dips(true) } }, tmp)
 
   // --- Top half: y = z - seam.
   const toCast = (x: Manifold) => tmp(tmp(x.rotate([-90, 0, 0])).translate([0, -seam, 0]))
@@ -179,11 +180,13 @@ export function buildTwoPart(api: ManifoldApi, project: Project, detail: number)
     keys: null,
     plain: cup,
     seam,
-    release: checkRelease(wall, 0, seam),
-    textured: wall.textured,
+    release: releaseOf(wall, 0, seam),
+    textured: wall.textured && !wall.body,
     sidesMatch: true,
     draftAngle: null,
     handled: false,
+    hasHandle: (wall.body?.handle ?? null) !== null,
+    hollowCut: false,
     boxNote,
     noRoomForAir: m.airRelease && !bottom.valve,
     noRoomForPlugs: false,

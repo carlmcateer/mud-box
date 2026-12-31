@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, SplitSquareVertical, Spline, Tornado, Trash2, Unlink, Waves, Wind } from 'lucide-react'
+import { AlertTriangle, BookOpen, Box, Clapperboard, ClipboardCheck, Cuboid, Coffee, Cylinder, Download, Droplets, Eye, FilePlus2, Flag, FolderOpen, Grip, KeyRound, Layers, Link, ListChecks, Paperclip, Plus, Printer, Puzzle, RotateCcw, Ruler, Save, Scissors, Shapes, SplitSquareVertical, Spline, Tornado, Trash2, Unlink, Upload, Wand2, Waves, Wind } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { CUP_HANDLE, defaultCupHandle, HANDLE_SECTIONS, sectionOf, BOARD_CLEARANCE, HOLLOW, KEY_LENGTH, SNAP, RELIEF_CUTS, BOX_SIZES, defaultMould, defaultShape, defaultTaperedCup, MAX_KEY_SLOPE, MIN_DRAFT, maxEdgeChamfer, FOOT, sideCount } from '../core/defaults'
 import { capacityOf } from '../core/capacity'
@@ -20,10 +20,12 @@ import { KindPicker, leastRadius, Mini } from './DrawBar'
 import { helpHover, HelpTip } from './HelpCard'
 import { downloadPiece, downloadPlates, downloadPrototype } from './downloads'
 import { VideoPanel } from './VideoPanel'
-import { pickSession, saveEverything, saveGuide, saveSession } from './files'
+import { pickModel, pickSession, saveEverything, saveGuide, saveSession } from './files'
 import { GuidePreview } from './GuidePreview'
 import { SectionEditor } from './SectionEditor'
 import { TextureTab } from './TextureTab'
+import { useSuggestion } from './useSuggestion'
+import { beforeOption, isOption, type MouldOption, type Verdict } from '../core/suggest'
 import { PART_LABEL, pieceLabel, sharingNote } from './labels'
 
 const fmt = (n: number) => n.toFixed(0)
@@ -115,9 +117,21 @@ export function Sidebar(state: MouldState) {
 }
 
 function StartTab() {
-  const mouldType = useStore((s) => s.project.mouldType)
+  const project = useStore((s) => s.project)
+  const { mouldType } = project
   const printBed = useStore((s) => s.printBed)
-  const { setMouldType, setPrintBed, newProject } = useStore.getState()
+  const { setMouldType, setPrintBed, newProject, useOption } = useStore.getState()
+  const { suggestion, busy } = useSuggestion()
+  const best = suggestion?.options[suggestion.best]
+  const base = project.mould.footStyle === 'seam'
+  /** How this kind suits the pot, as it would be with the foot part in use. */
+  const suits = (type: MouldType) => suggestion?.options.find((o) => o.mouldType === type && (type !== 'three-part' || o.base === base))
+  const choose = (type: MouldType) => {
+    const option = suits(type)
+    // An imported pot is turned to where that kind's seams suit it, too.
+    if (project.potSource === 'import' && option && !busy) useOption(option)
+    else setMouldType(type)
+  }
   return (
     <>
       <Section title="Your design" icon={<Save size={15} />} help="start.design">
@@ -132,16 +146,36 @@ function StartTab() {
             <Save size={14} /> Save
           </Button>
         </div>
-        <Hint>You can also drop a saved design onto the window.</Hint>
+        <Button className="w-full" help="import.file" onClick={pickModel}>
+          <Upload size={14} /> Import an STL or STEP…
+        </Button>
+        <Hint>You can also drop a file onto the window.</Hint>
       </Section>
       <Section title="Kind of mould" icon={<Shapes size={15} />} help="start.mouldType">
         <div className="space-y-1.5" role="radiogroup" aria-label="Kind of mould">
-          <Choice active={mouldType === 'one-piece'} title="One-piece" detail="One block of plaster. For shapes that widen all the way up. The easiest first test." onSelect={() => setMouldType('one-piece')} />
-          <Choice active={mouldType === 'two-part'} title="Two-part" detail="A top and a bottom, split across the pot. For shapes that get wider, then narrower." onSelect={() => setMouldType('two-part')} />
-          <Choice active={mouldType === 'three-part'} title="Three-part" detail="Two sides and a foot. For any shape that gets wider and narrower." onSelect={() => setMouldType('three-part')} />
-          <Choice active={mouldType === 'four-part'} title="Four-part" detail="Three sides and a foot. Textures let go more easily, so they need no fade at the seams." onSelect={() => setMouldType('four-part')} />
-          <Choice active={mouldType === 'five-part'} title="Five-part" detail="Four sides and a foot. For the boldest textures. More to print, pour and strap together." onSelect={() => setMouldType('five-part')} />
+          <Choice active={mouldType === 'one-piece'} title="One-piece" detail="One block of plaster. For shapes that widen all the way up. The easiest first test." option={suits('one-piece')} busy={busy} onSelect={() => choose('one-piece')} />
+          <Choice active={mouldType === 'two-part'} title="Two-part" detail="A top and a bottom, split across the pot. For shapes that get wider, then narrower." option={suits('two-part')} busy={busy} onSelect={() => choose('two-part')} />
+          <Choice active={mouldType === 'three-part'} title="Three-part" detail="Two sides and a foot. For any shape that gets wider and narrower." option={suits('three-part')} busy={busy} onSelect={() => choose('three-part')} />
+          <Choice active={mouldType === 'four-part'} title="Four-part" detail="Three sides and a foot. Textures let go more easily, so they need no fade at the seams." option={suits('four-part')} busy={busy} onSelect={() => choose('four-part')} />
+          <Choice active={mouldType === 'five-part'} title="Five-part" detail="Four sides and a foot. For the boldest textures. More to print, pour and strap together." option={suits('five-part')} busy={busy} onSelect={() => choose('five-part')} />
         </div>
+        {best && (
+          <div className="space-y-2" aria-live="polite">
+            {isOption(project, best) ? (
+              <Hint>{best.verdict === 'works' ? 'This is the simplest mould that lets your pot go.' : 'No kind is sure to let your pot go. This one comes closest.'}</Hint>
+            ) : (
+              <>
+                <Hint>
+                  {best.verdict === 'works' ? 'Simplest that works' : 'Comes closest'}: {best.mouldType}
+                  {best.base ? ' with a base' : ''}. {best.reason}
+                </Hint>
+                <Button className="w-full" help="start.suggest" disabled={busy} onClick={() => useOption(best)}>
+                  <Wand2 size={14} /> Use the suggestion
+                </Button>
+              </>
+            )}
+          </div>
+        )}
       </Section>
       <Section title="Printer size" icon={<Printer size={15} />} help="start.printer">
         <Row label="Bed and height">
@@ -163,7 +197,18 @@ function StartTab() {
   )
 }
 
-function Choice({ active, title, detail, onSelect }: { active: boolean; title: string; detail: string; onSelect: () => void }) {
+const VERDICT: Record<Verdict, { label: string; look: string }> = {
+  works: { label: 'Works', look: 'bg-accent-soft text-accent' },
+  'may-stick': { label: 'May stick', look: 'bg-warn/15 text-warn' },
+  locks: { label: 'Locks', look: 'bg-danger/15 text-danger' },
+  'no-handle': { label: 'No handle', look: 'bg-warn/15 text-warn' },
+}
+
+function Choice({ active, title, detail, option, busy, onSelect }: { active: boolean; title: string; detail: string; option?: MouldOption; busy: boolean; onSelect: () => void }) {
+  const project = useStore((s) => s.project)
+  const verdict = option && VERDICT[option.verdict]
+  // The verdict is for the best place for the seams, which may not be where they are now.
+  const before = option && active ? beforeOption(project, option) : null
   return (
     <button
       type="button"
@@ -172,8 +217,12 @@ function Choice({ active, title, detail, onSelect }: { active: boolean; title: s
       onClick={onSelect}
       className={`w-full rounded-lg border p-2.5 text-left transition ${active ? 'border-accent bg-accent-soft' : 'border-line hover:bg-panel-2'}`}
     >
-      <span className="block text-xs font-semibold">{title}</span>
+      <span className="flex items-center justify-between gap-2 text-xs font-semibold">
+        {title}
+        {verdict && <span className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${verdict.look} ${busy ? 'opacity-40' : ''}`}>{verdict.label}</span>}
+      </span>
       <span className="mt-0.5 block text-[11px] leading-snug text-muted">{detail}</span>
+      {option && <span className={`mt-1 block text-[11px] leading-snug ${busy ? 'opacity-40' : ''}`}>{before ? `${before}: ${option.reason}` : option.reason}</span>}
     </button>
   )
 }
@@ -619,8 +668,52 @@ function NeedsSides({ children }: { children: string }) {
   )
 }
 
+/** An imported pot: its size, which way its seams run, and how to change it. Drawing tools don't apply. */
+function ImportedSection() {
+  const project = useStore((s) => s.project)
+  const { setImported, drawInstead } = useStore.getState()
+  const pot = project.imported!
+  const { height } = firedOutline(project)
+  const k = pot.scalePercent / 100
+  const size = (label: string, now: number) => (
+    <NumberField label={label} help="import.size" unit="mm" value={round(now)} min={Math.ceil((now * scaleOf.min) / pot.scalePercent)} max={Math.floor((now * scaleOf.max) / pot.scalePercent)} onChange={(v) => setImported({ scalePercent: (pot.scalePercent * v) / now })} />
+  )
+  const most = Math.min(POT_SIZE.maxHeight / (height / k), POT_SIZE.maxDiameter / Math.max(pot.width, pot.depth, 2 * firedOutline(project).maxRadius / k))
+  const scaleOf = { min: Math.max(10, (100 * POT_SIZE.minHeight) / (height / k)), max: 100 * most }
+  const sides = sideCount(project.mouldType)
+  return (
+    <>
+      <Section title="Imported shape" icon={<Cuboid size={15} />} help="import.file">
+        <p className="truncate text-xs font-semibold" title={pot.name}>{pot.name}</p>
+        <Hint>Its outline, foot, texture and handle come from the file, so the drawing tools are off.</Hint>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button onClick={pickModel}>
+            <Upload size={14} /> Replace…
+          </Button>
+          <Button onClick={drawInstead}>
+            <Spline size={14} /> Draw instead
+          </Button>
+        </div>
+      </Section>
+      <Section title="Size" icon={<Ruler size={15} />}>
+        {size('Height', height)}
+        {size('Width', pot.width * k)}
+        <Hint>The proportions stay as they are in the file.</Hint>
+        <Shrinkage />
+      </Section>
+      {sides > 0 && (
+        <Section title="Seam direction" icon={<SplitSquareVertical size={15} />}>
+          <NumberField label="Turn the pot" help="import.turn" unit="°" value={round(pot.turnDegrees)} min={0} max={359} step={1} onChange={(turnDegrees) => setImported({ turnDegrees })} hint="Moves where the upright seams fall. A handle must lie along one. The Start tab can set this for you." />
+        </Section>
+      )}
+    </>
+  )
+}
+
 function FormTab({ draftAngle }: { draftAngle: number | null }) {
   const drawn = useStore((s) => s.project.potSource === 'profile')
+  const fromFile = useStore((s) => s.project.potSource === 'import')
+  if (fromFile) return <ImportedSection />
   return (
     <>
       {drawn ? (

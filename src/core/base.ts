@@ -2,8 +2,7 @@ import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import { blockOutline, chamferFor, footOutline, OVERCUT, scope, type Footprint } from './casting'
 import { airDepth, BASE_KEY, MIN_FLOOR_UNDER_KEY } from './defaults'
-import { pourOverFoot } from './pours'
-import { belowSeam } from './seam'
+import { insideEdge, pourOverFoot } from './pours'
 import { recessDepth, type CastPot } from './pot'
 import { wallSolid } from './wall'
 import type { MouldSettings } from './types'
@@ -82,5 +81,5 @@ export function buildBase(api: ManifoldApi, m: MouldSettings, { wall, recess, se
   const needed = airDepth(m.airSocketDiameter) - (seam - recessDepth(recess))
   const floor = m.airRelease ? Math.max(least, foot.shared ? airDepth(m.airSocketDiameter) - 1 : needed) : least
   const settings = m.airRelease && floor < needed ? { ...m, airRelease: false } : m
-  return { floor, ...pourOverFoot(api, settings, { wall, recess, former: keep(wallSolid(api, wall, recess)), inner: [...recess, ...belowSeam(wall.inner, seam)], top: seam, foot, floor, keys: { raised: keys.raised, hollows: [], dips: keys.dips }, across, cutsToo: false }, keep) }
+  return { floor, ...pourOverFoot(api, settings, { wall, recess, former: keep(wallSolid(api, wall, recess)), inner: insideEdge(wall, recess, seam), top: seam, foot, floor, keys: { raised: keys.raised, hollows: [], dips: keys.dips }, across, cutsToo: false }, keep) }
 }

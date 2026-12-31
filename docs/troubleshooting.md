@@ -16,6 +16,23 @@ The boards print with the pot standing on its rim. Where it spreads out faster t
 narrower, the rim wider, or the belly lower. If it is the texture, lower the amplitude or make its bubbles
 taller. Or turn on supports in your slicer, and expect a rougher surface there.
 
+*"The handle overhangs by more than 45° as its side boards print, so they will need supports."*
+
+An [imported](./import#handles) handle is part of the side boards, so they always need supports under it. The same warning names the shape if something else on it overhangs.
+
+### An imported shape locks {#import-locks}
+
+*"This shape locks into the mould where it is shown in red. The Start tab says which kind of mould lets go of it."*
+
+Part of the shape faces back towards the plaster, so that part of the mould can't pull away. Open **Start**: every kind of mould says whether it works, and
+**Use the suggestion** sets the best one. If they all lock, change the shape where it is red, or turn it with **Turn the pot** in the **Form** tab.
+
+### The hollow under an imported foot {#import-foot}
+
+*"The hollow under this foot comes too close to its edge for a round foot part, so the outer part of it has been filled in. Choose a base to keep all of it."*
+
+An inset or outside foot part is round, and has to fit inside the foot. On a square pot it can't reach into the corners of the hollow. A [base](./mould#base) takes in the whole foot.
+
 ### Won't come out of a one-piece mould {#wont-release}
 
 *"This shape gets narrower on the way up, so it won't lift out of a one-piece mould."*
@@ -59,6 +76,10 @@ Each half of a two-part mould has to slide off along the wall. A short upright s
 *"The pot is nearly straight for 40 mm of the base, so it may stick there. Lower the seam, or give it a taper of at least 3°."*
 
 The same goes for a [base](./mould#base), with the same limit.
+
+*"About 60 mm of this shape runs straight along the way the mould comes off, so it may stick there. The Start tab says which kind of mould suits it best."*
+
+This is for an [imported](./import) shape. It also covers flat sides that a side of the mould slides along.
 
 ### A texture in a two-part mould {#texture-two-part}
 

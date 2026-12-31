@@ -28,6 +28,13 @@ export function TextureTab() {
   const leastFoot = onePiece || base ? 0 : MIN_ROUND_FADE
   const { setTexture, editAsProfile } = useStore.getState()
   const on = t.type !== 'none'
+  const fromFile = useStore((s) => s.project.potSource === 'import')
+  if (fromFile)
+    return (
+      <Section title="Surface texture" icon={<Waves size={15} />}>
+        <Note>Textures go on a pot drawn here. This one is imported, so add any texture in the program it came from.</Note>
+      </Section>
+    )
   if (!drawn)
     return (
       <Section title="Surface texture" icon={<Waves size={15} />}>

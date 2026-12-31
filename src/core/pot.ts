@@ -1,6 +1,7 @@
 import { curveShape, sampleCurve, scaleNodes, type CurveNode } from './curve'
 import { castsHandle, handleFoot, cupHandleNodes, cupHandlePoints, handleJoins, stretchHandle } from './cupHandle'
 import { BOX_SIZES, CUP_HANDLE, defaultCupHandle, defaultTexture, FOOT, handlePointsFor, MIN_ROUND_FADE, POINTS, RING_POINTS, ringFrom, sideCount } from './defaults'
+import { importedOutline, measureImported } from './importedPot'
 import { buildProfile, outlineNodes, outlinePoints, radiusAt, thin, type ProfileTable } from './profile'
 import { cupProfile, footRecess, maxRadius, taperedProfile, type Profile } from './shape'
 import { edgeWeight, goesInward, textureReach } from './textures'
@@ -120,7 +121,7 @@ const distinct = (curve: Profile) => curve.filter(([r, z], i, all) => i === 0 ||
  * The pot at its size in the mould. This is the only place shrinkage is applied: the project holds fired sizes, and
  * everything built from what this returns is in cast mm. The mould's own settings are never scaled.
  */
-export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'potSource' | 'pot' | 'shape' | 'taperedCup' | 'shrinkagePercent' | 'mould'>, detail = 1): CastPot {
+export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'potSource' | 'pot' | 'imported' | 'shape' | 'taperedCup' | 'shrinkagePercent' | 'mould'>, detail = 1): CastPot {
   const k = castScale(project.shrinkagePercent)
   if (project.potSource === 'test-cup') {
     const scaled = <T extends TestCupParams | TaperedCupParams>(cup: T) => Object.fromEntries(Object.entries(cup).map(([key, mm]) => [key, mm * k])) as unknown as T
@@ -130,6 +131,12 @@ export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'pot
     const seam = hasSeam(project) ? seamOf(project) * k : undefined
     // The built-in tapered cup has a flat foot.
     return { ...(seam === undefined ? {} : { seam }), wall: makeWall(seam === undefined ? plain : withPointAt(plain, seam)), footDiameter: shape.footDiameter, recess: onePiece ? [] : footRecess(shape), footRingCut: false, footRingStraightened: false }
+  }
+  if (project.potSource === 'import' && project.imported) {
+    const seam = hasSeam(project) ? seamOf(project) * k : undefined
+    const sides = sideCount(project.mouldType)
+    const { wall, footDiameter, recess } = measureImported(project.imported, k, sides, seam, sides > 0 && seam === undefined)
+    return { ...(seam === undefined ? {} : { seam }), wall, footDiameter, recess, footRingCut: false, footRingStraightened: false }
   }
   const table = buildProfile(project.pot.points)
   if (!table.rises) throw new Error(FOLDED)
@@ -152,8 +159,9 @@ export function castPot(project: Pick<Project, 'mouldType' | 'seamHeight' | 'pot
 }
 
 /** The pot's outline as drawn, in fired mm. `rises` is false if it folds back. */
-export function firedOutline(project: Pick<Project, 'mouldType' | 'potSource' | 'pot' | 'shape' | 'taperedCup'>): ProfileTable {
-  if (project.potSource === 'profile') return buildProfile(project.pot.points)
+export function firedOutline(project: Pick<Project, 'mouldType' | 'potSource' | 'pot' | 'imported' | 'shape' | 'taperedCup'>): ProfileTable {
+  if (project.potSource === 'import' && project.imported) return importedOutline(project.imported)
+  if (project.potSource !== 'test-cup') return buildProfile(project.pot.points)
   const curve = project.mouldType === 'one-piece' ? taperedProfile(project.taperedCup) : cupProfile(project.shape)
   return { curve, height: curve[curve.length - 1][1], maxRadius: maxRadius(curve), rises: true }
 }

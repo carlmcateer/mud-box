@@ -52,6 +52,7 @@ export default defineConfig({
         { text: 'Form: shape and foot', link: '/pot' },
         { text: 'Drawing the profile', link: '/drawing' },
         { text: 'Handles', link: '/handles' },
+        { text: 'Importing a shape', link: '/import' },
         { text: 'Texture', link: '/texture' },
         { text: 'Mould: the plaster', link: '/mould' },
         { text: 'Parts: the plastic pieces', link: '/parts' },

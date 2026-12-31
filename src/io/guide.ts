@@ -248,7 +248,8 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.text(`The mix is ${Math.round(waterRatio * 10) / 10} parts of water to 100 parts of plaster, by weight.${extraPercent > 0 ? ` This includes ${extraPercent}% extra for what stays in the bucket.` : ''} If the bag gives another ratio, use that.`, { muted: true, size: 9.5 })
   s.subheading('What to print', 100)
   s.table(['Piece', 'Size', 'Print'], result.pieces.map((p) => [pieceLabel(p.name), `${p.size.map((n) => n.toFixed(0)).join(' × ')} mm`, `${p.count}×`]), { widths: [60, 170], tick: true })
-  s.text(`Print every piece the way up it comes in its file, without supports. ${sharingNote(project.mouldType, result)}`, { muted: true, size: 9.5 })
+  const supported = result.warnings.filter((w) => w.includes('need supports'))
+  s.text(`Print every piece the way up it comes in its file, ${supported.length > 0 ? 'without supports unless it says so here' : 'without supports'}. ${supported.map((w) => `${w} `).join('')}${sharingNote(project.mouldType, result)}`, { muted: true, size: 9.5 })
   s.subheading('You will also need', 120)
   s.bullets([
     `Pottery plaster: ${weight(total.plaster)} for the whole mould`,
@@ -329,7 +330,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
     'Wait for the wall to build up.|Look at the edge of the slip to see how thick it is. Top it up if the level drops near the rim.',
     `Pour the slip out.|Tip it slowly${base ? ', with a hand on the base to hold it on' : ''}, then leave the mould upside down to drain.`,
     `Trim the rim.|When the clay has firmed up, cut the spare clay away along the ledge.${twoPart ? ' Do this before you open the mould, or the spare clay will hold the top half on.' : ''}`,
-    `Take the pot out.|${handled ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : twoPart ? ' Take the straps off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : base ? ' Take the straps off, put a flat bat on the rim and turn it all over. Lift the base straight off, then pull the sides apart.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
+    `Take the pot out.|${result.hasHandle ? 'Do this as soon as the cup holds its shape. The clay shrinks onto the plaster inside the loop of the handle, and can crack if it waits.' : 'Wait until it has shrunk away from the plaster.'}${onePiece ? ' Turn the mould over and let the pot slide out into your hand.' : twoPart ? ' Take the straps off and lift the top half straight up. Then put a flat bat on the rim, turn it all over, and lift the bottom half off the pot.' : inset ? ' Take the straps off and pull the sides away, then lift the pot off the foot.' : base ? ' Take the straps off, put a flat bat on the rim and turn it all over. Lift the base straight off, then pull the sides apart.' : ' Take the straps off, take the foot away, then pull the sides apart.'}`,
     'Dry the mould again.|Let it dry out before the next pot.',
   ])
   s.pictures([{ image: images.drain, caption: 'Pour out the rest' }, { image: images.trim, caption: 'Trim the spare clay off the rim' }])

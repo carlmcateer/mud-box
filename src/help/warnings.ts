@@ -5,6 +5,9 @@
 export const WARNING_HELP: { says: string; anchor: string }[] = [
   { says: 'the side boards will need supports', anchor: 'supports' },
   { says: 'so its board will need supports', anchor: 'supports' },
+  { says: 'overhangs by more than 45° as its', anchor: 'supports' },
+  { says: 'This shape locks into the mould where it is shown in red', anchor: 'import-locks' },
+  { says: 'comes too close to its edge for a round foot part', anchor: 'import-foot' },
   { says: 'too small for the air release', anchor: 'no-air-release' },
   { says: 'for an end plug at both ends', anchor: 'no-end-plug' },
   { says: 'too small to write the plaster amounts on', anchor: 'no-amounts' },

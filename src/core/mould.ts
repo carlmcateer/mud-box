@@ -4,14 +4,16 @@ import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope
 import { airDepth, BASE_KEY, CUP_HANDLE, KEY_MARGIN, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, NARROW_KEY, SEAL, sideCount } from './defaults'
 import { castsHandle, checkHandle, halfHandle, handleSolid, sweepHandle, type HandleCheck } from './cupHandle'
 import { hollowOut } from './hollow'
+import { hollowSolid } from './importedPot'
 import { cutsFlat, goesOutward } from './textures'
 import { baseBlock, baseKeys, buildBase, topReach } from './base'
 import { castPot, castScale, firedOutline, hasBase, recessDepth, seamOf } from './pot'
-import { airRadius, INSIDE_DOWN, insetPiece, AS_CAST, keyGeometry, KEY_SEGMENTS, onBed, ON_RIM, pickBox, placeInCup, pour, pourOverFoot, printBoard, printKit, printPlug, reliefCutPositions, roundOutside, UPRIGHT, withAmounts, withEars, type Kit, type MouldSolids, type PourSolids } from './pours'
+import { airRadius, INSIDE_DOWN, insetPiece, insideEdge, AS_CAST, keyGeometry, KEY_SEGMENTS, onBed, ON_RIM, pickBox, placeInCup, pour, pourOverFoot, printBoard, printKit, printPlug, reliefCutPositions, roundOutside, UPRIGHT, withAmounts, withEars, type Kit, type MouldSolids, type PourSolids } from './pours'
 import { aboveSeam, catches, clampSeam, freeTo, holdsOn, restingSeam, STRAIGHT, straightIn } from './seam'
 import { extend, extendWell, footDisc, footPlug, maxRadius, minDraft, revolve, steepest, withGallery, type Profile } from './shape'
 import { buildTwoPart } from './twoPart'
-import { checkRelease, wallSolid } from './wall'
+import { releaseOf } from './release'
+import { wallSolid } from './wall'
 import type { MouldResult, PieceKind, PieceResult, PlacedPiece, Project } from './types'
 
 export { keyGeometry, placeInCup, reliefCutPositions, type MouldSolids, type PourSolids } from './pours'
@@ -97,10 +99,12 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const axisOf = (i: number) => (i === 0 ? -shift : shift) || 0
   /** From the axis to the outside of the plaster, on the side without the handle. */
   const plain = half - shift
+  /** A pot from a file may be much shallower than it is wide: an oval, or a mug whose handle lies along the seam. */
+  const shallow = wall.body && count === 2 && m.blockShape === 'box' ? Math.min(plain, Math.max(wall.body.acrossSeam + t, ends + t * MIN_SURROUND)) : plain
   const facets = FACETS[m.blockShape]
 
   // --- Sides: cast space is cup space for side A, and turned about the axis for the others.
-  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: fixed ? half : plain, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
+  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: fixed ? half : shallow, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
   /** How far the parting faces slope up from flat. */
   const slope = Math.PI / 2 - Math.PI / count
   // --- Base, if there is one: its keys come first, because the sides have the hollows for them.
@@ -109,7 +113,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     if (seam === undefined || !under) return null
     // The most the pot reaches out beside a key.
     const near = seam + BASE_KEY.width * BASE_KEY.rise + 1
-    const from = wall.points.reduce((most, z, i, p) => (i % 3 === 2 && z > seam - 1 && z < near ? Math.max(most, Math.hypot(p[i - 2], p[i - 1])) : most), 0) + KEY_MARGIN
+    const from = wall.points.reduce((most, z, i, p) => (i % 3 === 2 && z > seam - 1 && z < near ? Math.max(most, Math.hypot(p[i - 2], p[i - 1]), wall.body?.reach[Math.floor(i / 3 / wall.around)] ?? 0) : most), 0) + KEY_MARGIN
     const angle = Math.PI / 2 - Math.PI / count
     const places = Array.from({ length: count }, (_, i) => {
       const at = angle + (2 * Math.PI * i) / count
@@ -212,9 +216,10 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     const footAxis = inset ? 0 : axisOf(0)
     const footToCup: PourSolids['toCup'] = { turn: [-90, 0, 0], lift: -sunk, ...(footAxis !== 0 ? { across: footAxis } : {}) }
     // The boss's outline is the recess's, read from the ring up to the middle.
-    const hollow = [...recess].reverse()
+    const hollow = wall.body ? [] : [...recess].reverse()
     const above = inset ? hollow : [...plug(FOOT.discGap), ...hollow]
-    const boss = above.length > 0 ? [tmp(tmp(tmp(revolve(api, extend(above, OVERCUT, 0))).rotate([90, 0, 0])).translate([footAxis, -sunk, 0]))] : []
+    const hollowed = wall.body ? hollowSolid(api, wall.body) : null
+    const boss = hollowed ? [...(inset ? [] : [tmp(tmp(tmp(revolve(api, extend(plug(FOOT.discGap), OVERCUT, 0))).rotate([90, 0, 0])).translate([footAxis, -sunk, 0]))]), tmp(tmp(tmp(hollowed).rotate([90, 0, 0])).translate([footAxis, -sunk, 0]))] : above.length > 0 ? [tmp(tmp(tmp(revolve(api, extend(above, OVERCUT, 0))).rotate([90, 0, 0])).translate([footAxis, -sunk, 0]))] : []
     const pouredFoot = tmp(Manifold.union([footKit.pourSpace, ...boss]))
     // No relief cuts: the sunken shape stops this board folding, and its tapers let go without.
     const valve = airFoot > 0 ? footKit.airValve(footFace, airFoot, footAxis) : undefined
@@ -239,12 +244,14 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     cavity: withHandle(wallSolid(api, wall, recess, aboveRim)),
     keys,
     plain: cup,
-    release: checkRelease(wall, count, seam),
-    textured: wall.textured,
+    release: releaseOf(wall, count, seam),
+    textured: wall.textured && !wall.body,
     sidesMatch,
     draftAngle: null,
     seam: seam ?? null,
     handled: !!handled,
+    hasHandle: !!handled || (wall.body?.handle ?? null) !== null,
+    hollowCut: wall.body?.hollowCut ?? false,
     boxNote,
     noRoomForAir: m.airRelease && !lower.valve,
     noRoomForPlugs: m.hollowBoards && m.endPlugs && endPlugs.length < 2,
@@ -286,8 +293,8 @@ function buildOnePiece(api: ManifoldApi, project: Project, detail: number): Moul
   const half = fixed ? fixed.width / 2 : Math.max(wall.outer + t, well + least)
   // In a fixed box, spare depth goes into the plaster under the foot.
   const foot: Footprint = { halfWidth: half, zMin: -half, zMax: half, depth: fixed ? fixed.depth : top + t, squareEnds: false, outline: FACETS[m.blockShape].whole, shared: fixed !== null }
-  const { kit, poured, board, valve, reliefCuts } = pourOverFoot(api, m, { wall, recess, former: tmp(wallSolid(api, wall, recess, extend(aboveRim, 0, OVERCUT))), inner: [...recess, ...wall.inner, ...aboveRim], top, foot, floor: m.boxFloorThickness }, tmp)
-  const release = checkRelease(wall, 0)
+  const { kit, poured, board, valve, reliefCuts } = pourOverFoot(api, m, { wall, recess, former: tmp(wallSolid(api, wall, recess, extend(aboveRim, 0, OVERCUT))), inner: [...insideEdge(wall, recess), ...aboveRim], top, foot, floor: m.boxFloorThickness }, tmp)
+  const release = releaseOf(wall, 0)
   const wholeKit = withAmounts(kit, project, null, poured.volume())
   const solids: MouldSolids = {
     shape: wallSolid(api, wall, recess),
@@ -295,11 +302,14 @@ function buildOnePiece(api: ManifoldApi, project: Project, detail: number): Moul
     keys: null,
     plain: cup,
     release,
-    textured: wall.textured,
+    textured: wall.textured && !wall.body,
     sidesMatch: true,
-    draftAngle: release.leastDraft,
+    // A pot from a file is judged by how much of it is steep, not by its steepest facet.
+    draftAngle: wall.body ? null : release.leastDraft,
     seam: null,
     handled: false,
+    hasHandle: (wall.body?.handle ?? null) !== null,
+    hollowCut: false,
     boxNote,
     noRoomForAir: m.airRelease && !valve,
     noRoomForPlugs: false,
@@ -375,6 +385,16 @@ function baseWarnings(project: Project, { textured, release }: MouldSolids): str
   return bottom > STRAIGHT.most ? [`The pot is nearly straight for ${Math.round(bottom)} mm of the base, so it may stick there. Lower the seam, or give it a taper of at least ${STRAIGHT.taper}°.`] : []
 }
 
+/** What stops a mould letting go of a pot from a file, or printing without supports, and what would help. */
+function importWarnings(project: Project, { release, hollowCut, hasHandle }: MouldSolids): string[] {
+  const sided = sideCount(project.mouldType) > 0
+  return [
+    ...(release.locking ? ['This shape locks into the mould where it is shown in red. The Start tab says which kind of mould lets go of it.'] : release.straight ? [`About ${Math.round(release.straight)} mm of this shape runs straight along the way the mould comes off, so it may stick there. The Start tab says which kind of mould suits it best.`] : []),
+    ...(release.steepest > 45.05 && project.mouldType !== 'two-part' ? [`${hasHandle && sided ? 'The handle' : 'This shape'} overhangs by more than 45° as its ${sided ? 'side boards print' : 'board prints'}, so ${sided ? 'they' : 'it'} will need supports.`] : []),
+    ...(hollowCut ? ['The hollow under this foot comes too close to its edge for a round foot part, so the outer part of it has been filled in. Choose a base to keep all of it.'] : []),
+  ]
+}
+
 /** Builds the mould and returns plain arrays (for the worker, the views and the exports). */
 export function buildMould(api: ManifoldApi, project: Project, detail = 1): MouldResult {
   const solids = buildMouldSolids(api, project, detail)
@@ -384,7 +404,9 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     const sides = sideCount(project.mouldType)
     // A base's part of the pot isn't on the side boards.
     const plainOverhang = steepest(sides > 0 && solids.seam !== null ? aboveSeam(solids.plain, solids.seam) : solids.plain)
-    if (release.steepest > 45.05) {
+    const imported = project.potSource === 'import' && project.imported !== null
+    if (imported) warnings.push(...importWarnings(project, solids))
+    if (release.steepest > 45.05 && !imported) {
       const why = plainOverhang > 45 ? 'The cup spreads out steeply below its rim' : 'The texture has ledges steeper than 45°'
       if (project.mouldType === 'one-piece') warnings.push(`${why}, so its board will need supports.`)
       // What holds a half of the mould on is what overhangs on its board, and `seamWarnings` says so.
@@ -393,19 +415,19 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     }
     const { type, plainFoot, plainRim } = project.pot.texture
     const flat = cutsFlat(project.pot.texture)
-    if (sides > 0 && release.lockedSides.some((i) => i < sides)) {
+    if (sides > 0 && !imported && release.lockedSides.some((i) => i < sides)) {
       const pattern = type === 'waves' ? 'use fewer waves' : type === 'flutes' ? 'use fewer flutes' : 'make the pattern bigger'
       const more = { 'three-part': ' A four-part or five-part mould also lets go more easily.', 'four-part': ' A five-part mould also lets go more easily.', 'five-part': '' }[project.mouldType as 'three-part' | 'four-part' | 'five-part']
       warnings.push(`The texture locks into the mould near the seam. ${flat ? 'Use more faces' : `Lower the ${goesOutward(type) ? 'amplitude' : 'depth'}, ${pattern}`}, or widen the seam fade.${more}`)
     }
-    if (solids.draftAngle !== null) {
+    if (solids.draftAngle !== null && !imported) {
       const plainDraft = minDraft(solids.plain)
       const least = Math.max(0, solids.draftAngle).toFixed(1)
       if (plainDraft < -0.05) warnings.push("This shape gets narrower on the way up, so it won't lift out of a one-piece mould. Change to a three-part mould, or make it widen all the way to the rim.")
       else if (textured && solids.draftAngle < -0.05) warnings.push(`The texture stops this pot lifting out of a one-piece mould. Change to a three-part mould, or ${type === 'waves' || type === 'flutes' ? `set the foot and rim fades${plainFoot + plainRim > 0 ? ' and the smooth bands' : ''} to 0` : 'use upright waves or flutes'}.`)
       else if (solids.draftAngle < MIN_DRAFT - 0.05) warnings.push(`This ${textured ? 'texture leaves a taper of' : 'shape tapers by'} only ${least}° in places, so it may stick in a one-piece mould. Give it at least ${MIN_DRAFT}°, or change to a three-part mould.`)
     }
-    if (solids.seam !== null) warnings.push(...(sides > 0 ? baseWarnings : seamWarnings)(project, solids))
+    if (solids.seam !== null && !imported) warnings.push(...(sides > 0 ? baseWarnings : seamWarnings)(project, solids))
     if (sides > 0 && project.mould.footStyle === 'seam' && !hasBase(project)) warnings.push('The handle starts too close to the foot to leave room for a base under it, so the mould has an inset foot. Move its lower join up.')
     if (solids.footRingCut) warnings.push('The foot ring is too big for this foot, so it has been made smaller.')
     if (solids.footRingStraightened) warnings.push("The foot ring's curve widens on the way up, which would lock into the plaster, so it has been straightened there.")
@@ -439,7 +461,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
       check(`${p.name} plaster`, p.plaster)
       return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume(), bends: p.bends, hollow: p.grips !== undefined }
     })
-    return { shape: toArrays(solids.shape), cavity: toArrays(solids.cavity), parts, pieces, assembly, draftAngle: solids.draftAngle, seam: solids.seam, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, handled: solids.handled, warnings }
+    return { shape: toArrays(solids.shape), cavity: toArrays(solids.cavity), parts, pieces, assembly, draftAngle: solids.draftAngle, seam: solids.seam, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, handled: solids.handled, hasHandle: solids.hasHandle, imported, warnings }
   } finally {
     deleteSolids(solids)
   }

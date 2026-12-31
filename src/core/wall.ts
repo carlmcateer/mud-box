@@ -1,5 +1,6 @@
 import type { Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
+import { bodySolid, type ImportedBody } from './importedPot'
 import { aboveSeam } from './seam'
 import { minDraft, revolve, REVOLVE_SEGMENTS, steepest as steepestOf, type Profile } from './shape'
 import { busyHeights, fromSeam, hasTexture, rowSpacing, sideAngle, sideAt, stepsAround, textureOffset, type TexturedPot } from './textures'
@@ -24,6 +25,8 @@ export interface Wall {
   /** The largest radius anywhere, and at the rim. */
   outer: number
   rim: number
+  /** The real solid, when it is a pot from a file. The grid is then only what was measured from it, without a handle. */
+  body?: ImportedBody
   /** The pot looks the same turned from any side of the mould to the next, so all the sides are one piece. */
   sidesMatch: boolean
 }
@@ -121,6 +124,7 @@ export function makeWall(plain: Profile, t?: WallTexture, detail = 1): Wall {
 
 /** The solid with the wall as its side: `below` and `above` are round, and carry the outline on past the foot and the rim. */
 export function wallSolid(api: ManifoldApi, wall: Wall, below: Profile = [], above: Profile = []): Manifold {
+  if (wall.body) return bodySolid(api, { ...wall, body: wall.body }, below, above)
   if (!wall.textured) return revolve(api, [...below, ...wall.plain, ...above])
   const n = wall.around
   const plainRows = (profile: Profile) =>
@@ -166,6 +170,8 @@ export interface ReleaseCheck {
   /** Least outward slope on the way up, and the steepest ledge when it prints standing on its rim, degrees from upright. */
   leastDraft: number
   steepest: number
+  /** For a pot from a file: how much of it lies nearly along the pull and may stick, mm. 0 if too little to matter. */
+  straight?: number
 }
 
 /** A wall may face this far against the pull and still let go: rounding, and far less than the plastic's own layers. */

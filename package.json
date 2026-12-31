@@ -1,7 +1,7 @@
 {
   "name": "mud-box",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,8 +18,9 @@
     "@react-three/fiber": "^9.8.2",
     "fflate": "^0.8.4",
     "lucide-react": "^1.88.0",
-    "mediabunny": "^1.66.7",
     "manifold-3d": "^4.0.0",
+    "mediabunny": "^1.66.7",
+    "occt-import-js": "^0.0.23",
     "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -6,6 +6,7 @@ import { DropZone } from './ui/DropZone'
 import { saveEverything } from './ui/files'
 import { HelpLayer } from './ui/HelpCard'
 import { pieceLabel } from './ui/labels'
+import { ImportDialog } from './ui/ImportDialog'
 import { MouldView } from './ui/MouldView'
 import { ProfileEditor } from './ui/ProfileEditor'
 import { Sidebar } from './ui/Sidebar'
@@ -32,10 +33,10 @@ export default function App() {
   const view = useStore((s) => s.view)
   const bed = useStore((s) => s.printBed)
   // The name and the amounts of plaster are written on the walls. The guides don't shape anything, so changing them mustn't rebuild the mould.
-  const { mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, seamHeight, plaster } = project
+  const { mouldType, shrinkagePercent, potSource, pot, imported, shape, taperedCup, mould, seamHeight, plaster } = project
   const wanted = mould.amountsOnWalls ? boxName(project.name) : ''
   const name = useSettled(wanted, 500)
-  const geometry = useMemo(() => ({ name, mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, seamHeight, plaster, guides: [] }), [name, mouldType, shrinkagePercent, potSource, pot, shape, taperedCup, mould, seamHeight, plaster])
+  const geometry = useMemo(() => ({ name, mouldType, shrinkagePercent, potSource, pot, imported, shape, taperedCup, mould, seamHeight, plaster, guides: [] }), [name, mouldType, shrinkagePercent, potSource, pot, imported, shape, taperedCup, mould, seamHeight, plaster])
   const { result, busy: building, error } = useMould(geometry)
   // While a name is being typed, the walls still have the last one.
   const busy = building || name !== wanted
@@ -63,6 +64,7 @@ export default function App() {
         </main>
       </div>
       <DropZone />
+      <ImportDialog />
       <Welcome />
     </div>
   )

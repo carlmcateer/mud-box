@@ -55,6 +55,7 @@ The [full walk-through](https://carlmcateer.github.io/mud-box/docs/getting-start
 - **Boxes that come apart**: walls that click onto the board, strong clips, hollow side boards that you squeeze to free the plaster, and an air valve for a blow gun.
 - **Plaster and water** worked out for each pour, and written on the box with your design's name.
 - **Watch the whole job** with your own mould, from the box to the finished pot, and make a video of it to share.
+- **Import**: a pot from another program, as an STL or STEP file. Mud Box finds the simplest mould that lets it go.
 - **Bambu Studio plates**: one 3MF with every piece laid out. STL files work with any slicer.
 
 ![Playing the whole job step by step](docs/images/tour.steps.gif)
@@ -77,7 +78,7 @@ npm run dev        # http://localhost:5173
 | `npm run build` | Builds the app and the docs into `dist/` |
 | `npm run docs:dev` | Runs the docs on their own |
 
-The app is React and TypeScript, with [Manifold](https://github.com/elalish/manifold) for the solid shapes and three.js for the 3D views. Videos are encoded with [Mediabunny](https://mediabunny.dev) (MPL-2.0, unmodified, loaded only when a video is made). [CLAUDE.md](CLAUDE.md) explains how the code fits together, and [docs/plan.md](docs/plan.md) has the design notes.
+The app is React and TypeScript, with [Manifold](https://github.com/elalish/manifold) for the solid shapes and three.js for the 3D views. Videos are encoded with [Mediabunny](https://mediabunny.dev) (MPL-2.0, unmodified, loaded only when a video is made). STEP files are read with [occt-import-js](https://github.com/kovacsv/occt-import-js) and [Open CASCADE](https://dev.opencascade.org) (LGPL-2.1, unmodified, loaded only when a STEP file is opened). [CLAUDE.md](CLAUDE.md) explains how the code fits together, and [docs/plan.md](docs/plan.md) has the design notes.
 
 Pushing `main` publishes the [live site](https://carlmcateer.github.io/mud-box/). Pushing `preview` publishes the [preview](https://carlmcateer.github.io/mud-box/preview/), where new features go first.
 

@@ -2,7 +2,7 @@ import { Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openFile } from './files'
 
-/** Full-window drop target for saved designs. */
+/** Full-window drop target for saved designs and shapes from other programs. */
 export function DropZone() {
   const [over, setOver] = useState(false)
   const depth = useRef(0)
@@ -42,8 +42,8 @@ export function DropZone() {
     <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-accent/10 p-8 backdrop-blur-[1px]">
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-accent bg-panel/70 text-accent">
         <Upload size={36} />
-        <div className="text-lg font-semibold">Drop to open your design</div>
-        <div className="text-sm text-muted">.mudbox</div>
+        <div className="text-lg font-semibold">Drop to open</div>
+        <div className="text-sm text-muted">A .mudbox design, or an STL or STEP shape</div>
       </div>
     </div>
   )

@@ -56,12 +56,12 @@ export function ProfileEditor() {
   const project = useStore((s) => s.project)
   const { picked, pickedCurve, pickedStretch, pickedGuide, selectedAttractor, drafting } = useStore()
   const { pick, pickStretch, pickGuide, clearPicks, editCurve, deletePicked, addGuide, setGuide, removeGuide, selectAttractor, setAttractor, setSeamHeight } = useStore.getState()
-  const { mouldType, potSource, pot, shape, taperedCup, shrinkagePercent, mould, seamHeight, guides } = project
+  const { mouldType, potSource, pot, imported, shape, taperedCup, shrinkagePercent, mould, seamHeight, guides } = project
   const drawn = potSource === 'profile'
   const base = hasBase(project)
   const texture = useMemo(() => builtTexture(pot.texture, mouldType, base), [pot.texture, mouldType, base])
   const attractors = drawn ? texture.attractors : []
-  const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, shape, taperedCup }), [mouldType, potSource, pot, shape, taperedCup])
+  const outline = useMemo(() => firedOutline({ mouldType, potSource, pot, imported, shape, taperedCup }), [mouldType, potSource, pot, imported, shape, taperedCup])
   const scale = castScale(shrinkagePercent)
   const foot = outline.curve[0][0]
   /** How high the seam of a two-part mould or the top of a base is, where it goes back to, and the highest it may go. */
@@ -811,7 +811,7 @@ export function ProfileEditor() {
           view.show({ x: -foot * 0.06, y: -h * 0.72, w, h: h * 0.9 })
         } : null} />
       ) : (
-        <div className="pointer-events-none absolute bottom-2 left-1/2 w-max max-w-[88%] -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-1 text-center text-[11px] text-muted shadow-sm">A built-in cup. To drag its shape, press “Edit as a profile” in the Form tab.</div>
+        <div className="pointer-events-none absolute bottom-2 left-1/2 w-max max-w-[88%] -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-1 text-center text-[11px] text-muted shadow-sm">{imported && potSource === 'import' ? 'An imported shape, at its widest all round. Change it in the program it came from.' : 'A built-in cup. To drag its shape, press “Edit as a profile” in the Form tab.'}</div>
       )}
     </div>
   )

@@ -125,7 +125,7 @@ All three proposals above were accepted: upload only plus `.mudwire`, 2-part fir
 
 ### Changed since
 
-- **Design in the app.** Decision 1 is reversed: pots are designed in Mud Box, with a Form tab, a Texture tab and a Profile view adapted from Mud Wire. Loading STL, STEP and `.mudwire` files comes later.
+- **Design in the app.** Decision 1 is reversed: pots are designed in Mud Box, with a Form tab, a Texture tab and a Profile view adapted from Mud Wire. STL and STEP files came in 0.11.0; `.mudwire` files are still to come.
 - **Shrinkage** was planned for stage 2, after the first pour. It is in now, at 12% for new designs, and still to be tested.
 - **Four- and five-part moulds** have three or four matching sides and a foot. Each side is cast in a V-shaped board, with the walls and clips a three-part mould uses. Still to be tested with a real pour.
 - **3MF export** (from stage 5) is in, as a Bambu Studio project with the pieces laid out on plates.
@@ -145,3 +145,4 @@ All three proposals above were accepted: upload only plus `.mudwire`, 2-part fir
 - **Plaster amounts** (from stage 4) are in: 70 : 100 water to plaster by weight, 10% extra, plaster at 2.7 g/cm³. They are raised letters on the walls, or a slide-in label for a fixed box, so that its walls still fit every design. The letter size and the label's 0.2 mm gap are guesses, still to be printed.
 - **Name on the box** (24 December 2026): the design's name is written above the amounts. Still to be printed.
 - **PDF guide**: made in the browser, in our own words, with pictures from the step-by-step animation.
+- **STL and STEP import, with a suggested mould** (0.11.0, 31 December 2026, asked for by the user before a slip-cast result). Pots with a level opening and one flat foot; not solid figures, separate feet or pouring lips. The simplest mould that works is set on import, and drawn pots get the same verdicts without being changed. Half of an imported handle is part of its side board, which needs supports: a loose half handle needs a flat back and a known section. All of these are guesses, still to be printed and poured: a trapped strip under 0.15 mm wide is ignored; 10 mm of flat side or 8 mm of straight rim may stick; two sides that differ by less than 0.12 mm share one board; a rounded rim is squared off over up to 6 mm. To look at in the first print: how well supports come off under a handle, and whether the board of a square or oval pot still flexes, since the hollow in its back stays round and the shell is thicker there.
