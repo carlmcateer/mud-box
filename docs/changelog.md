@@ -2,6 +2,13 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.15.0 · 1 January 2027 {#v0-15-0}
+
+- **Pry bars, if you want them.** Two bars with long, rounded handles, one for each hand. They go into the slots in the back of a side board in place of
+  the clips, and give you more leverage. The key on the other end spreads the walls. See [Pry bars](./parts#pry-bars).
+- **One pair fits every mould with slots**, whatever its size and settings, so you only print them once. Turn them on with **Pry bars** in the **Parts** tab.
+- There is **nothing to print again**: no other piece has changed, and the clips still do both jobs.
+
 ## 0.14.0 · 1 January 2027 {#v0-14-0}
 
 - **Flex the side boards with the clips.** A trimmed board of a four- or five-part mould has two slots in its back. Push the grip of a clip into each and

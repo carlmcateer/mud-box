@@ -289,6 +289,8 @@ export interface MouldSettings {
   trimBoards: boolean
   /** In place of finger grips, a trimmed hollow board has a slot in each of its halves for the grip of a clip, to lever it by, and most of its back is open. */
   clipSlots: boolean
+  /** A pair of pry bars to print for those slots, and for the walls. The same pair does for every mould. */
+  pryBars: boolean
   /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
   edgeChamfer: number
   /** Extra plaster above the chamfer, in a straight collar, to sand back flat. */
@@ -362,7 +364,7 @@ export interface MouldPartResult {
   slots: [number, number, number][]
 }
 
-export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'well-plug' | 'cup-handle' | 'label'
+export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'well-plug' | 'cup-handle' | 'label' | 'pry-bar'
 
 /** One printable PLA piece. */
 export interface PieceResult {

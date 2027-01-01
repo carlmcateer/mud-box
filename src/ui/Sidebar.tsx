@@ -932,11 +932,13 @@ function PartsTab() {
             <>
               <Check label="Trim the boards" help="parts.trim" checked={mould.trimBoards} onChange={(trimBoards) => setMould({ trimBoards })} />
               {trimmed && mould.hollowBoards && <Check label="Slots for the clips" help="parts.clipSlots" checked={mould.clipSlots} onChange={(clipSlots) => setMould({ clipSlots })} />}
+              {trimmed && mould.hollowBoards && mould.clipSlots && <Check label="Pry bars" help="parts.pryBars" checked={mould.pryBars} onChange={(pryBars) => setMould({ pryBars })} />}
+              {trimmed && mould.hollowBoards && mould.clipSlots && mould.pryBars && <Hint>Adds two to the pieces. They fit every mould with slots, so print them once, then untick this.</Hint>}
               {mould.trimBoards && mould.boxSize !== 'fit' && <Hint>Not in a fixed box size, whose walls have to fit every design.</Hint>}
               {mould.trimBoards && mould.boxSize === 'fit' && mould.hollowBoards && mould.endPlugs && <Hint>Not with end plugs, which need the full height.</Hint>}
             </>
           )}
-          <Hint>{trimmed && mould.hollowBoards && mould.clipSlots ? 'Push the grip of a clip into each slot in the back of a side board, and squeeze the two clips together. A pot with no room for slots has finger grips.' : mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
+          <Hint>{trimmed && mould.hollowBoards && mould.clipSlots ? 'Push the grip of a clip, or a pry bar, into each slot in the back of a side board, and push the two together. A pot with no room for slots has finger grips.' : mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
         </Section>
       )}
       {(!sides || !mould.hollowBoards || baseCuts) && <Section title="Relief cuts" icon={<Scissors size={15} />} help="parts.relief">

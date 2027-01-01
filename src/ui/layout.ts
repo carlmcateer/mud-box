@@ -18,6 +18,7 @@ export const COLORS: Record<PieceKind | 'plaster' | 'shape' | 'paleShape' | 'loc
   'well-plug': '#5fae8b',
   'cup-handle': '#9a7fd1',
   label: '#f2c14e',
+  'pry-bar': '#d9534f',
   shape: '#c2410c',
   /** The pot when part of it locks into the plaster, pale so that the red parts show. */
   paleShape: '#e3bfa2',

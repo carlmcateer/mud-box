@@ -169,6 +169,19 @@ The clips from the sides or from the foot both fit. They are levers, so a small 
 A pot whose board has no room for slots has finger grips. Turn off **Slots for the clips** in **Parts** to have them anyway. Then the board can't be
 trimmed quite as far, and its back stays closed, so it takes more plastic. Print the side boards, their walls and their clips again when you change it.
 
+### Pry bars {#pry-bars}
+
+Tick **Pry bars** under **Slots for the clips** to add two bars to the pieces. They do the same two jobs as the clips, with a longer handle that is
+rounded to fit your palm:
+
+- **The flat blade** goes into a [slot](#clip-slots) in the back of a side board, one bar on each side, with the **flat sides facing each other**. Take one in
+  each hand and push them together. Stop when the gap in the strips at each end of the board has closed: longer handles make it easier to push too far.
+- **The key** on the other end goes into the slots in the seams, to [spread the walls](./pouring-and-casting#release). In a slot near the bench, turn the bar so that its
+  round side goes up, or its end will touch the bench.
+
+Nothing in your design or its settings changes them, so **one pair fits every mould that has slots**. Print them once, then untick the box. They print flat, with no
+supports, and weigh about 13 g each. They are levers, so give them four walls in your slicer if you can.
+
 ### Shell thickness {#shell-thickness}
 
 *Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster. Both ends are at

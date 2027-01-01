@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Cast } from '../core/piece'
 import { bandsOver, hull } from '../core/bands'
 import { CLIP, PRY, RAIL } from '../core/defaults'
+import { PRY_BAR_LENGTH } from '../core/pryBar'
 import type { MeshArrays, MouldResult, PartName, PieceKind } from '../core/types'
 import { COLORS, explode } from './layout'
 
@@ -237,6 +238,8 @@ interface Box {
   pieces: { kind: PieceKind; mesh: MeshArrays; side: number; end: number }[]
   /** The clip at each end with its key in the pry slot, turned `degrees`, for one of its pieces where it stands on the bench. */
   key: (end: number, degrees: number) => Pose
+  /** A pry bar with its key there instead, if there are any. */
+  barKey: ((end: number, degrees: number) => Pose) | null
   /** The middle of each clip as it stands on the bench, by end. */
   clipMiddle: (end: number) => Vector3
   /** y of the walls' rails at the two seams: the front one, then the back. */
@@ -253,8 +256,16 @@ interface Box {
   hasPlug: boolean
   /** The strips of a board that bends, between its relief cuts or on each side of the top of a hollow shell. */
   strips: Strip[]
-  /** The clips that lever the board, in the slots in its back: the parts of each, which strip it turns with, and where it stands. */
-  levers: { kind: PieceKind; mesh: MeshArrays; strip: number; pose: Pose }[]
+  /** The clips or pry bars that lever the board, in the slots in its back: the parts of each, which strip it turns with, and where it stands. */
+  levers: Lever[]
+}
+
+/** A part of a clip, or a pry bar, in a slot: which strip of the board it turns with, and where it stands. */
+interface Lever {
+  kind: PieceKind
+  mesh: MeshArrays
+  strip: number
+  pose: Pose
 }
 
 /** What the sides stand on, or close round. */
@@ -299,11 +310,12 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     return { part, q, qPlaster, pieces, board, block, all, outer, plaster: boundsOf(part.plaster, qPlaster) }
   })
   const slide = 42
+  const bar = result.pieces.find((x) => x.kind === 'pry-bar')?.print
   const cell = [Math.max(...flat.map((f) => f.outer.max.x - f.outer.min.x)) + 2 * slide + 12, Math.max(...flat.map((f) => f.outer.max.y - f.outer.min.y)) + 40]
   const columns = flat.length <= 3 ? flat.length : Math.ceil(flat.length / 2)
   const rows = Math.ceil(flat.length / columns)
   // Room between two rows for a clip with its key in a seam.
-  if (rows > 1) cell[1] += 24
+  if (rows > 1) cell[1] += bar ? 24 + PRY_BAR_LENGTH - CLIP.gripWidth - PRY.keyLength : 24
   const boxes: Box[] = flat.map((f, i) => {
     const row = Math.floor(i / columns)
     const inRow = Math.min(columns, flat.length - row * columns)
@@ -368,11 +380,16 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
         return { pose: then(turn, home), cuts: [...(k > 0 ? [side(k - 1, 1)] : []), ...(k < at.length ? [side(k, -1)] : [])] }
       })
     })()
-    /** A clip with the plain end of its grip up in each slot, its key pointing down and its jaw lying along the board. */
-    const levers = f.part.slots.flatMap(([sx, sy, sz]) => {
+    /** A clip with the plain end of its grip up in each slot, its key pointing down and its jaw lying along the board; or a pry bar. */
+    const levers = f.part.slots.flatMap(([sx, sy, sz]): Lever[] => {
       const slot = new Vector3(sx, sy, sz).applyQuaternion(f.q).add(p)
       const strip = slot.x > x ? 1 : 0
       const end = strip ? 1 : -1
+      if (bar) {
+        // Its flat side faces the other bar, so the round one is where you push.
+        const q = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(Z.clone().negate(), Y.clone().multiplyScalar(end), new Vector3(end, 0, 0)))
+        return [{ kind: 'pry-bar', mesh: bar, strip, pose: { q, p: slot.clone().sub(new Vector3(-PRY_BAR_LENGTH / 2, 0, CLIP.gripThickness / 2).applyQuaternion(q)) } }]
+      }
       const handle = onBench(['handle'], end)
       const way = handle.max.x - x > x - handle.min.x ? 1 : -1
       const plain = new Vector3(way > 0 ? handle.min.x : handle.max.x, (handle.min.y + handle.max.y) / 2, handle.max.z - CLIP.gripHeight / 2)
@@ -397,6 +414,14 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
         // Both lean to the left, so that neither hides its seam from where the camera starts.
         const turn = turned(into, end * degrees).multiply(over)
         return { q: turn.clone().multiply(f.q), p: p.clone().sub(tip).applyQuaternion(turn).add(slot) }
+      },
+      barKey: !bar ? null : (end, degrees) => {
+        const { into, slot } = keys[end]
+        const points = new Vector3(PRY.keyLength, 0, (PRY.keyTip - PRY.keyRoot) / 2).normalize()
+        const from = new Matrix4().makeBasis(points, Y, points.clone().cross(Y))
+        const over = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(into, Z, into.clone().cross(Z)).multiply(from.transpose()))
+        const q = turned(into, end * degrees).multiply(over)
+        return { q, p: slot.clone().sub(new Vector3(PRY_BAR_LENGTH / 2, 0, PRY.keyTip / 2).applyQuaternion(q)) }
       },
       clipMiddle: (end) => middles[end],
       seams: [walls.min.y, walls.max.y],
@@ -425,7 +450,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const sideZ = plasterBounds.filter((_, i) => !isUnder(result.parts[i].name))
   const [sideLow, sideHigh] = [Math.min(...sideZ.map((b) => b.min.z)) + lift, Math.max(...sideZ.map((b) => b.max.z)) + lift]
   /** How high the boxes are lifted to take their boards off. */
-  const RISE = air ? 112 : 85
+  const RISE = air ? 112 : bar && levered ? 130 : 85
   const caught = (name: PartName) => result.lockedParts.includes(name)
 
   // --- The steps.
@@ -435,9 +460,9 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ['set', 'Let it set', 1.5],
     ...(twoPart ? [['well', 'Pull the reservoir plug out of the top half', 3] as [StepId, string, number]] : []),
     ['unclip', 'Pull the clips up', 2],
-    ['pry', 'Part the walls with the key on each clip', 9],
+    ['pry', `Part the walls with the key on each ${bar ? 'pry bar' : 'clip'}`, 9],
     ['strip', 'Pull the walls off', 2.5],
-    ...(flexes ? [['flex', levered ? 'Flex the boards: push a clip into each slot, and squeeze' : result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
+    ...(flexes ? [['flex', levered ? `Flex the boards: push a ${bar ? 'pry bar' : 'clip'} into each slot, and squeeze` : result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
     ['lift', result.handled ? 'Lift the plaster off its board, then take out the half handles' : !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : twoPart ? 'Lift the plaster off, with air under the foot' : 'Lift the plaster off, with air under the foot', air || result.handled ? 6 : 4],
     ['sand', twoPart ? 'Rasp both halves flat, then let them dry' : 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : twoPart ? 'Close the mould: the top half goes on the bottom' : 'Close the mould', onePiece ? 3 : base ? 6.5 : 5],
@@ -551,7 +576,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const nearest = boxes.reduce((best, b) => (b.seams[0] < best.seams[0] - 1 && rows > 1 ? b : Math.abs(b.block.min.x + b.block.max.x) < Math.abs(best.block.min.x + best.block.max.x) - 1 && b.block.min.y < best.block.max.y ? b : best))
   const [prySeam, pryBehind] = nearest.seams.map((y, i): Frame => ({ center: [(nearest.block.min.x + nearest.block.max.x) / 2, y, nearest.block.max.z + 8 * i], width: 125 + 30 * i, height: 110 + 25 * i }))
   /** The front of the same box, held up off the bench, where the ends of the relief cuts show. */
-  const flexFrame: Frame = { center: [(nearest.block.min.x + nearest.block.max.x) / 2, nearest.block.min.y, RISE + nearest.block.min.z + (levered ? -12 : 14)], width: levered ? 200 : 175, height: levered ? 155 : 105 }
+  const flexFrame: Frame = { center: [(nearest.block.min.x + nearest.block.max.x) / 2, nearest.block.min.y, RISE + nearest.block.min.z + (bar && levered ? -35 : levered ? -12 : 14)], width: bar && levered ? 260 : levered ? 200 : 175, height: bar && levered ? 205 : levered ? 155 : 105 }
   const blend = (a: Frame, b: Frame, u: number): Frame => ({ center: [0, 1, 2].map((i) => mix(a.center[i], b.center[i], u)) as Frame['center'], width: mix(a.width, b.width, u), height: mix(a.height, b.height, u) })
 
   /** How far up out of the bottom half the pot has to go, and the top half off the pot. */
@@ -639,12 +664,17 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
           const apart = x.kind === 'handle' ? 45 * (1 - span(box, 0.42, 0.62)) : 0
           const { over, degrees, back, gone } = x.end < 0 ? front : behind
           let pose = along(b.bench, [0, 0, down + apart])
-          if (over > 0) {
+          if (over > 0 && !b.barKey) {
             const middle = b.clipMiddle(x.end).clone().sub(b.bench.p).applyQuaternion(b.bench.q.clone().invert())
             pose = between(pose, along(b.key(x.end, degrees), [0, x.end * back, 0]), middle, over, 25)
           }
-          add(key, x.mesh, pose, COLORS[x.kind], Math.min(1 - gone, span(box, 0.02, 0.1)), x.kind, b.name)
+          add(key, x.mesh, pose, COLORS[x.kind], Math.min(1 - (b.barKey ? span(over, 0, 0.4) : gone), span(box, 0.02, 0.1)), x.kind, b.name)
         }
+      }
+      // Pry bars do the clips' other job once those are put down.
+      if (bar && b.barKey) for (const end of [-1, 1]) {
+        const { over, degrees, back, gone } = end < 0 ? front : behind
+        add(`${b.name}-pry-bar-${end}`, bar, along(b.barKey(end, degrees), [0, end * (back + 10 * (1 - over)), 0]), COLORS['pry-bar'], Math.min(span(over, 0.3, 0.7), 1 - gone), 'pry-bar', b.name)
       }
       // Wet plaster rises in the box. Later the raised collar is sanded down to the chamfer.
       const level = mix(b.block.min.z - 0.5, b.block.max.z + 0.05, Math.min(1, Math.max(0, (pour - 0.19) / 0.73)))

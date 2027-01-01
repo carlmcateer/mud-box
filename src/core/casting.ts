@@ -4,6 +4,7 @@ import { AIR, CLIP, LABEL, LETTERS, PRY, RAIL, SEAL, SEAM, SEAT, SNAP } from './
 import { revolve, REVOLVE_SEGMENTS, type Profile } from './shape'
 import { fitLetters, letterSolids, type Face } from './lettering'
 import type { boxWords } from './plaster'
+import { pryKey } from './pryBar'
 import type { BlockShape, MouldSettings } from './types'
 
 /** How far cutting tools reach past a face they must cut through, so no two faces are coplanar. */
@@ -604,15 +605,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const grip = tmp(Manifold.difference([bar, ...[-1, 1].map((s) => tmp(finger.translate([s * CLIP.grooveAt, jawTop + CLIP.grooveDepth - fingerRadius, 0])))]))
   // The key for the pry slots, on one end of the grip: a wedge lying on the bed, flared where it joins.
   const keyMid = jawTop + CLIP.gripHeight / 2
-  const kw = PRY.keyWidth / 2
-  const keyAt = (x: number, half: number, thick: number) => [-half, half].flatMap((y): Vec3[] => [[x, keyMid + y, spineIn], [x, keyMid + y, spineIn + thick]])
-  const keyThick = (out: number) => PRY.keyRoot + ((PRY.keyTip - PRY.keyRoot) * out) / PRY.keyLength
-  const key = tmp(
-    Manifold.union([
-      loft(keyAt(gw - 4, kw, PRY.keyRoot), keyAt(gw, kw, PRY.keyRoot), keyAt(gw + PRY.keyLength - 1, kw, keyThick(PRY.keyLength - 1)), keyAt(gw + PRY.keyLength, kw - 1, PRY.keyTip)),
-      loft(keyAt(gw - 4, kw + 1, PRY.keyRoot), keyAt(gw, kw + 1, PRY.keyRoot), keyAt(gw + 0.9, kw - 0.5, keyThick(1))),
-    ]),
-  )
+  const key = tmp(Manifold.union(pryKey(gw, (x, half, thick) => [-half, half].flatMap((y): Vec3[] => [[x, keyMid + y, spineIn], [x, keyMid + y, spineIn + thick]])).map((rings) => loft(...rings))))
   const handle = tmp(Manifold.difference([tmp(Manifold.union([flat(poly(outline), spineIn, spineOut), grip, key])), prongSlot, slotEnd]))
 
   /** Onto the rail on the high-z side, and the one on the low-z side. */

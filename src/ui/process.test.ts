@@ -55,7 +55,7 @@ const lowest = (a: Actor, as = placed) => {
   free(m)
   return z
 }
-type More = { airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean }
+type More = { pryBars?: boolean; airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean }
 /** Each mould is built once, however many tests look at it: more than half of this file's time was building the same few again. Don't change what it gives you. */
 const made = new Map<string, ReturnType<typeof build>>()
 function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: More = {}) {
@@ -66,7 +66,7 @@ function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: More
 function build(mouldType: MouldType, footStyle: FootStyle, more: More) {
   const d = defaultProject()
   const pot = { ...d.pot, handle: { ...d.pot.handle, enabled: !!more.handle }, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
-  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, airRelease: more.airRelease ?? (mouldType === 'one-piece' || mouldType === 'two-part'), ...(mouldType === 'two-part' ? { reliefCutCount: 0 } : {}) } })
+  const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, pryBars: more.pryBars ?? false, airRelease: more.airRelease ?? (mouldType === 'one-piece' || mouldType === 'two-part'), ...(mouldType === 'two-part' ? { reliefCutCount: 0 } : {}) } })
   const result = buildMould(api, project)
   const cast = castPiece(api, project, 5, 2, result.cavity)
   return { result, cast, process: processLayout(result, cast, footStyle === 'inset') }
@@ -420,4 +420,44 @@ describe('end plugs, step by step', () => {
     }
     expect(plugs(/^Flex/, 0.31).every((a) => a.opacity === 0)).toBe(true)
   })
+})
+
+describe('pry bars, step by step', () => {
+  it.each(['five-part', 'four-part'] as const)('do both jobs in place of the clips, and clear everything: %s', (kind) => {
+    const { result, process } = make(kind, 'inset', { pryBars: true })
+    const now = (label: RegExp, u: number) => moment(process, label, u)
+    expect(process.steps.find((s) => s.id === 'pry')!.label).toContain('pry bar')
+    expect(process.steps.find((s) => s.id === 'flex')!.label).toContain('pry bar')
+    const names = result.parts.map((p) => p.name)
+    for (const u of [0.18, 0.25, 0.3, 0.43, 0.47, 0.6, 0.68, 0.86, 0.95]) {
+      const at = now(/^Part the walls/, u)
+      // The clips are put down before a bar comes near.
+      expect(at.actors.filter((a) => a.key.includes('lever')).every((a) => a.opacity === 0)).toBe(true)
+      const walls = at.actors.filter((a) => ['wall', 'plaster', 'board'].includes(a.what) && a.opacity > 0.05).map((a) => ({ a, m: placed(a) }))
+      for (const bar of seen(at, 'pry-bar').filter((a) => a.opacity > 0.05)) {
+        const m = placed(bar)
+        expect(m.boundingBox().min[2]).toBeGreaterThan(0)
+        for (const w of walls) if (w.a.what === 'wall' || w.a.part !== bar.part) expect(shared(m, w.m), `${bar.key} in ${w.a.key} at ${u}`).toBeLessThan(0.5)
+      }
+    }
+    for (const name of names) expect(seen(now(/^Part the walls/, 0.43), 'pry-bar', name)).not.toHaveLength(0)
+    for (const u of [0.315, 0.5, 0.78]) {
+      const at = now(/^Flex/, u)
+      const bars = seen(at, 'pry-bar', 'side-a')
+      expect(bars.map((a) => a.opacity)).toEqual([1, 1])
+      const [l, r] = bars.map(placed)
+      expect(shared(l, r)).toBe(0)
+      for (const m of [l, r]) {
+        expect(m.boundingBox().min[2]).toBeGreaterThan(0)
+        for (const board of at.actors.filter((a) => a.part === 'side-a' && a.what === 'board' && a.opacity > 0).map(trimmed)) expect(shared(m, board), `at ${u}`).toBeLessThan(0.5)
+      }
+    }
+    // Nothing jumps, and they are gone once the board is off.
+    const middle = (a: Actor) => a.position
+    for (let i = 1; i <= 400; i++) {
+      const [a, b] = [process.at((i - 1) / 400), process.at(i / 400)].map((x) => x.actors.filter((q) => q.what === 'pry-bar'))
+      a.forEach((x, k) => x.opacity > 0.05 && b[k].opacity > 0.05 && expect(middle(x).distanceTo(middle(b[k])), `${x.key} at ${i / 400}`).toBeLessThan(32))
+    }
+    expect(seen(now(/^Lift/, 0.99), 'pry-bar')).toEqual([])
+  }, 60_000)
 })

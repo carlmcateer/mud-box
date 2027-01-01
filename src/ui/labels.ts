@@ -49,6 +49,7 @@ const PIECE_LABEL: Record<string, string> = {
   'half-wall': 'Wall',
   'half-clip-jaw': 'Clip jaw',
   'half-clip-handle': 'Clip handle',
+  'pry-bar': 'Pry bar',
 }
 export const pieceLabel = (name: string) => PIECE_LABEL[name] ?? name
 /** A piece's name on one or two lines, split where the longer line is shortest, so that names side by side don't run together. */

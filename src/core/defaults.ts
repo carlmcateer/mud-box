@@ -55,6 +55,7 @@ export function defaultMould(mouldType: MouldType = 'three-part', footStyle: Foo
     trimBoards: true,
     // The same: the user's idea, for more leverage than fingers have and less plastic.
     clipSlots: true,
+    pryBars: false,
     edgeChamfer: 5,
     sandingAllowance: 5,
     galleryHeight: 15,
@@ -455,6 +456,13 @@ export const TRIM = { step: 0.5, under: 0.5, fingers: 60, least: 2 }
 export const CLIP_SLOT = { deep: [18, 16, 14], gap: 0.3, wall: 3, skin: 3, lead: 1, strip: 10, between: 6 }
 
 /**
+ * The pry bar, mm: a longer, rounder clip's grip, one for each hand. The `blade` is as long as the deepest slot, and the same section
+ * as a clip's grip; the key at the other end is a clip's. `shape` is the handle, as how far along it, how wide and how thick. It is no
+ * wider than what fits over the bench when its key is in the lower pry slot, whichever way it is turned.
+ */
+export const PRY_BAR = { blade: 18, handle: 100, step: 2.5, around: 36, shape: [[0, 24, 8], [32, 26, 16], [68, 26, 16], [97, 20, 9], [100, 16, 7]] as [number, number, number][] }
+
+/**
  * The plugs for the ends of a hollow side board, mm. Each goes `depth` in and fits the shell's mouth and the two bars, with
  * the board's own clearance. The `bevel` round its outer edge clears any bits of brim ear left inside the rim. It is
  * pulled out by a `web` between two pockets, each `pocket` wide, that leave a `skin` all round. A mouth smaller than
@@ -725,6 +733,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     // A design saved without it may have been printed, and walls of another height wouldn't fit its boards.
     trimBoards: bool(m.trimBoards, m.keyRadius === undefined && d.trimBoards),
     clipSlots: bool(m.clipSlots, m.keyRadius === undefined && d.clipSlots),
+    pryBars: bool(m.pryBars, d.pryBars),
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset }, mouldType)),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),

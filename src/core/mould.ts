@@ -9,6 +9,7 @@ import { cutsFlat, goesOutward } from './textures'
 import { baseBlock, baseKeys, buildBase, topReach } from './base'
 import { castPot, castScale, firedOutline, hasBase, recessDepth, seamOf } from './pot'
 import { airRadius, INSIDE_DOWN, insetPiece, insideEdge, AS_CAST, keyGeometry, KEY_SEGMENTS, onBed, ON_RIM, pickBox, placeInCup, pour, pourOverFoot, printBoard, printKit, printPlug, reliefCutPositions, roundOutside, UPRIGHT, withAmounts, withEars, type Kit, type MouldSolids, type PourSolids } from './pours'
+import { pryBar } from './pryBar'
 import { aboveSeam, catches, clampSeam, freeTo, holdsOn, restingSeam, STRAIGHT, straightIn } from './seam'
 import { extend, extendWell, footDisc, footPlug, maxRadius, minDraft, revolve, steepest, withGallery, type Profile } from './shape'
 import { buildTwoPart } from './twoPart'
@@ -289,7 +290,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
       }),
       pour(lowKit, lower.foot, lower.poured, { name: lower.name, board: lower.board, floorThickness: lower.floor, plug: lower.valve?.plug ?? null, endPlugs: [], cupHandle: null, reliefCuts: lower.cuts, bends: lower.cuts, toCup: lower.toCup }),
     ],
-    print: [...(sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor, 0, lift), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor, shift > 0 ? axisOf(i) : 0, lift))), ...cast.flatMap(({ cupHandle }, i): MouldSolids['print'] => (cupHandle ? [{ name: `${SIDE_NAMES[i]}-handle`, kind: 'cup-handle', count: 1, solid: withEars(api, m, onBed(cupHandle, UPRIGHT), roundOutside) }] : [])), ...endPlugs.map(({ end, solid }): MouldSolids['print'][number] => ({ name: `side-${end}-plug`, kind: 'end-plug', count, solid: onBed(solid, end === 'rim' ? AS_CAST : INSIDE_DOWN) })), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, lower.name, lower.board), ...printPlug(lower.name, lower.valve?.plug ?? null), ...printKit(api, m, lowKit, lower.name, 1)],
+    print: [...(sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor, 0, lift), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor, shift > 0 ? axisOf(i) : 0, lift))), ...cast.flatMap(({ cupHandle }, i): MouldSolids['print'] => (cupHandle ? [{ name: `${SIDE_NAMES[i]}-handle`, kind: 'cup-handle', count: 1, solid: withEars(api, m, onBed(cupHandle, UPRIGHT), roundOutside) }] : [])), ...endPlugs.map(({ end, solid }): MouldSolids['print'][number] => ({ name: `side-${end}-plug`, kind: 'end-plug', count, solid: onBed(solid, end === 'rim' ? AS_CAST : INSIDE_DOWN) })), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, lower.name, lower.board), ...printPlug(lower.name, lower.valve?.plug ?? null), ...printKit(api, m, lowKit, lower.name, 1), ...(slots && m.pryBars ? [{ name: 'pry-bar', kind: 'pry-bar' as const, count: 2, solid: pryBar(api) }] : [])],
   }
   s.free()
   return solids

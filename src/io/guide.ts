@@ -222,6 +222,7 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   const label = result.pieces.some((p) => p.kind === 'label')
   const endPlugs = result.pieces.some((p) => p.kind === 'end-plug')
   const handled = result.handled
+  const bars = result.pieces.some((p) => p.kind === 'pry-bar')
   const { each, total } = mixes(result.parts, settings)
   const weight = (g: number) => formatWeight(g, units)
   const most = Math.max(...each.map((x) => x.mix.water))
@@ -307,10 +308,10 @@ export async function makeGuide(project: Project, result: MouldResult, pictures:
   s.steps([
     ...(twoPart ? ['Pull out the reservoir plug.|Pull it straight up out of the top half, before you touch the walls. Don’t twist it.'] : []),
     'Pull the clips up.|Use both hands on the handle.',
-    'Spread the walls.|Push the key on the end of a clip handle into the slots in each seam and turn it gently.',
+    `Spread the walls.|Push the key on the end of a ${bars ? 'pry bar' : 'clip handle'} into the slots in each seam and turn it gently.`,
     'Pull the walls off sideways.|They hook over the bevelled edge of the plaster, so they won’t lift.',
     ...(endPlugs ? ['Take the end plugs out.|Pinch the web in the middle of each one and pull it straight out. The boards can’t flex until you do.'] : []),
-    `Lift the plaster off its board.|${twoPart ? `For the top half, turn it over and push the shape and its board out with your thumbs, through the opening the plug left. ${air ? 'If the bottom half grips, use the air valve.' : 'If the bottom half grips, tap the board and ease it off a little at a time.'}` : result.parts.some((p) => p.slots.length > 0) ? 'Turn it over. Push the plain end of a clip’s grip into each slot in the back of a side board, and gently squeeze the two clips together until the gap closes.' : !onePiece && mould.hollowBoards ? 'Turn it over, put your fingers in the holes in the back of a side board, and squeeze the two bars together.' : mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
+    `Lift the plaster off its board.|${twoPart ? `For the top half, turn it over and push the shape and its board out with your thumbs, through the opening the plug left. ${air ? 'If the bottom half grips, use the air valve.' : 'If the bottom half grips, tap the board and ease it off a little at a time.'}` : result.parts.some((p) => p.slots.length > 0) ? `Turn it over. Push ${bars ? 'the blade of a pry bar' : 'the plain end of a clip’s grip'} into each slot in the back of a side board, and gently push the two ${bars ? 'bars' : 'clips'} together until the gap closes.` : !onePiece && mould.hollowBoards ? 'Turn it over, put your fingers in the holes in the back of a side board, and squeeze the two bars together.' : mould.reliefCutCount > 0 ? 'If it grips, flex the board along the cuts in its back.' : air ? 'If it grips, use the air valve.' : 'If it grips, tap the board and ease it off a little at a time.'}`,
     ...(handled ? ['Take out the half handles.|They stay in the plaster when the boards come off. Lift each one straight out by its base. Don’t twist it.'] : []),
     `Sand the back flat.|Take the raised part down to the edge of the bevel${onePiece ? '' : ' on every piece'}. Round any sharp edges a little, but not where the plaster meets the pot.`,
     'Let it dry.|Stand it on edge with air all round it for several days, until it stops getting lighter. Don’t use strong heat, which weakens plaster. A damp mould won’t draw water out of the slip.',
