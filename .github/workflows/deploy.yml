@@ -32,8 +32,10 @@ jobs:
           if [ -n "$preview" ] && [ "$preview" != "$GITHUB_SHA" ]; then commits="[\"$GITHUB_SHA\",\"$preview\"]"; else commits="[\"$GITHUB_SHA\"]"; fi
           echo "commits=$commits" >> "$GITHUB_OUTPUT"
 
-  # Every test, in parts that run at the same time. A file runs on one core, so the slowest one, mould.test.ts, is split by
-  # the names of its tests: its last part is whatever the first two leave, so a new test always runs somewhere.
+  # Every test, in parts that run at the same time and take about as long as each other (two minutes). A file runs on one core,
+  # so the slowest are split by the names of their tests. `mould 4`, `steps 2` and `others` take whatever the rest leave, so a
+  # new test always runs somewhere. A file named in a part must also be excluded from `others`. Keep to about ten parts:
+  # GitHub runs 20 jobs at once, and main and preview each have a set.
   test:
     needs: plan
     runs-on: ubuntu-latest
@@ -43,12 +45,15 @@ jobs:
         commit: ${{ fromJSON(needs.plan.outputs.commits) }}
         part:
           - { name: mould 1, args: "src/core/mould.test.ts -t '^buildMould'" }
-          - { name: mould 2, args: "src/core/mould.test.ts -t '^PLA pieces'" }
-          - { name: mould 3, args: "src/core/mould.test.ts -t '^(?!buildMould|PLA pieces)'" }
-          - { name: others 1, args: "--exclude src/core/mould.test.ts --shard=1/4" }
-          - { name: others 2, args: "--exclude src/core/mould.test.ts --shard=2/4" }
-          - { name: others 3, args: "--exclude src/core/mould.test.ts --shard=3/4" }
-          - { name: others 4, args: "--exclude src/core/mould.test.ts --shard=4/4" }
+          - { name: mould 2, args: "src/core/mould.test.ts -t '^(PLA pieces, one-piece|the number of relief cuts)'" }
+          - { name: mould 3, args: "src/core/mould.test.ts -t '^(fixed box sizes|brim ears)'" }
+          - { name: mould 4, args: "src/core/mould.test.ts -t '^(?!buildMould|PLA pieces, one-piece|the number of relief cuts|fixed box sizes|brim ears)'" }
+          - { name: steps 1, args: "src/ui/process.test.ts src/core/catalogue.test.ts -t '^(step by step: |builds for drinking)'" }
+          - { name: steps 2, args: "src/ui/process.test.ts src/core/catalogue.test.ts -t '^(?!step by step: |builds for drinking)'" }
+          - { name: sides, args: "src/core/sides.test.ts src/core/handled.test.ts" }
+          - { name: amounts, args: "src/core/amounts.test.ts src/core/plates.test.ts src/core/pot.test.ts" }
+          - { name: textures, args: "src/core/texture.test.ts src/core/base.test.ts" }
+          - { name: others, args: "--exclude src/core/mould.test.ts --exclude src/core/catalogue.test.ts --exclude src/core/sides.test.ts --exclude src/core/handled.test.ts --exclude src/core/amounts.test.ts --exclude src/core/plates.test.ts --exclude src/core/pot.test.ts --exclude src/core/texture.test.ts --exclude src/core/base.test.ts --exclude src/ui/process.test.ts" }
     name: test ${{ matrix.commit == github.sha && 'main' || 'preview' }}, ${{ matrix.part.name }}
     steps:
       - uses: actions/checkout@v4
