@@ -117,7 +117,7 @@ the board and its walls again together when you change it. A small or thin board
 ## Hollow boards {#hollow-boards}
 
 The pot on each side board is a hollow shell that bends. To take the board off the set plaster, turn it over, put your thumb and fingers in
-the holes in its back, and **squeeze the two bars together**. The sides of the shell pull in, its middle pushes the plaster up, and the board's
+the holes in its back, and **squeeze the two bars together**. A [trimmed board](#trimmed-boards) has [slots for the clips](#clip-slots) in place of the holes. The sides of the shell pull in, its middle pushes the plaster up, and the board's
 edges bend away.
 
 <Clip id="parts.hollow" caption="The back of a side board, with two bars to squeeze." />
@@ -146,21 +146,35 @@ boards again** when you turn them on. The walls and clips stay the same.
 ### Trimmed boards {#trimmed-boards}
 
 In a **four- or five-part** mould, each side of the plaster is a wedge, so it never touches the lowest part of its board. **Trim the boards** in
-**Parts** leaves that part out. The board, walls and clips are all less tall by the same amount, so they use less plastic and print faster. On the starting cup that saves about a fifth of the plastic in a five-part mould, and about a sixth in a four-part one.
+**Parts** leaves that part out. The board, walls and clips are all less tall by the same amount, so they use less plastic and print faster. On the starting cup that saves about a quarter of the plastic in a five-part mould, and a little less in a four-part one.
 
 - **The plaster stays the same**, so trimmed and untrimmed boxes make sides that fit together.
-- **The finger grips stay**, with room for three fingers if the pot is big enough. They sit closer to the shell, so they need a harder squeeze.
+- **You flex the board with the clips**, in [slots](#clip-slots) in its back. They give more leverage than finger grips do, so the grips and most of the back can go too.
 - **Print the side boards, their walls and their clips together.** Trimmed pieces don't fit untrimmed ones.
 
 It is on for new designs, and off in designs saved before version 0.13. It makes no difference in a [fixed box size](./mould#box-size), whose
 walls fit every design, or with [end plugs](#end-plugs), which need the full height.
+
+### Slots for the clips {#clip-slots}
+
+The back of a trimmed board has two slots, one on each side of the shell. Once the walls are off:
+
+1. Turn the plaster and its board over, so that the back of the board faces you.
+2. Push the **plain end** of a clip's grip into each slot, the end without the key. You don't have to take the clip apart.
+3. **Squeeze the two clips together**, gently, a few times. The board folds about the top of its shell, and its sides pull in from the plaster.
+   Stop when the gap in the strips at each end of the board has closed.
+
+The clips from the sides or from the foot both fit. They are levers, so a small push does a lot: don't force them.
+
+A pot whose board has no room for slots has finger grips. Turn off **Slots for the clips** in **Parts** to have them anyway. Then the board can't be
+trimmed quite as far, and its back stays closed, so it takes more plastic. Print the side boards, their walls and their clips again when you change it.
 
 ### Shell thickness {#shell-thickness}
 
 *Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster. Both ends are at
 least 4 mm thick, to hold the bead's groove.
 
-Turn off **Hollow, with finger grips** for a solid board with [relief cuts](#relief-cuts).
+Turn off **Hollow, so they bend** for a solid board with [relief cuts](#relief-cuts).
 
 ## Relief cuts {#relief-cuts}
 

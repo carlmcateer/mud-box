@@ -253,6 +253,8 @@ interface Box {
   hasPlug: boolean
   /** The strips of a board that bends, between its relief cuts or on each side of the top of a hollow shell. */
   strips: Strip[]
+  /** The clips that lever the board, in the slots in its back: the parts of each, which strip it turns with, and where it stands. */
+  levers: { kind: PieceKind; mesh: MeshArrays; strip: number; pose: Pose }[]
 }
 
 /** What the sides stand on, or close round. */
@@ -366,6 +368,20 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
         return { pose: then(turn, home), cuts: [...(k > 0 ? [side(k - 1, 1)] : []), ...(k < at.length ? [side(k, -1)] : [])] }
       })
     })()
+    /** A clip with the plain end of its grip up in each slot, its key pointing down and its jaw lying along the board. */
+    const levers = f.part.slots.flatMap(([sx, sy, sz]) => {
+      const slot = new Vector3(sx, sy, sz).applyQuaternion(f.q).add(p)
+      const strip = slot.x > x ? 1 : 0
+      const end = strip ? 1 : -1
+      const handle = onBench(['handle'], end)
+      const way = handle.max.x - x > x - handle.min.x ? 1 : -1
+      const plain = new Vector3(way > 0 ? handle.min.x : handle.max.x, (handle.min.y + handle.max.y) / 2, handle.max.z - CLIP.gripHeight / 2)
+      const [points, down, front] = [new Vector3(way, 0, 0), Z.clone().negate(), Y.clone().negate()]
+      const from = new Matrix4().makeBasis(points, Z, points.clone().cross(Z))
+      const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(down, front, down.clone().cross(front)).multiply(from.transpose()))
+      const pose: Pose = { q: turn.clone().multiply(f.q), p: p.clone().sub(plain).applyQuaternion(turn).add(slot) }
+      return f.pieces.flatMap(({ kind, mesh }, k) => ((kind === 'clip' || kind === 'handle') && Math.sign((f.all[k].min.y + f.all[k].max.y) / 2 - centre.y) === end ? [{ kind, mesh, strip, pose }] : []))
+    })
     const keys = { [-1]: keyed(-1), 1: keyed(1) } as Record<number, ReturnType<typeof keyed>>
     const middles = Object.fromEntries([-1, 1].map((end) => {
       const b = onBench(['clip', 'handle'], end)
@@ -392,10 +408,12 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
       finished: f.plaster.max.z + pPlaster.z,
       hasPlug: f.pieces.some((m) => m.kind === 'plug'),
       strips: f.pieces.some((m) => m.kind === 'plug') ? [] : strips,
+      levers,
     }
   })
   const air = boxes.some((b) => b.hasPlug)
   const flexes = boxes.some((b) => b.strips.length > 0)
+  const levered = boxes.some((b) => b.levers.length > 0)
   const wallTop = Math.max(...boxes.map((b) => b.block.max.z))
   const bands = onePiece ? [] : twoPart ? [-1, 1] : [0.18, 0.5, 0.82]
   /** Over the top and under the bottom of two halves, each side of the opening: drawn round its own middle. */
@@ -419,7 +437,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
     ['unclip', 'Pull the clips up', 2],
     ['pry', 'Part the walls with the key on each clip', 9],
     ['strip', 'Pull the walls off', 2.5],
-    ...(flexes ? [['flex', result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
+    ...(flexes ? [['flex', levered ? 'Flex the boards: push a clip into each slot, and squeeze' : result.parts.some((p) => p.hollow) ? 'Flex the boards by squeezing their grips' : 'Flex the boards along their relief cuts', 5] as [StepId, string, number]] : []),
     ['lift', result.handled ? 'Lift the plaster off its board, then take out the half handles' : !air ? 'Lift the plaster off its board' : onePiece ? 'Blow the plaster off its board' : twoPart ? 'Lift the plaster off, with air under the foot' : 'Lift the plaster off, with air under the foot', air || result.handled ? 6 : 4],
     ['sand', twoPart ? 'Rasp both halves flat, then let them dry' : 'Rasp the back flat, then let it dry', 5],
     ['close', onePiece ? 'Turn the mould over' : twoPart ? 'Close the mould: the top half goes on the bottom' : 'Close the mould', onePiece ? 3 : base ? 6.5 : 5],
@@ -533,7 +551,7 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
   const nearest = boxes.reduce((best, b) => (b.seams[0] < best.seams[0] - 1 && rows > 1 ? b : Math.abs(b.block.min.x + b.block.max.x) < Math.abs(best.block.min.x + best.block.max.x) - 1 && b.block.min.y < best.block.max.y ? b : best))
   const [prySeam, pryBehind] = nearest.seams.map((y, i): Frame => ({ center: [(nearest.block.min.x + nearest.block.max.x) / 2, y, nearest.block.max.z + 8 * i], width: 125 + 30 * i, height: 110 + 25 * i }))
   /** The front of the same box, held up off the bench, where the ends of the relief cuts show. */
-  const flexFrame: Frame = { center: [(nearest.block.min.x + nearest.block.max.x) / 2, nearest.block.min.y, RISE + nearest.block.min.z + 14], width: 175, height: 105 }
+  const flexFrame: Frame = { center: [(nearest.block.min.x + nearest.block.max.x) / 2, nearest.block.min.y, RISE + nearest.block.min.z + (levered ? -12 : 14)], width: levered ? 200 : 175, height: levered ? 155 : 105 }
   const blend = (a: Frame, b: Frame, u: number): Frame => ({ center: [0, 1, 2].map((i) => mix(a.center[i], b.center[i], u)) as Frame['center'], width: mix(a.width, b.width, u), height: mix(a.height, b.height, u) })
 
   /** How far up out of the bottom half the pot has to go, and the top half off the pot. */
@@ -597,6 +615,13 @@ export function processLayout(result: MouldResult, cast: Cast | null, footInset:
             const { pose, cuts } = strip(Math.max(0, bend), up)
             add(`${b.name}-strip-${k}`, x.mesh, pose, COLORS.board, bent ? 1 : 0, 'board', b.name, { cuts })
           })
+          // The clips go in once the board is up, and turn with its halves. They are taken out as the board goes.
+          for (const { kind, mesh, strip, pose } of b.levers) {
+            const half = b.strips[strip](Math.max(0, bend), up).pose
+            const q = half.q.clone().multiply(b.bench.q.clone().invert())
+            const from = pose.p.clone().add(new Vector3(0, 0, -20 * (1 - span(flex, 0.2, 0.31)))).sub(b.bench.p)
+            add(`${b.name}-lever-${kind}-${strip}`, mesh, { q: q.clone().multiply(pose.q), p: from.applyQuaternion(q).add(half.p) }, COLORS[kind], Math.min(span(flex, 0.17, 0.23), 1 - span(liftOff, 0.5, 0.62)), kind, b.name)
+          }
         }
         else if (x.kind === 'plug') add(key, x.mesh, along(b.bench, [0, 0, up + 70 * (1 - span(box, 0, 0.2)) + 4 * span(liftOff, 0.3, 0.42)]), COLORS.plug, Math.min(gone, span(box, 0, 0.08)), 'plug', b.name)
         // It sits on the rim while the plaster is poured, and comes out before the walls.

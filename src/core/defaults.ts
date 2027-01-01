@@ -53,6 +53,8 @@ export function defaultMould(mouldType: MouldType = 'three-part', footStyle: Foo
     endPlugs: false,
     // Not tested with a real pour yet, but the user asked for it: the plaster it leaves is the same.
     trimBoards: true,
+    // The same: the user's idea, for more leverage than fingers have and less plastic.
+    clipSlots: true,
     edgeChamfer: 5,
     sandingAllowance: 5,
     galleryHeight: 15,
@@ -444,6 +446,15 @@ export const HOLLOW = {
 export const TRIM = { step: 0.5, under: 0.5, fingers: 60, least: 2 }
 
 /**
+ * Slots in the back of a trimmed board, one in the solid wedge on each side of its shell, mm. The plain end of a clip's grip
+ * goes `deep` in (the deepest that fits), jaw and all, `gap` clear all round. Pushed towards each other, the two clips fold
+ * the board about the top of its shell. `wall` is left beside a slot, and `skin` under the face the plaster touches. The
+ * mouth is eased by `lead`. The back is open but for a `strip` at each end, whose halves stop `between` mm apart: they meet
+ * before the shell bends too far.
+ */
+export const CLIP_SLOT = { deep: [18, 16, 14], gap: 0.3, wall: 3, skin: 3, lead: 1, strip: 10, between: 6 }
+
+/**
  * The plugs for the ends of a hollow side board, mm. Each goes `depth` in and fits the shell's mouth and the two bars, with
  * the board's own clearance. The `bevel` round its outer edge clears any bits of brim ear left inside the rim. It is
  * pulled out by a `web` between two pockets, each `pocket` wide, that leave a `skin` all round. A mouth smaller than
@@ -713,6 +724,7 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     endPlugs: bool(m.endPlugs, d.endPlugs),
     // A design saved without it may have been printed, and walls of another height wouldn't fit its boards.
     trimBoards: bool(m.trimBoards, m.keyRadius === undefined && d.trimBoards),
+    clipSlots: bool(m.clipSlots, m.keyRadius === undefined && d.clipSlots),
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset }, mouldType)),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),

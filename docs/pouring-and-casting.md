@@ -92,7 +92,7 @@ the plastic goes soft when it is hot.
 4. Pull the walls off **sideways**. They hook over the chamfer, so they won't lift. If you used [end plugs](./parts#end-plugs), pull them out now.
 5. Lift the plaster off the board. For the top half of a two-part mould, turn it over and push the shape and its board out with your thumbs, through the opening
    the plug left. For a side, turn it over and squeeze the two bars on the
-   back of the [board](./parts#hollow-boards) together a few times. For the others, use the air release if they grip. A solid board flexes along its relief cuts: bend its edges away from the plaster.
+   back of the [board](./parts#hollow-boards) together a few times. If it has two slots, push a [clip](./parts#clip-slots) into each and squeeze those. For the others, use the air release if they grip. A solid board flexes along its relief cuts: bend its edges away from the plaster.
 <Clip id="make.release" caption="Clips up, a key turned in each seam, walls off sideways, then flex the boards to free the plaster." />
 
 6. Sand the raised back down to the edge of the chamfer.

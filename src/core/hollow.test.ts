@@ -41,7 +41,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
         // Out from the axis, clear of the bars and the plate.
         const shellAt = (degrees: number, z: number) => {
           // From inside the hollow, above the bars.
-          const from = axis < 0 ? HOLLOW.rise + 1 - axis : 9
+          const from = s.pours[0].slots ? 1 - axis : axis < 0 ? HOLLOW.rise + 1 - axis : 9
           const [x, y] = [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)]
           const r = board.rayCast([x * from, y * from + axis, z], [x * 300, y * 300 + axis, z]).map((hit) => Math.hypot(hit.position[0], hit.position[1] - axis)).sort((a, b) => a - b)
           return r[1] - r[0]
@@ -99,7 +99,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
   })
 
   it('has two bars to squeeze, with room for fingers behind them', () => {
-    withMould(design(mouldType), (s) => {
+    withMould(design(mouldType, { clipSlots: false }), (s) => {
       const { board, foot, grips, floorThickness } = s.pours[0]
       expect(grips).toBeTruthy()
       const { gap, hole, along } = grips!
@@ -128,7 +128,7 @@ describe('hollow boards', () => {
   it('stay whole on small, tall and textured pots, with or without finger holes', () => {
     const d = defaultProject()
     const scaled = (k: number, tall = 1) => ({ ...d.pot, points: d.pot.points.map((q) => ({ ...q, radius: q.radius * k, height: q.height * tall })) })
-    const designs = [design('three-part', {}, { pot: scaled(0.5) }), design('four-part', {}, { pot: scaled(0.35, 0.5) }), design('five-part', { footStyle: 'outside' }, { pot: scaled(1.6, 1.5) }), design('three-part', { shellThickness: 6, blockShape: 'round' }, { pot: { ...d.pot, texture: { ...d.pot.texture, type: 'waves', amplitude: 2.5 } } })]
+    const designs = [design('three-part', {}, { pot: scaled(0.5) }), design('four-part', {}, { pot: scaled(0.35, 0.5) }), design('five-part', { footStyle: 'outside', clipSlots: false }, { pot: scaled(1.6, 1.5) }), design('three-part', { shellThickness: 6, blockShape: 'round' }, { pot: { ...d.pot, texture: { ...d.pot.texture, type: 'waves', amplitude: 2.5 } } })]
     const holes: boolean[] = []
     for (const p of designs)
       withMould(p, (s) => {

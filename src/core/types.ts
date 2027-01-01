@@ -287,6 +287,8 @@ export interface MouldSettings {
   endPlugs: boolean
   /** With three or four sides, leave off what is under the plaster's lowest edge: the side boards, walls and clips are less tall. */
   trimBoards: boolean
+  /** In place of finger grips, a trimmed hollow board has a slot in each of its halves for the grip of a clip, to lever it by, and most of its back is open. */
+  clipSlots: boolean
   /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
   edgeChamfer: number
   /** Extra plaster above the chamfer, in a straight collar, to sand back flat. */
@@ -356,6 +358,8 @@ export interface MouldPartResult {
   bends: number[]
   /** The board is a hollow shell. */
   hollow: boolean
+  /** The middle of the inner end of each slot in its back for a clip's grip, in the same space as `plaster`. */
+  slots: [number, number, number][]
 }
 
 export type PieceKind = 'board' | 'wall' | 'clip' | 'handle' | 'plug' | 'end-plug' | 'well-plug' | 'cup-handle' | 'label'

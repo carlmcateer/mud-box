@@ -1,7 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import type { Vec3 } from './casting'
-import { END_PLUG, HOLLOW, SEAL, TRIM } from './defaults'
+import { CLIP, CLIP_SLOT, END_PLUG, HOLLOW, SEAL, TRIM } from './defaults'
 import { REVOLVE_SEGMENTS, type Profile } from './shape'
 
 /** Height between rows of the hollow's profile, mm. */
@@ -115,6 +115,41 @@ export function trimLift(most: number, hollow: { heights: number[]; radii: numbe
   return 0
 }
 
+/** Two slots for clips in the back of a board: how far from the pot's axis their middles are, where along it, and how deep they go. */
+export interface ClipSlots {
+  x: number
+  z: number
+  deep: number
+}
+
+/** Half a slot's width, across the board, and half its length along it. */
+const SLOT = { half: CLIP.gripThickness / 2 + CLIP_SLOT.gap, long: CLIP.gripHeight / 2 + CLIP_SLOT.gap }
+
+/**
+ * Where the slots for the clips go in a board whose top is `lift` above the pot's axis: in the solid wedges, as near the
+ * middle of the board as they fit, and close to the shell. Null if the wedges are too small. `outside` says whether a point
+ * (across, up from the axis) is inside the board's outer edge, and `keys` is where there are dips in its parting faces.
+ */
+export function clipSlotsFor({ heights, radii }: { heights: number[]; radii: number[] }, { lift, floor, slope, within, keys }: { lift: number; floor: number; slope: number; within: (x: number, y: number) => boolean; keys: { depth: number; spans: [number, number][] } }): ClipSlots | null {
+  const { wall, skin, strip } = CLIP_SLOT
+  const [low, high] = [heights[0] + 1 + strip, heights[heights.length - 1] - 1 - strip]
+  const mid = (low + high) / 2
+  for (const deep of CLIP_SLOT.deep)
+    for (let off = 0; off <= (high - low) / 2; off += 2)
+      for (const z of off ? [mid - off, mid + off] : [mid]) {
+        // Its upper end, as it prints, is pointed.
+        const [from, to] = [z - SLOT.long - SLOT.half, z + SLOT.long]
+        if (from < low || to > high) continue
+        const r = Math.max(...radii.filter((_, i) => heights[i] >= from - 1 && heights[i] <= to + 1))
+        const dip = keys.spans.some(([a, b]) => a < to + 1 && b > from - 1) ? keys.depth : 0
+        const end = lift - floor + deep
+        const inner = Math.max(Math.sqrt(Math.max(0, r * r - lift * lift)) + wall, (end + (skin + dip) / Math.cos(slope)) / Math.tan(slope))
+        const outer = inner + 2 * SLOT.half + wall
+        if (within(outer, lift - floor) && within(outer, end)) return { x: inner + SLOT.half, z, deep }
+      }
+  return null
+}
+
 /**
  * What to cut out of a side board to leave its pot as a shell `shell` thick that bends, all in cast space: the pot's axis
  * is z, and the board's top y = `lift` (0 unless it is trimmed). The inside follows the pot, but never closes in faster than 45° on the way up from the
@@ -125,8 +160,10 @@ export function trimLift(most: number, hollow: { heights: number[]; radii: numbe
  *
  * With `plugGap` it also makes a plug for each end (null where the pot is too narrow), that far clear of the board all round.
  * The ends of the bars then slope back at 45° for the plugs to land on, so they can't fall in. A trimmed board has no room for them.
+ *
+ * With `slots` for the clips it has no bars or finger holes, and its back is open but for a strip at each end.
  */
-export function hollowOut(api: ManifoldApi, { floor, slope, plugGap, lift = 0, ...pot }: ShellShape & { floor: number; slope: number; plugGap?: number; lift?: number }): { cut: Manifold; grips: Grips | null; plugs: { foot: Manifold | null; rim: Manifold | null } | null } {
+export function hollowOut(api: ManifoldApi, { floor, slope, plugGap, lift = 0, slots, ...pot }: ShellShape & { floor: number; slope: number; plugGap?: number; lift?: number; slots?: ClipSlots | null }): { cut: Manifold; grips: Grips | null; plugs: { foot: Manifold | null; rim: Manifold | null } | null } {
   const { Manifold, CrossSection } = api
   const { shell, zMin, zMax } = pot
   const held: { delete(): void }[] = []
@@ -159,8 +196,8 @@ export function hollowOut(api: ManifoldApi, { floor, slope, plugGap, lift = 0, .
   const deep = tmp(Manifold.union(turned(deeper)))
   const notches = angles.map((a) => tmp((lift > 0 ? tmp(deep.intersect(above)) : deep).intersect(tmp(box([-width / 2, 0, zMin - 1], [width / 2, far, zMax + 1]).rotate([0, 0, (a * open * 180) / Math.PI])))))
 
-  const grips = gripsFor(heights, radii, lift)
-  const { gap, bar } = grips ?? HOLLOW.grips[HOLLOW.grips.length - 1]
+  const grips = slots ? null : gripsFor(heights, radii, lift)
+  const { gap, bar } = slots ? { gap: CLIP_SLOT.between, bar: 0 } : (grips ?? HOLLOW.grips[HOLLOW.grips.length - 1])
   const [g, ease] = [gap / 2, HOLLOW.ease]
   /** The two bars, grown by `more` all round. Where there are plugs, their ends slope back from the board's own. */
   const barsGrown = (more: number) => [1, -1].map((side) => {
@@ -178,7 +215,7 @@ export function hollowOut(api: ManifoldApi, { floor, slope, plugGap, lift = 0, .
     const down = heights.map((z) => -z).reverse()
     return lift > 0 ? tmp(Manifold.union(turned(leaning([...less].reverse(), down).reverse()))) : null
   })()
-  const bars = barsGrown(0).map((bar) => (barRoom ? tmp(bar.intersect(barRoom)) : bar))
+  const bars = (slots ? [] : barsGrown(0)).map((bar) => (barRoom ? tmp(bar.intersect(barRoom)) : bar))
   const cuts = [tmp(Manifold.difference([tmp(Manifold.union([...core, ...notches])), ...bars])), box([-g, lift - floor - 1, zMin - 2], [g, lift + 0.5, zMax + 2])]
   if (grips) {
     const [z0, z1] = grips.along
@@ -200,6 +237,23 @@ export function hollowOut(api: ManifoldApi, { floor, slope, plugGap, lift = 0, .
     }
     const lip = (more: number): [number, number][] => [[-g, z0], [g, z0], [g + more, z0 + more], [g + more, z1 - more], [g, z1], [-g, z1], [-g - more, z1 - more], [-g - more, z0 + more]]
     cuts.push(flared(lip, y1)[1])
+  }
+  if (slots) {
+    const back = lift - floor
+    /** An outline in (x, z), from one height to another. */
+    const prism = (outline: [number, number][], y0: number, y1: number, top = outline) => tmp(Manifold.hull([...outline.map(([x, z]): Vec3 => [x, y0, z]), ...top.map(([x, z]): Vec3 => [x, y1, z])]))
+    // The back, out to the inside of the shell. It opens out at 45° from the strip at the top, as it prints.
+    const open = leaning(heights.map((z, i) => (z < zMin + CLIP_SLOT.strip || z > zMax - CLIP_SLOT.strip ? g : Math.max(g, Math.min(g + LEAN * (z - zMin - CLIP_SLOT.strip), Math.sqrt(Math.max(0, radii[i] ** 2 - lift ** 2)))))), heights)
+    const edge = tidy(heights.map((z, i): [number, number] => [open[i], z]))
+    const window = tmp(new CrossSection([[...edge, ...[...edge].reverse().map(([x, z]): [number, number] => [-x, z])]]))
+    cuts.push(tmp(tmp(tmp(Manifold.extrude(window, floor + 1.5)).rotate([90, 0, 0])).translate([0, lift + 0.5, 0])))
+    for (const side of [1, -1]) {
+      const at = (more: number): [number, number][] => {
+        const [h, l] = [SLOT.half + more, SLOT.long + more]
+        return ([[-h, l], [h, l], [h, -l], [0, -l - h], [-h, -l]] as const).map(([x, z]) => [side * slots.x + x, slots.z + z])
+      }
+      cuts.push(prism(at(0), back - 1, back + slots.deep), prism(at(CLIP_SLOT.lead + 1), back - 1, back + CLIP_SLOT.lead, at(0)))
+    }
   }
   const cut = Manifold.union(cuts)
   const plugFor = (foot: boolean) => {

@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadManifold, type ManifoldApi } from '../geom/manifold'
-import { defaultProject, HOLLOW, normalizeProject, PRESETS, TRIM } from './defaults'
+import { CLIP, CLIP_SLOT, defaultProject, HOLLOW, normalizeProject, PRESETS, TRIM } from './defaults'
 import { buildMouldSolids, deleteSolids, pieceCount, placeInCup, type MouldSolids } from './mould'
 import type { MouldSettings, MouldType, Project } from './types'
 
@@ -35,6 +35,8 @@ const CASES: [MouldType, string, Partial<MouldSettings>][] = [
   ['four-part', 'Vase', { footStyle: 'outside' }],
   ['five-part', 'Bottle', { blockShape: 'round', footStyle: 'outside' }],
   ['five-part', 'Cup', { hollowBoards: false }],
+  ['five-part', 'Cup', { clipSlots: false }],
+  ['four-part', 'Tumbler', { clipSlots: false }],
 ]
 
 describe.each(CASES)('trimmed side boards: %s, %s, %o', (mouldType, preset, mould) => {
@@ -95,7 +97,7 @@ describe.each(CASES)('trimmed side boards: %s, %s, %o', (mouldType, preset, moul
 
 describe('the grips of a trimmed board', () => {
   it.each([['five-part', 'Cup'], ['four-part', 'Cup'], ['five-part', 'Tumbler'], ['five-part', 'Bowl'], ['five-part', 'Vase'], ['five-part', 'Bottle']] as [MouldType, string][])('have room for three fingers: %s, %s', (mouldType, preset) => {
-    const s = buildMouldSolids(api, design(mouldType, {}, preset))
+    const s = buildMouldSolids(api, design(mouldType, { clipSlots: false }, preset))
     const { board, grips, foot, floorThickness } = s.pours[0]
     expect(liftOf(s)).toBeGreaterThanOrEqual(TRIM.least)
     const { gap, bar, hole, along } = grips!
@@ -121,6 +123,66 @@ describe('the grips of a trimmed board', () => {
   }, 60_000)
 })
 
+describe('the slots for the clips', () => {
+  it.each([['five-part', 'Cup', {}], ['four-part', 'Cup', {}], ['five-part', 'Tumbler', { footStyle: 'seam' }], ['five-part', 'Bowl', { blockShape: 'round' }], ['four-part', 'Vase', { blockShape: 'octagon' }], ['five-part', 'Bottle', { blockShape: 'round' }]] as [MouldType, string, Partial<MouldSettings>][])('take a clip on each side, with solid plastic all round: %s, %s, %o', (mouldType, preset, mould) => {
+    const s = buildMouldSolids(api, design(mouldType, mould, preset))
+    const { board, slots, grips, foot, floorThickness } = s.pours[0]
+    expect(grips).toBeNull()
+    const { x, z, deep } = slots!
+    expect(CLIP_SLOT.deep).toContain(deep)
+    const [thick, long] = [CLIP.gripThickness / 2, CLIP.gripHeight / 2]
+    const back = -floorThickness
+    for (const side of [1, -1]) {
+      // A block the size of the grip goes in, and the plastic over and beside it is at least as thick as it should be.
+      const block = (grown: number, y: number) => {
+        const cube = api.Manifold.cube([2 * (thick + grown), y, 2 * (long + grown)])
+        const at = cube.translate([side * x - thick - grown, back, z - long - grown])
+        cube.delete()
+        return at
+      }
+      const grip = block(0, deep)
+      expect(volume(grip.intersect(board))).toBe(0)
+      grip.delete()
+      const round = block(CLIP_SLOT.gap + CLIP_SLOT.wall - 0.05, deep - 1)
+      const [empty] = [volume(round.subtract(board))]
+      round.delete()
+      // The slot with its pointed end and eased mouth, and nothing else: no wall of it is broken through.
+      const [w, l] = [2 * (thick + CLIP_SLOT.gap), 2 * (long + CLIP_SLOT.gap)]
+      const point = Math.min(w / 2, CLIP_SLOT.wall - 0.05)
+      const pointed = w * point - point ** 2
+      expect(empty).toBeGreaterThan((deep - 1) * w * l)
+      expect(empty).toBeLessThan((deep - 1) * (w * l + pointed) + 2 * (w + l) + 20)
+      for (const [dx, dz] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]]) {
+        const [end, face] = board.rayCast([side * x + dx * thick, back - 5, z + dz * long], [side * x + dx * thick, 300, z + dz * long]).map((h) => h.position[1]).sort((a, b) => a - b)
+        expect(end).toBeCloseTo(back + deep, 2)
+        expect(face - end).toBeGreaterThan(CLIP_SLOT.skin - 0.05)
+      }
+    }
+    // The halves of the board meet in a strip at each end, and nowhere else.
+    for (const end of [foot.zMin + 5, foot.zMax - 5]) {
+      const ys = (at: number) => board.rayCast([at, back - 5, end], [at, 0.3, end])
+      expect(ys(CLIP_SLOT.between / 2 - 0.1)).toHaveLength(0)
+      expect(ys(CLIP_SLOT.between / 2 + 0.1).length).toBeGreaterThan(0)
+    }
+    const middle = (foot.zMin + foot.zMax) / 2
+    expect(board.rayCast([CLIP_SLOT.between / 2 + 3, back - 5, middle], [CLIP_SLOT.between / 2 + 3, 0.3, middle])).toHaveLength(0)
+    deleteSolids(s)
+  }, 60_000)
+
+  it('save plastic over finger grips, and give way to them where there is no room', () => {
+    const [slotted, gripped] = [true, false].map((clipSlots) => buildMouldSolids(api, design('five-part', { clipSlots })))
+    expect(sidePlastic(slotted)).toBeLessThan(sidePlastic(gripped))
+    expect(liftOf(slotted)).toBeGreaterThan(liftOf(gripped))
+    expect(gripped.pours[0].slots).toBeNull()
+    // Too short a pot for a clip's grip to lie along.
+    const d = design('five-part', { galleryHeight: 5, footStyle: 'seam' })
+    const low = buildMouldSolids(api, { ...d, pot: { ...d.pot, points: d.pot.points.map((q) => ({ ...q, height: q.height * 0.35 })) } })
+    expect(low.pours[0].slots).toBeNull()
+    for (const { name, solid } of low.print) expect(pieceCount(solid), name).toBe(1)
+    for (const s of [slotted, gripped, low]) deleteSolids(s)
+  }, 60_000)
+})
+
 describe('trimming', () => {
   const lift = (p: Project) => {
     const s = buildMouldSolids(api, p, 0.5)
@@ -131,8 +193,10 @@ describe('trimming', () => {
   it('is on for a new design, and off for one saved before it was added', () => {
     expect(defaultProject().mould.trimBoards).toBe(true)
     expect(normalizeProject({ mould: {} } as never).mould.trimBoards).toBe(true)
-    const { trimBoards: _, ...old } = defaultProject().mould
-    expect(normalizeProject({ ...defaultProject(), mould: old as never }).mould.trimBoards).toBe(false)
+    const { trimBoards: _, clipSlots: __, ...old } = defaultProject().mould
+    expect(normalizeProject({ ...defaultProject(), mould: old as never }).mould).toMatchObject({ trimBoards: false, clipSlots: false })
+    // One trimmed in 0.13, before there were slots, keeps its finger grips.
+    expect(normalizeProject({ ...defaultProject(), mould: { ...old, trimBoards: true } as never }).mould).toMatchObject({ trimBoards: true, clipSlots: false })
   })
   it('leaves two sides, fixed boxes and boards with end plugs at their full height', () => {
     expect(lift(design('three-part'))).toBe(0)

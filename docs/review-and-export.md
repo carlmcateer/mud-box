@@ -19,7 +19,7 @@ In the **Assembled** view, press **Step by step**, then **play**, to watch the w
 
 1. The boxes are clipped together, and the plaster is poured.
 2. The clips come off, the key on each one pries a seam open, and the walls come off.
-3. The side boards flex as their [grips](./parts#hollow-boards) are squeezed, until the plaster lets go. A solid board flexes along its
+3. The side boards flex as their [grips](./parts#hollow-boards), or the clips in their [slots](./parts#clip-slots), are squeezed, until the plaster lets go. A solid board flexes along its
    [relief cuts](./parts#relief-cuts), which is drawn bigger than it is so that you can see it.
    If a board has an [air valve](./parts#air-release), a blow gun lifts the plaster off instead.
 4. A rasp takes the back down flat, and the mould is closed and held with rubber bands. A one-piece mould is only turned over.

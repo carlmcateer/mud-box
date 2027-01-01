@@ -3,7 +3,7 @@ import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
 import { airDepth, BASE_KEY, CUP_HANDLE, KEY_MARGIN, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, NARROW_KEY, SEAL, sideCount, TRIM } from './defaults'
 import { castsHandle, checkHandle, halfHandle, handleSolid, sweepHandle, type HandleCheck } from './cupHandle'
-import { hollowOut, shellInside, trimLift } from './hollow'
+import { clipSlotsFor, hollowOut, shellInside, trimLift, type ClipSlots } from './hollow'
 import { hollowSolid } from './importedPot'
 import { cutsFlat, goesOutward } from './textures'
 import { baseBlock, baseKeys, buildBase, topReach } from './base'
@@ -113,18 +113,8 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const aboveRim = inside.slice(cup.length)
   const potEdge = [...disc, ...innerUp, ...aboveRim]
   const hollowPot = { profile: extend(potEdge, spare, spare), shell: m.shellThickness, zMin: bottom, zMax: top }
-  /**
-   * How far the board's top is above the pot's axis. Three or four sides never come down that far, so the board can do
-   * without what is under their lowest edge. A fixed box keeps it, or its walls wouldn't fit every design.
-   */
-  const lift = (() => {
-    if (!m.trimBoards || slope === 0 || fixed || (m.hollowBoards && m.endPlugs)) return 0
-    const lowest = Math.min(...potEdge.map(([r]) => r)) * Math.sin(slope) - TRIM.under
-    // The walls' bevel stays under the plaster's outer edge.
-    const beside = plain * Math.tan(slope) - m.edgeChamfer - TRIM.under
-    return trimLift(Math.min(lowest, beside), m.hollowBoards ? shellInside(api, hollowPot) : null)
-  })()
-  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: deep - lift, ...(lift > 0 ? { axisHeight: -lift } : {}), squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
+  /** The sides' block with nothing trimmed off it. */
+  const whole: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: deep, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
   // --- Base, if there is one: its keys come first, because the sides have the hollows for them.
   const under = seam === undefined ? null : baseBlock(m, half, deep, fixed ? fixed.depth : seam + t, count, fixed !== null)
   const lowKeys = (() => {
@@ -140,13 +130,31 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     // A block that is longer on the handle's side only fits one way round as it is.
     return baseKeys(api, m, seam, places, angle, !wall.sidesMatch && !handled, tmp)
   })()
-  const lowest = seam === undefined ? (inset ? sides.zMin : 0) : seam + lowKeys!.height
+  const lowest = seam === undefined ? (inset ? bottom : 0) : seam + lowKeys!.height
   // On a slope a key needs to be shallower to pull straight off.
   const keyed = fixed ? { mould: { ...m, keyRadius: Math.min(m.keyRadius, Math.max(narrowest, Math.min(plain - ends, half + shift - reach) - m.keyInset - 2)) } } : project
-  const keys = keyGeometry(keyed, seamLength(m.blockShape, plain, chamferFor(m, sides), slope), lowest, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
-  const reliefCuts = m.hollowBoards ? [] : reliefCutPositions(plain - chamferFor(m, sides), m)
+  const keys = keyGeometry(keyed, seamLength(m.blockShape, plain, chamferFor(m, whole), slope), lowest, top, slope > 0 ? Math.tan((Math.PI / 2 - slope - KEY_DRAFT) / 2) : undefined)
+  const reliefCuts = m.hollowBoards ? [] : reliefCutPositions(plain - chamferFor(m, whole), m)
   // Thick enough to keep a floor under the key dips.
   const floor = Math.max(m.boxFloorThickness, keys.depth - keys.clearance + MIN_FLOOR_UNDER_KEY)
+  /**
+   * How far the board's top is above the pot's axis, and the slots for the clips in its back. Three or four sides never come
+   * down that far, so the board can do without what is under their lowest edge. A fixed box keeps it, or its walls wouldn't
+   * fit every design.
+   */
+  const { lift, slots } = ((): { lift: number; slots: ClipSlots | null } => {
+    if (!m.trimBoards || slope === 0 || fixed || (m.hollowBoards && m.endPlugs)) return { lift: 0, slots: null }
+    // The walls' bevel stays under the plaster's outer edge.
+    const most = Math.min(Math.min(...potEdge.map(([r]) => r)) * Math.sin(slope), plain * Math.tan(slope) - m.edgeChamfer) - TRIM.under
+    if (!m.hollowBoards) return { lift: trimLift(most, null), slots: null }
+    const shell = shellInside(api, hollowPot)
+    const highest = trimLift(most, null)
+    const within = (x: number, y: number) => x <= half - chamferFor(m, whole) && (facets.back ?? []).every((q) => x * Math.cos(q) + y * Math.sin(q) <= half)
+    const reach = keys.straight / 2 + keys.radius
+    const slots = m.clipSlots && highest > 0 ? clipSlotsFor(shell, { lift: highest, floor, slope, within, keys: { depth: keys.depth, spans: keys.centres.map(([, z]): [number, number] => [z - reach, z + reach]) } }) : null
+    return slots ? { lift: highest, slots } : { lift: trimLift(most, shell), slots: null }
+  })()
+  const sides: Footprint = { ...whole, depth: deep - lift, ...(lift > 0 ? { axisHeight: -lift } : {}) }
   const kit = castingKit(api, m, sides, floor, tmp)
   /** The kit for each side's own board. They differ only in where the pot is. */
   const kits = shift > 0 ? [kit, castingKit(api, m, { ...sides, axis: axisOf(1) }, floor, tmp)] : [kit]
@@ -179,7 +187,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     tmp(Manifold.union([tmp(Manifold.difference([tmp((kits[i] ?? kit).pourSpace.subtract(inBox(cut, i))), ...(valley ? [valley.space] : []), ...hollows.map((x) => inBox(x, i))])), ...bumps.map((x) => inBox(x, i))]))
   const past = 2 * m.reliefSkin + OVERCUT
   const piece = { inset: tmp(insetPiece(api, extend(potEdge, past, past), m.reliefSkin)), top: valley ? half - lift - kit.chamfer - 0.01 : ends + 2 }
-  const hollowed = m.hollowBoards ? hollowOut(api, { ...hollowPot, floor, slope, lift, plugGap: m.endPlugs ? m.boardClearance : undefined }) : null
+  const hollowed = m.hollowBoards ? hollowOut(api, { ...hollowPot, floor, slope, lift, slots, plugGap: m.endPlugs ? m.boardClearance : undefined }) : null
   if (hollowed) for (const x of [hollowed.cut, hollowed.plugs?.foot, hollowed.plugs?.rim]) if (x) tmp(x)
   const endPlugsOf = (i: number) => (['foot', 'rim'] as const).flatMap((end) => {
     const solid = hollowed?.plugs?.[end]
@@ -277,7 +285,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
       ...SIDE_NAMES.slice(0, count).map((name, i) => {
         const { poured, board, cupHandle, cuts, plugs } = cast[i] ?? cast[0]
         const axis = { ...(shift > 0 ? { across: axisOf(i) } : {}), ...(lift > 0 ? { up: -lift } : {}) }
-        return pour(kitOf(i), i === 1 && shift > 0 ? { ...sides, axis: axisOf(1) } : sides, poured, { name, board, floorThickness: floor, plug: null, endPlugs: plugs, cupHandle, reliefCuts: cuts, grips: hollowed?.grips, bends: hollowed ? [axis.across ?? 0] : cuts, toCup: { turn: [0, 0, (360 * i) / count], lift: 0, ...axis } })
+        return pour(kitOf(i), i === 1 && shift > 0 ? { ...sides, axis: axisOf(1) } : sides, poured, { name, board, floorThickness: floor, plug: null, endPlugs: plugs, cupHandle, reliefCuts: cuts, grips: hollowed?.grips, slots, bends: hollowed ? [axis.across ?? 0] : cuts, toCup: { turn: [0, 0, (360 * i) / count], lift: 0, ...axis } })
       }),
       pour(lowKit, lower.foot, lower.poured, { name: lower.name, board: lower.board, floorThickness: lower.floor, plug: lower.valve?.plug ?? null, endPlugs: [], cupHandle: null, reliefCuts: lower.cuts, bends: lower.cuts, toCup: lower.toCup }),
     ],
@@ -285,6 +293,16 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   }
   s.free()
   return solids
+}
+
+/** The middle of the inner end of each slot for a clip, in cup space. */
+function slotEnds({ slots, floorThickness, toCup: { turn, across = 0, up = 0 } }: PourSolids): Vec3[] {
+  if (!slots) return []
+  const [c, s] = [Math.cos((turn[2] * Math.PI) / 180), Math.sin((turn[2] * Math.PI) / 180)]
+  return [-1, 1].map((side) => {
+    const [x, y] = [side * slots.x - across, slots.deep - floorThickness - up]
+    return [x * c - y * s, x * s + y * c, slots.z]
+  })
 }
 
 /**
@@ -474,7 +492,7 @@ export function buildMould(api: ManifoldApi, project: Project, detail = 1): Moul
     })
     const parts = solids.pours.map((p) => {
       check(`${p.name} plaster`, p.plaster)
-      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume(), bends: p.bends, hollow: p.grips !== undefined }
+      return { name: p.name, plaster: placed(p.plaster, p.toCup), poured: placed(p.poured, asPoured(p)), pouredVolume: p.poured.volume(), bends: p.bends, hollow: p.grips !== undefined, slots: slotEnds(p) }
     })
     return { shape: toArrays(solids.shape), cavity: toArrays(solids.cavity), parts, pieces, assembly, draftAngle: solids.draftAngle, seam: solids.seam, locking: solids.release.locking, lockedParts: solids.release.lockedSides.map((i) => solids.pours[i].name), sidesMatch: solids.sidesMatch, handled: solids.handled, hasHandle: solids.hasHandle, imported, warnings }
   } finally {

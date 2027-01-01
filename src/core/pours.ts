@@ -2,7 +2,7 @@ import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, OVERCUT, scope, type Footprint, type Vec3 } from './casting'
 import { AIR, BOX_SIZES, EARS, HOLLOW, MAX_KEY_SLOPE, RAIL, RELIEF_CUTS, SEAL, SEAM, SNAP } from './defaults'
-import type { Grips } from './hollow'
+import type { ClipSlots, Grips } from './hollow'
 import { boxName } from './lettering'
 import { boxWords } from './plaster'
 import { belowSeam } from './seam'
@@ -57,6 +57,8 @@ export interface PourSolids {
   bends: number[]
   /** The finger holes of a hollow board, or null if there is no room for them. */
   grips?: Grips | null
+  /** The slots for the clips in the back of a trimmed board. */
+  slots?: ClipSlots | null
   /** The two U-walls, and the two clips that join them: a jaw and a handle each, as assembled. */
   walls: [Manifold, Manifold]
   /** What slots onto the left wall of a fixed box to say how much plaster it takes. */
@@ -218,7 +220,7 @@ export function withAmounts(kit: ReturnType<typeof castingKit>, project: Project
 }
 
 /** Collects one pour's solids, which the caller of `buildMouldSolids` will own. */
-export function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'plug' | 'wellPlug' | 'endPlugs' | 'cupHandle' | 'reliefCuts' | 'bends' | 'grips' | 'toCup'>): PourSolids {
+export function pour(kit: Kit, foot: Footprint, poured: Manifold, rest: Pick<PourSolids, 'name' | 'board' | 'floorThickness' | 'plug' | 'wellPlug' | 'endPlugs' | 'cupHandle' | 'reliefCuts' | 'bends' | 'grips' | 'slots' | 'toCup'>): PourSolids {
   const pair = (p: readonly [Manifold, Manifold]): [Manifold, Manifold] => [copy(p[0]), copy(p[1])]
   return {
     ...rest,

@@ -2,6 +2,17 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.14.0 · 1 January 2027 {#v0-14-0}
+
+- **Flex the side boards with the clips.** A trimmed board of a four- or five-part mould has two slots in its back. Push the grip of a clip into each and
+  squeeze the two together. They give you more leverage than the finger grips did. See [Slots for the clips](./parts#clip-slots).
+- **Less plastic again.** Without finger grips most of the back is open, and some boards are trimmed further. The starting cup takes about a quarter less plastic in
+  five parts than it did before 0.13.
+- This hasn't been tested in a real pour yet. Print one side board with its walls and clips, and try it before you print the rest.
+- It is on for new designs. In the **Parts** tab, turn on **Trim the boards** and **Slots for the clips** for a design you already have.
+- **Designs you have saved haven't changed**, so there is nothing to print again. If you turn it on for one, print its side boards, their walls and their
+  clips again. The foot or base pieces still fit, and so does any plaster you have cast.
+
 ## 0.13.0 · 1 January 2027 {#v0-13-0}
 
 - **Less plastic in four- and five-part moulds.** The side boards no longer have the part that the plaster never touches, so they, their walls and

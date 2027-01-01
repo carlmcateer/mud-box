@@ -199,6 +199,39 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
     expect(first).toBeLessThan(lowest(strips(0.25)[0]) - 2)
   })
 
+  it('levers a board with slots by two clips, which fit them and clear everything', () => {
+    const { result, process } = make(kind, foot, { handle: !!more })
+    const slotted = result.parts.filter((p) => p.slots.length > 0)
+    expect(slotted.length).toBe(kind === 'five-part' ? 4 : 0)
+    const levers = (u: number, step = /^Flex/) => moment(process, step, u).actors.filter((a) => a.key.startsWith('side-a-lever'))
+    if (slotted.length === 0) return expect(process.at(0).actors.some((a) => a.key.includes('-lever-'))).toBe(false)
+    expect(levers(0.1).every((a) => a.opacity === 0)).toBe(true)
+    for (const u of [0.315, 0.5, 0.78]) {
+      const now = levers(u)
+      // A jaw and a handle on each side.
+      expect(now.filter((a) => a.opacity === 1)).toHaveLength(4)
+      const clips = now.map((a) => placed(a))
+      const board = moment(process, /^Flex/, u).actors.filter((a) => a.part === 'side-a' && a.what === 'board' && a.opacity > 0).map(trimmed)
+      for (const c of clips) {
+        for (const b of board) expect(shared(c, b), `at ${u}`).toBeLessThan(0.5)
+        expect(c.boundingBox().min[2]).toBeGreaterThan(0)
+      }
+      // The two sides of it stay clear of each other.
+      const [left, right] = [0, 1].map((k) => clips.filter((_, i) => now[i].key.endsWith(`-${k}`)))
+      for (const a of left) for (const b of right) expect(shared(a, b)).toBe(0)
+      // Pushed well in: a little further and the grip would be in the plastic at the end of its slot.
+      const handle = clips[now.findIndex((a) => a.key === 'side-a-lever-handle-1')]
+      if (u < 0.32) expect(shared(keep(handle.translate([0, 0, 1])), board[0])).toBeGreaterThan(20)
+    }
+    // Their free ends come together as they are squeezed.
+    const apart = (u: number) => {
+      const [l, r] = [0, 1].map((k) => placed(levers(u).find((a) => a.key === `side-a-lever-handle-${k}`)!).boundingBox())
+      return r.min[0] - l.max[0]
+    }
+    expect(apart(0.5)).toBeLessThan(apart(0.315) - 4)
+    expect(levers(0.99, /^Lift/).every((a) => a.opacity === 0)).toBe(true)
+  })
+
   it('swaps the poured plaster for the finished part without moving it', () => {
     const { result, process } = make(kind, foot, { handle: !!more })
     const [before, after] = [moment(process, /^Rasp/, 0.99), moment(process, /^(Close|Turn)/, 0)]

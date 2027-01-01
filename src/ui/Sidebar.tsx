@@ -880,6 +880,8 @@ function PartsTab() {
   /** A base's board has them only without an air valve. */
   const baseCuts = bottom === 'base' && !mould.airRelease
   const cutBoards = !sides ? 'each board.' : mould.hollowBoards ? 'the base board.' : `each side board${baseCuts ? ' and the base board.' : `. The ${bottom} board has none${bottom === 'base' ? ' while it has an air valve' : ''}.`}`
+  /** Its side boards really are trimmed (`lift` in mould.ts). */
+  const trimmed = sideCount(mouldType) > 2 && mould.trimBoards && mould.boxSize === 'fit' && !(mould.hollowBoards && mould.endPlugs)
   const { setMould } = useStore.getState()
   return (
     <>
@@ -918,7 +920,7 @@ function PartsTab() {
       </Section>
       {sides && (
         <Section title="Flexing boards" icon={<Grip size={15} />} help="parts.hollow">
-          <Check label="Hollow, with finger grips" help="parts.hollow" checked={mould.hollowBoards} onChange={(hollowBoards) => setMould({ hollowBoards })} />
+          <Check label="Hollow, so they bend" help="parts.hollow" checked={mould.hollowBoards} onChange={(hollowBoards) => setMould({ hollowBoards })} />
           {mould.hollowBoards && <Check label="End plugs" help="parts.endPlugs" checked={mould.endPlugs} onChange={(endPlugs) => setMould({ endPlugs })} />}
           {mould.hollowBoards && mould.endPlugs && <Hint>Two loose plugs for each side board. Take them out before you squeeze its grips.</Hint>}
           {mould.hollowBoards && (
@@ -929,11 +931,12 @@ function PartsTab() {
           {sideCount(mouldType) > 2 && (
             <>
               <Check label="Trim the boards" help="parts.trim" checked={mould.trimBoards} onChange={(trimBoards) => setMould({ trimBoards })} />
+              {trimmed && mould.hollowBoards && <Check label="Slots for the clips" help="parts.clipSlots" checked={mould.clipSlots} onChange={(clipSlots) => setMould({ clipSlots })} />}
               {mould.trimBoards && mould.boxSize !== 'fit' && <Hint>Not in a fixed box size, whose walls have to fit every design.</Hint>}
               {mould.trimBoards && mould.boxSize === 'fit' && mould.hollowBoards && mould.endPlugs && <Hint>Not with end plugs, which need the full height.</Hint>}
             </>
           )}
-          <Hint>{mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
+          <Hint>{trimmed && mould.hollowBoards && mould.clipSlots ? 'Push the grip of a clip into each slot in the back of a side board, and squeeze the two clips together. A pot with no room for slots has finger grips.' : mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
         </Section>
       )}
       {(!sides || !mould.hollowBoards || baseCuts) && <Section title="Relief cuts" icon={<Scissors size={15} />} help="parts.relief">
