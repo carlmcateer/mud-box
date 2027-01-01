@@ -55,7 +55,15 @@ const lowest = (a: Actor, as = placed) => {
   free(m)
   return z
 }
-function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: { airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean } = {}) {
+type More = { airRelease?: boolean; amplitude?: number; endPlugs?: boolean; handle?: boolean }
+/** Each mould is built once, however many tests look at it: more than half of this file's time was building the same few again. Don't change what it gives you. */
+const made = new Map<string, ReturnType<typeof build>>()
+function make(mouldType: MouldType, footStyle: FootStyle = 'outside', more: More = {}) {
+  const key = JSON.stringify([mouldType, footStyle, more])
+  if (!made.has(key)) made.set(key, build(mouldType, footStyle, more))
+  return made.get(key)!
+}
+function build(mouldType: MouldType, footStyle: FootStyle, more: More) {
   const d = defaultProject()
   const pot = { ...d.pot, handle: { ...d.pot.handle, enabled: !!more.handle }, texture: { ...d.pot.texture, ...(more.amplitude ? { type: 'waves' as const, amplitude: more.amplitude, seamFadeAngle: 0 } : {}) } }
   const project = normalizeProject({ ...d, mouldType, pot, mould: { ...d.mould, footStyle, endPlugs: more.endPlugs ?? false, airRelease: more.airRelease ?? (mouldType === 'one-piece' || mouldType === 'two-part'), ...(mouldType === 'two-part' ? { reliefCutCount: 0 } : {}) } })
