@@ -143,6 +143,18 @@ They fill the ends and keep the two bars apart there. They don't support the mid
 [board clearance](#board-clearance), so change that if they are tight or loose. The ends of the bars are cut to suit them, so **print the side
 boards again** when you turn them on. The walls and clips stay the same.
 
+### Trimmed boards {#trimmed-boards}
+
+In a **four- or five-part** mould, each side of the plaster is a wedge, so it never touches the lowest part of its board. **Trim the boards** in
+**Parts** leaves that part out. The board, walls and clips are all less tall by the same amount, so they use less plastic and print faster. On the starting cup that saves about a fifth of the plastic in a five-part mould, and about a sixth in a four-part one.
+
+- **The plaster stays the same**, so trimmed and untrimmed boxes make sides that fit together.
+- **The finger grips stay**, with room for three fingers if the pot is big enough. They sit closer to the shell, so they need a harder squeeze.
+- **Print the side boards, their walls and their clips together.** Trimmed pieces don't fit untrimmed ones.
+
+It is on for new designs, and off in designs saved before version 0.13. It makes no difference in a [fixed box size](./mould#box-size), whose
+walls fit every design, or with [end plugs](#end-plugs), which need the full height.
+
 ### Shell thickness {#shell-thickness}
 
 *Advanced.* **Shell thickness** is 3 mm to start with. Thinner bends more easily, but gives a little under wet plaster. Both ends are at

@@ -24,6 +24,8 @@ export interface Footprint {
   halfWidth: number
   /** Where the pot's axis is, in x: 0, but for a cup with a handle, whose block reaches out further on that side. */
   axis?: number
+  /** Where the pot's axis is, in y: 0, or below the board's top if what the plaster never touches has been trimmed off the board. */
+  axisHeight?: number
   zMin: number
   zMax: number
   /** Finished depth of plaster, without the sanding allowance. */
@@ -124,7 +126,7 @@ export const chamferFor = (m: MouldSettings, foot: Footprint) => Math.max(0, Mat
  */
 export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, floor: number, keep: ReturnType<typeof scope>['keep']) {
   const { Manifold, CrossSection } = api
-  const { halfWidth, zMin, zMax, depth, squareEnds } = foot
+  const { halfWidth, zMin, zMax, depth, squareEnds, axisHeight = 0 } = foot
   const w = m.boxWallThickness
   const k = m.clipClearance
   /** The gap round the board, taken off the board: walls must not depend on it, so they fit a board of any clearance. */
@@ -152,7 +154,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       const r = halfWidth + grow
       const flats: [number, number][] = [[0, r + 1], ...back.map((q): [number, number] => [q, r])]
       const right: [number, number][] = [[r + 1, -60], ...flats.slice(1).map(([q, d], i) => meet(flats[i][0], flats[i][1], q, d)), [2, Math.SQRT2 * r - 2]]
-      return right.flatMap(([x, y]): Vec3[] => [[x, y, z], [-x, y, z]])
+      return right.flatMap(([x, y]): Vec3[] => [[x, y + axisHeight, z], [-x, y + axisHeight, z]])
     }
     if (chamfer === 0) return loft(section(o, zMin - o - 1), section(o, zMax + o + 1))
     const lean = o * (Math.SQRT2 - 1)
@@ -168,7 +170,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     if (foot.back) {
       body = tmp(body.intersect(withinBack(foot.back, o)))
       // The collar rises from the flat across the back.
-      const across = Math.SQRT2 * halfWidth - depth + o
+      const across = Math.SQRT2 * halfWidth - (depth - axisHeight) + o
       collar = tmp(collar.intersect(box([-across, y0 - 1, zMin - o - 1], [across, y1 + 1, zMax + o + 1])))
     }
     return tmp(body.add(collar))
@@ -225,7 +227,8 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
       [1, -1].map((way) => {
         const end = way > 0 ? zMin + gap : zMax - gap
         const ring: [number, number][] = [[r - h, end - way * over], [r + h, end - way * over], [r + h, end], [r, end + way * h], [r - h, end]]
-        const turned = tmp(Manifold.revolve(cs(new CrossSection([way > 0 ? ring : ring.reverse()])), REVOLVE_SEGMENTS))
+        const round = tmp(Manifold.revolve(cs(new CrossSection([way > 0 ? ring : ring.reverse()])), REVOLVE_SEGMENTS))
+        const turned = axisHeight === 0 ? round : tmp(round.translate([0, axisHeight, 0]))
         const cut = tmp(turned.trimByPlane([0, 1, 0], -floor / 2))
         return axis === 0 ? cut : tmp(cut.translate([axis, 0, 0]))
       }),
@@ -317,7 +320,7 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
   const valley = (angle: number) => {
     const reach = halfWidth + 5
     const half = [[0, -1], [reach, -1], [reach, reach * Math.tan(angle)], [0, 0]] as [number, number][]
-    const under = [half, half.map(([x, y]): [number, number] => [-x, y]).reverse()].map((q) => tmp(tmp(Manifold.extrude(cs(new CrossSection([q])), zMax - zMin + 2)).translate([0, 0, zMin - 1])))
+    const under = [half, half.map(([x, y]): [number, number] => [-x, y]).reverse()].map((q) => tmp(tmp(Manifold.extrude(cs(new CrossSection([q])), zMax - zMin + 2)).translate([0, axisHeight, zMin - 1])))
     const f = fit
     const within = tmp(stack(-f, -f * (Math.SQRT2 - 1), 0, depth).intersect(loft(outlineAt(bottom + f, 0, true), outlineAt(f, bottom + f, true), outlineAt(f, full, true))))
     return { angle, space: tmp(Manifold.union(under)), board: tmp(within.intersect(tmp(Manifold.union(under)))) }
@@ -436,8 +439,17 @@ export function castingKit(api: ManifoldApi, m: MouldSettings, foot: Footprint, 
     const width = zMax - zMin - 2 * chamfer
     if (!foot.back) return { width, low, high, bent: false, at: flat }
     // A side's flank leans in above its first flat: write below that, or follow the curve part of the way round.
-    if (foot.back.length === 1) return { width, low, high: Math.min(high, R * Math.tan(foot.back[0] / 2)), bent: false, at: flat }
-    return { width, low, high: Math.min(high, R * 0.5), bent: true, at: (u, v, n) => (v <= 0 ? flat(u, v, n) : [-(R + n) * Math.cos(v / R), (R + n) * Math.sin(v / R), zc + u]) }
+    if (foot.back.length === 1) {
+      const flank: Face = { width, low, high: Math.min(high, axisHeight + R * Math.tan(foot.back[0] / 2)), bent: false, at: flat }
+      // A trimmed board leaves little of the flank, and then there is more room on the flat that leans in above it.
+      const [c, d, half] = [Math.cos(foot.back[0]), Math.sin(foot.back[0]), R * Math.tan(foot.back[0] / 2)]
+      const leaning: Face = { width, low: -half, high: Math.min(half, (high - axisHeight - R * d) / c), bent: false, at: (u, v, n) => [-(R + n) * c + v * d, axisHeight + (R + n) * d + v * c, zc + u] }
+      return axisHeight < 0 && leaning.high - leaning.low > flank.high - flank.low ? leaning : flank
+    }
+    return { width, low, high: Math.min(high, axisHeight + R * 0.5), bent: true, at: (u, y, n) => {
+      const v = y - axisHeight
+      return v <= 0 ? flat(u, y, n) : [-(R + n) * Math.cos(v / R), axisHeight + (R + n) * Math.sin(v / R), zc + u]
+    } }
   })()
   /** What holds a label on the outside of a wall that is used for other designs too. */
   const holder = (() => {

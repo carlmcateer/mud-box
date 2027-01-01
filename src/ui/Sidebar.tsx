@@ -926,6 +926,13 @@ function PartsTab() {
               <NumberField label="Shell thickness" help="parts.shell" unit="mm" value={mould.shellThickness} min={HOLLOW.shell.min} max={HOLLOW.shell.max} step={0.1} onChange={(v) => setMould({ shellThickness: v })} />
             </Adv>
           )}
+          {sideCount(mouldType) > 2 && (
+            <>
+              <Check label="Trim the boards" help="parts.trim" checked={mould.trimBoards} onChange={(trimBoards) => setMould({ trimBoards })} />
+              {mould.trimBoards && mould.boxSize !== 'fit' && <Hint>Not in a fixed box size, whose walls have to fit every design.</Hint>}
+              {mould.trimBoards && mould.boxSize === 'fit' && mould.hollowBoards && mould.endPlugs && <Hint>Not with end plugs, which need the full height.</Hint>}
+            </>
+          )}
           <Hint>{mould.hollowBoards ? 'Squeeze the two bars on the back of a side board to pull it in from the plaster.' : 'Solid, with relief cuts to flex it by.'}</Hint>
         </Section>
       )}

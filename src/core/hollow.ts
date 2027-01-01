@@ -1,7 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d'
 import type { ManifoldApi } from '../geom/manifold'
 import type { Vec3 } from './casting'
-import { END_PLUG, HOLLOW, SEAL } from './defaults'
+import { END_PLUG, HOLLOW, SEAL, TRIM } from './defaults'
 import { REVOLVE_SEGMENTS, type Profile } from './shape'
 
 /** Height between rows of the hollow's profile, mm. */
@@ -47,49 +47,92 @@ function tidy(rows: Profile): Profile {
 
 /**
  * Where two bars down the middle of the back leave room for finger holes behind them: the longest place where the hollow
- * is wide enough, nearest the middle. Null if the pot is too narrow for a finger.
+ * is wide enough, nearest the middle. Null if the pot is too narrow for a finger. `lift` is how far the plate's top is above the pot's axis.
  */
-export function gripsFor(heights: number[], radii: number[]): Grips | null {
+export function gripsFor(heights: number[], radii: number[], lift = 0): Grips | null {
+  /** How wide the hollow is at the plate's top, and how far in a fingertip goes there, `x` from the axis. */
+  const wide = radii.map((r) => Math.sqrt(Math.max(0, r * r - lift * lift)))
+  const deep = (r: number, x: number) => Math.sqrt(Math.max(0, r * r - x * x)) - lift
   const [low, high] = [heights[0] + HOLLOW.ends, heights[heights.length - 1] - HOLLOW.ends]
-  for (const least of HOLLOW.finger.least)
-    for (let long = HOLLOW.finger.length; long >= HOLLOW.finger.shortest; long -= 5)
-      for (const { gap, bar } of HOLLOW.grips) {
-        let best: { room: number; from: number } | null = null
-        for (let from = low; from + long <= high + 1e-6; from += 2) {
-          const room = Math.min(...radii.filter((_, i) => heights[i] >= from && heights[i] <= from + long)) - gap / 2 - bar - 1
-          const off = (at: number) => Math.abs(at + long / 2 - (low + high) / 2)
-          if (room >= least && (!best || off(from) < off(best.from))) best = { room, from }
+  // A raised plate leaves less room: holes long enough for three fingers come before wide ones.
+  for (const shortest of lift > 0 ? [TRIM.fingers, HOLLOW.finger.shortest] : [HOLLOW.finger.shortest])
+    for (const least of HOLLOW.finger.least)
+      for (let long = HOLLOW.finger.length; long >= shortest; long -= 5)
+        for (const { gap, bar } of HOLLOW.grips) {
+          let best: { room: number; from: number } | null = null
+          for (let from = low; from + long <= high + 1e-6; from += 2) {
+            const within = (_: number, i: number) => heights[i] >= from && heights[i] <= from + long
+            const room = Math.min(...wide.filter(within)) - gap / 2 - bar - 1
+            if (deep(Math.min(...radii.filter(within)), gap / 2 + bar + least / 2) < HOLLOW.finger.deep) continue
+            const off = (at: number) => Math.abs(at + long / 2 - (low + high) / 2)
+            if (room >= least && (!best || off(from) < off(best.from))) best = { room, from }
+          }
+          if (best) return { gap, bar, hole: [gap / 2 + bar, gap / 2 + bar + Math.min(best.room, HOLLOW.finger.width)], along: [best.from, best.from + long] }
         }
-        if (best) return { gap, bar, hole: [gap / 2 + bar, gap / 2 + bar + Math.min(best.room, HOLLOW.finger.width)], along: [best.from, best.from + long] }
-      }
   return null
+}
+
+/** Never closes in faster than 45° from one row to the next: on the way up from the rim. */
+const leaning = (radii: number[], heights: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i === 0 ? r : Math.min(r, out[i - 1] + LEAN * (heights[i] - heights[i - 1]))], [])
+/** The same, for what is already within 45° but where a sloping pot meets the thicker end of its shell. */
+const eased = (radii: number[], heights: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i > 0 && r > out[i - 1] + LEAN * (heights[i] - heights[i - 1]) + 1e-6 ? out[i - 1] + LEAN * (heights[i] - heights[i - 1]) : r], [])
+
+/** The pot of a side board: its outside edge, running on past both ends, where the board ends, and how thick its shell is. */
+export interface ShellShape {
+  profile: Profile
+  shell: number
+  zMin: number
+  zMax: number
+}
+
+/** The inside of a side board's shell: how far it is from the axis at each height. `inside` gives it for another thickness. */
+export function shellInside(api: ManifoldApi, { profile, shell, zMin, zMax }: ShellShape): { heights: number[]; radii: number[]; inside: (skin: number) => number[] } {
+  const count = Math.ceil((zMax - zMin + 2) / STEP)
+  const heights = Array.from({ length: count + 1 }, (_, i) => zMin - 1 + ((zMax - zMin + 2) * i) / count)
+  const inside = (skin: number) => {
+    const section = new api.CrossSection([[...profile, ...[...profile].reverse().map(([r, z]): [number, number] => [-r, z])]])
+    const smaller = section.offset(-skin, 'Round', 2, 64)
+    const radii = leaning(reachOf(smaller, heights), heights)
+    section.delete()
+    smaller.delete()
+    return radii
+  }
+  // Thicker at both ends, for the bead's groove, and back to the shell at 45°.
+  const rims = inside(Math.max(shell, 2 * SEAL.in))
+  const radii = eased(inside(shell).map((r, i) => Math.min(r, rims[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin, zMax - heights[i]) - SEAL.along))), heights)
+  return { heights, radii, inside }
+}
+
+/**
+ * How far up a side board's plate can go, to leave out what no plaster touches: up to `most`, but for a hollow board only
+ * as far as its finger holes still have room for three fingers, or for as many as they had.
+ */
+export function trimLift(most: number, hollow: { heights: number[]; radii: number[] } | null): number {
+  const length = (grips: Grips | null) => (grips ? grips.along[1] - grips.along[0] : 0)
+  const wanted = hollow ? Math.min(TRIM.fingers, length(gripsFor(hollow.heights, hollow.radii))) : 0
+  for (let lift = Math.floor(most / TRIM.step) * TRIM.step; lift >= TRIM.least; lift -= TRIM.step)
+    if (wanted === 0 || length(gripsFor(hollow!.heights, hollow!.radii, lift)) >= wanted) return lift
+  return 0
 }
 
 /**
  * What to cut out of a side board to leave its pot as a shell `shell` thick that bends, all in cast space: the pot's axis
- * is z, and the board's top y = 0. The inside follows the pot, but never closes in faster than 45° on the way up from the
+ * is z, and the board's top y = `lift` (0 unless it is trimmed). The inside follows the pot, but never closes in faster than 45° on the way up from the
  * rim, which it prints standing on. The plate stays right across its back but for a gap down the middle, with a raised
  * bar on each side and finger holes behind them: squeezed together, they draw the shell in from the plaster. Shallow
  * notches along the inside of the shell let it bend. They stop short of its ends, where the bead's groove is.
- * `profile` is the pot's inside edge, running on past both ends. `slope` is how far up the parting faces rise.
+ * `slope` is how far up the parting faces rise.
  *
  * With `plugGap` it also makes a plug for each end (null where the pot is too narrow), that far clear of the board all round.
- * The ends of the bars then slope back at 45° for the plugs to land on, so they can't fall in.
+ * The ends of the bars then slope back at 45° for the plugs to land on, so they can't fall in. A trimmed board has no room for them.
  */
-export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor, slope, plugGap }: { profile: Profile; shell: number; zMin: number; zMax: number; floor: number; slope: number; plugGap?: number }): { cut: Manifold; grips: Grips | null; plugs: { foot: Manifold | null; rim: Manifold | null } | null } {
+export function hollowOut(api: ManifoldApi, { floor, slope, plugGap, lift = 0, ...pot }: ShellShape & { floor: number; slope: number; plugGap?: number; lift?: number }): { cut: Manifold; grips: Grips | null; plugs: { foot: Manifold | null; rim: Manifold | null } | null } {
   const { Manifold, CrossSection } = api
+  const { shell, zMin, zMax } = pot
   const held: { delete(): void }[] = []
   const tmp = <T extends { delete(): void }>(x: T): T => (held.push(x), x)
-  const count = Math.ceil((zMax - zMin + 2) / STEP)
-  const heights = Array.from({ length: count + 1 }, (_, i) => zMin - 1 + ((zMax - zMin + 2) * i) / count)
-  const section = tmp(new CrossSection([[...profile, ...[...profile].reverse().map(([r, z]): [number, number] => [-r, z])]]))
-  const leaning = (radii: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i === 0 ? r : Math.min(r, out[i - 1] + LEAN * (heights[i] - heights[i - 1]))], [])
-  /** The same, for what is already within 45° but where a sloping pot meets the thicker end of its shell. */
-  const eased = (radii: number[]) => radii.reduce<number[]>((out, r, i) => [...out, i > 0 && r > out[i - 1] + LEAN * (heights[i] - heights[i - 1]) + 1e-6 ? out[i - 1] + LEAN * (heights[i] - heights[i - 1]) : r], [])
-  const inside = (skin: number) => leaning(reachOf(tmp(section.offset(-skin, 'Round', 2, 64)), heights))
-  // Thicker at both ends, for the bead's groove, and back to the shell at 45°.
-  const rims = inside(Math.max(shell, 2 * SEAL.in))
-  const radii = eased(inside(shell).map((r, i) => Math.min(r, rims[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin, zMax - heights[i]) - SEAL.along))))
+  const { heights, radii, inside } = shellInside(api, pot)
+  const count = heights.length - 1
   /** Turned about the axis, in as many pieces as there are stretches wide enough to be worth hollowing. */
   const turned = (rs: number[]) => {
     const runs: Profile[] = []
@@ -105,18 +148,18 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
   }
   const box = (a: Vec3, b: Vec3) => tmp(tmp(Manifold.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]])).translate(a))
   const far = 500
-  const above = box([-far, 0, zMin - 2], [far, far, zMax + 2])
+  const above = box([-far, lift, zMin - 2], [far, far, zMax + 2])
   const core = turned(radii).map((x) => tmp(x.intersect(above)))
 
   const { depth, width, clear } = HOLLOW.notch
   // Each notch deepens from nothing at both ends, at 45°.
-  const deeper = eased(inside(shell - Math.min(depth, shell - HOLLOW.notch.leaves)).map((r, i) => Math.min(r, radii[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin - clear, zMax - clear - heights[i])))))
+  const deeper = eased(inside(shell - Math.min(depth, shell - HOLLOW.notch.leaves)).map((r, i) => Math.min(r, radii[i] + LEAN * Math.max(0, Math.min(heights[i] - zMin - clear, zMax - clear - heights[i])))), heights)
   const open = Math.PI / 2 - slope
   const angles = slope > 0 ? [0, 0.6, -0.6] : [0, 1 / 3, -1 / 3, 2 / 3, -2 / 3]
   const deep = tmp(Manifold.union(turned(deeper)))
-  const notches = angles.map((a) => tmp(deep.intersect(tmp(box([-width / 2, 0, zMin - 1], [width / 2, far, zMax + 1]).rotate([0, 0, (a * open * 180) / Math.PI])))))
+  const notches = angles.map((a) => tmp((lift > 0 ? tmp(deep.intersect(above)) : deep).intersect(tmp(box([-width / 2, 0, zMin - 1], [width / 2, far, zMax + 1]).rotate([0, 0, (a * open * 180) / Math.PI])))))
 
-  const grips = gripsFor(heights, radii)
+  const grips = gripsFor(heights, radii, lift)
   const { gap, bar } = grips ?? HOLLOW.grips[HOLLOW.grips.length - 1]
   const [g, ease] = [gap / 2, HOLLOW.ease]
   /** The two bars, grown by `more` all round. Where there are plugs, their ends slope back from the board's own. */
@@ -124,16 +167,22 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
     const [top, e] = [HOLLOW.rise, 2.5]
     const k = more * (Math.SQRT2 - 1)
     const [x0, x1, y1] = [g - more, g + bar + more, top + more]
-    const outline = [[x0, -1], [x0, top - e + k], [g + e - k, y1], [g + bar - e + k, y1], [x1, top - e + k], [x1, -1]] as const
+    const outline = ([[x0, -1], [x0, top - e + k], [g + e - k, y1], [g + bar - e + k, y1], [x1, top - e + k], [x1, -1]] as const).map(([x, y]) => [x, y + lift])
     const lean = more * Math.SQRT2
     const ring = (end: number, way: number) => outline.map(([x, y]): Vec3 => [side * x, y, plugGap === undefined ? end - 3 * way : end + way * (y - lean)])
     return tmp(Manifold.hull([...ring(zMin, 1), ...ring(zMax, -1)]))
   })
-  const bars = barsGrown(0)
-  const cuts = [tmp(Manifold.difference([tmp(Manifold.union([...core, ...notches])), ...bars])), box([-g, -floor - 1, zMin - 2], [g, 0.5, zMax + 2])]
+  /** Up to where a trimmed board's bars may reach: clear of the shell, or they would stop it bending where the pot is narrow. */
+  const barRoom = (() => {
+    const less = leaning(radii.map((r) => r - HOLLOW.barClear), heights)
+    const down = heights.map((z) => -z).reverse()
+    return lift > 0 ? tmp(Manifold.union(turned(leaning([...less].reverse(), down).reverse()))) : null
+  })()
+  const bars = barsGrown(0).map((bar) => (barRoom ? tmp(bar.intersect(barRoom)) : bar))
+  const cuts = [tmp(Manifold.difference([tmp(Manifold.union([...core, ...notches])), ...bars])), box([-g, lift - floor - 1, zMin - 2], [g, lift + 0.5, zMax + 2])]
   if (grips) {
     const [z0, z1] = grips.along
-    const [y0, y1] = [-floor - 1, -floor + ease]
+    const [y0, y1] = [lift - floor - 1, lift - floor + ease]
     /** An outline in (x, z) pointed at both ends, so it closes at 45° as it prints, and wider at the back. */
     const flared = (outline: (more: number) => [number, number][], y: number) => {
       const at = (more: number, h: number) => outline(more).map(([x, z]): Vec3 => [x, h, z])
@@ -147,7 +196,7 @@ export function hollowOut(api: ManifoldApi, { profile, shell, zMin, zMax, floor,
         const mid = side * (x0 + half)
         return [[mid, z0 - more], [side * x1, z0 - more + half], [side * x1, z1 + more - half], [mid, z1 + more], [side * x0, z1 + more - half], [side * x0, z0 - more + half]]
       }
-      cuts.push(...flared(hole, 0.5))
+      cuts.push(...flared(hole, lift + 0.5))
     }
     const lip = (more: number): [number, number][] => [[-g, z0], [g, z0], [g + more, z0 + more], [g + more, z1 - more], [g, z1], [-g, z1], [-g - more, z1 - more], [-g - more, z0 + more]]
     cuts.push(flared(lip, y1)[1])

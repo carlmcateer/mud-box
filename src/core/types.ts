@@ -285,6 +285,8 @@ export interface MouldSettings {
   shellThickness: number
   /** Loose plugs that fill both ends of a hollow side board's shell while its plaster is poured. */
   endPlugs: boolean
+  /** With three or four sides, leave off what is under the plaster's lowest edge: the side boards, walls and clips are less tall. */
+  trimBoards: boolean
   /** 45° chamfer on every outside edge of the plaster (bar the seam's ends in a mould with sides). */
   edgeChamfer: number
   /** Extra plaster above the chamfer, in a straight collar, to sand back flat. */

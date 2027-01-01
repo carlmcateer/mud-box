@@ -63,8 +63,8 @@ export interface PourSolids {
   label: Manifold | null
   clips: [Manifold, Manifold]
   handles: [Manifold, Manifold]
-  /** Takes cast space to cup space: the pot's axis is at x = `across`, if not 0; then a turn, then a lift. */
-  toCup: { turn: Vec3; lift: number; across?: number }
+  /** Takes cast space to cup space: the pot's axis is at x = `across` and y = `up`, if not 0; then a turn, then a lift. */
+  toCup: { turn: Vec3; lift: number; across?: number; up?: number }
 }
 
 export interface MouldSolids {
@@ -167,9 +167,9 @@ export function insideEdge(wall: Wall, recess: Profile, seam = Infinity): Profil
 export const copy = (x: Manifold) => x.translate([0, 0, 0])
 
 /** Puts something in cast space where it belongs in cup space. */
-export function placeInCup(x: Manifold, { turn, lift, across = 0 }: PourSolids['toCup']): Manifold {
-  const centred = x.translate([-across, 0, 0])
-  const turned = (across === 0 ? x : centred).rotate(turn)
+export function placeInCup(x: Manifold, { turn, lift, across = 0, up = 0 }: PourSolids['toCup']): Manifold {
+  const centred = x.translate([-across, -up, 0])
+  const turned = (across === 0 && up === 0 ? x : centred).rotate(turn)
   const placed = turned.translate([0, 0, lift])
   centred.delete()
   turned.delete()
@@ -280,14 +280,14 @@ const bothSidesOfWall = (seam: number, snapAt: number): EarPlaces => (api, s, co
 
 /**
  * Behind a side board, `floor` thick, and inside its shell if it is hollow, round the middle of each half. The pot's
- * axis is at x = `middle`. None touch the side the plaster is cast on, or stand in a groove.
+ * axis is at x = `middle`, and `lift` behind the plate's face on a trimmed board. None touch the side the plaster is cast on, or stand in a groove.
  */
-const behindBoard = (solid: Manifold, floor: number, middle = 0): EarPlaces => (api, s, contact) => {
+const behindBoard = (solid: Manifold, floor: number, middle = 0, lift = 0): EarPlaces => (api, s, contact) => {
   const place = (area: CrossSection): EarPlace[] => [{ area, width: EARS.width }]
   const back = contact.bounds().max[1]
   const { min, max } = s.keep(contact.intersect(rectangle(api, s, [-FAR, FAR], [back - 0.05, FAR]))).bounds()
   const behind = rectangle(api, s, [min[0], max[0]], [back, FAR])
-  const [axis, k, from] = [back - floor, Math.SQRT1_2, HOLLOW.rise * 1.5]
+  const [axis, k, from] = [back - floor + lift, Math.SQRT1_2, HOLLOW.rise * 1.5 + lift * Math.SQRT2]
   // From just past a bar's top, out through the shell, which is at least twice `SEAL.in` thick here.
   const hits = solid.rayCast([middle + from * k, axis - from * k, 0.01], [middle + 500 * k, axis - 500 * k, 0.01]).map((hit) => (hit.position[0] - middle) / k).sort((a, b) => a - b)
   if (hits.length < 2 || hits[hits.length - 1] - hits[0] < 2 * SEAL.in - 0.5) return place(behind)
@@ -297,7 +297,9 @@ const behindBoard = (solid: Manifold, floor: number, middle = 0): EarPlaces => (
   const inner = hits[0] - EARS.gap - EARS.width
   if (inner <= 0) return place(behind)
   const inside = s.keep(round(hits[0]).subtract(round(inner)))
-  const halves = [[20, 70], [110, 160]].map(([a, b]) => s.keep(inside.intersect(s.keep(new api.CrossSection([[[middle, axis], turned(b), turned(a)]])))))
+  // Above the plate, if that comes up past the axis.
+  const low = Math.max(20, lift > 0 ? (Math.asin(Math.min(1, (lift + HOLLOW.rise / 2) / hits[0])) * 180) / Math.PI : 0)
+  const halves = [[low, 70], [110, 180 - low]].map(([a, b]) => s.keep(inside.intersect(s.keep(new api.CrossSection([[[middle, axis], turned(b), turned(a)]])))))
   return place(s.keep(api.CrossSection.union([behind, ...halves])))
 }
 
@@ -440,9 +442,9 @@ export const airRadius = (m: Project['mould'], flat: number) => {
   const r = Math.min(AIR.radius, flat - AIR.margin)
   return m.airRelease && r >= AIR.minRadius ? r : 0
 }
-export const printBoard = (api: ManifoldApi, m: Project['mould'], name: string, board: Manifold, turn = UPRIGHT, floor?: number, axis = 0): MouldSolids['print'][number] => {
+export const printBoard = (api: ManifoldApi, m: Project['mould'], name: string, board: Manifold, turn = UPRIGHT, floor?: number, axis = 0, lift = 0): MouldSolids['print'][number] => {
   const solid = onBed(board, turn)
-  return { name: `${name}-board`, kind: 'board', count: 1, solid: withEars(api, m, solid, floor === undefined ? roundOutside : behindBoard(solid, floor, axis)) }
+  return { name: `${name}-board`, kind: 'board', count: 1, solid: withEars(api, m, solid, floor === undefined ? roundOutside : behindBoard(solid, floor, axis, lift)) }
 }
 
 /**

@@ -1007,9 +1007,12 @@ describe('brim ears', () => {
       if (hollowBoards) expect(ears.volume() / EARS.thickness).toBeGreaterThan(400)
       // Past the plate there is only what is inside the shell: a line out from the axis meets the ear before the shell.
       const front = ears.trimByPlane([0, -1, 0], -face + 0.01)
-      const hits = b.rayCast([10, face - 10, 0.01], [400, face - 400, 0.01]).map((hit) => hit.position[0] * Math.SQRT2)
+      // The pot's axis is behind the face of a trimmed board.
+      const lift = -(on.pours[0].foot.axisHeight ?? 0)
+      const from = 10 + lift
+      const hits = b.rayCast([from, face + lift - from, 0.01], [400, face + lift - 400, 0.01]).map((hit) => hit.position[0] * Math.SQRT2)
       const shell = api.Manifold.cylinder(3, Math.min(...hits) + 0.05, Math.min(...hits) + 0.05, 128)
-      const placed = shell.translate([0, face, -1])
+      const placed = shell.translate([0, face + lift, -1])
       expect(front.volume() - overlap(front, placed)).toBeLessThan(0.05)
       if (hollowBoards) expect(front.volume() / EARS.thickness).toBeGreaterThan(150)
       else expect(front.volume()).toBeLessThan(0.05)

@@ -2,6 +2,17 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.13.0 · 1 January 2027 {#v0-13-0}
+
+- **Less plastic in four- and five-part moulds.** The side boards no longer have the part that the plaster never touches, so they, their walls and
+  their clips are less tall. The starting cup takes about a fifth less plastic in five parts, and about a sixth less in four. The finger grips are still there. See
+  [Trimmed boards](./parts#trimmed-boards).
+- This hasn't been tested in a real pour yet. Print one side board with its walls and clips, and try it before you print the rest.
+- It is on for new designs. Turn it off, or on for a design you already have, with **Trim the boards** in the **Parts** tab.
+- **Designs you have saved haven't changed**, so there is nothing to print again. If you turn it on for one, print its side boards, their walls and
+  their clips again. The foot or base pieces still fit, and so does any plaster you have cast.
+- One-, two- and three-part moulds and fixed box sizes haven't changed.
+
 ## 0.12.0 · 1 January 2027 {#v0-12-0}
 
 - **Smaller videos, for email.** Under **Review › Present**, choose a **Size** before you make the video: **Full** is the same as before, **Email** stays under 10 MB and

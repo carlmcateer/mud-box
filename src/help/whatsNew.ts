@@ -3,8 +3,9 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.12.0',
+  version: '0.13.0',
   bullets: [
+    'Four- and five-part moulds take less plastic: the boards leave out what the plaster never touches. Saved designs stay as they are. See Trim the boards, in the Parts tab.',
     'Videos come in smaller sizes: one under 10 MB for email, and one under 5 MB. Choose the size in the Review tab, under Present.',
     'Import a pot from another program, as an STL or STEP file. It is in the Start tab, or drop the file onto the window.',
     'Mud Box suggests the simplest mould that lets your pot go, and says how every kind does. It is in the Start tab.',

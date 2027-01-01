@@ -51,6 +51,8 @@ export function defaultMould(mouldType: MouldType = 'three-part', footStyle: Foo
     shellThickness: 3,
     // Not tested with a real pour yet.
     endPlugs: false,
+    // Not tested with a real pour yet, but the user asked for it: the plaster it leaves is the same.
+    trimBoards: true,
     edgeChamfer: 5,
     sandingAllowance: 5,
     galleryHeight: 15,
@@ -417,7 +419,8 @@ export function defaultProject(): Project {
 /**
  * A side board's pot, hollowed out into a shell that bends (hollow.ts), mm. `shell` is how thick it may be.
  * Down the back is a `gap` with a `bar` on each side, the smaller pair for a small pot. The bars stand `rise` above the
- * plate inside, and their edges are eased. The finger holes behind them keep `ends` clear at both ends of the board.
+ * plate inside, and their edges are eased. The finger holes behind them keep `ends` clear at both ends of the board, and
+ * there is room for a fingertip to go `deep` past the plate.
  */
 export const HOLLOW = {
   shell: { min: 2.4, max: 6 },
@@ -426,10 +429,19 @@ export const HOLLOW = {
   rise: 6,
   ease: 1.5,
   ends: 16,
-  finger: { width: 24, least: [18, 15], length: 80, shortest: 45 },
+  finger: { width: 24, least: [18, 15], length: 80, shortest: 45, deep: 10 },
+  /** A trimmed board (TRIM) keeps its bars this far off the shell, where the pot is narrow. */
+  barClear: 2.5,
   /** Lines along the inside of the shell where it bends. They stop `clear` of its ends. */
   notch: { depth: 1.2, leaves: 1.4, width: 2.5, clear: 5 },
 }
+
+/**
+ * How far up a side board's plate goes when what the plaster never touches is trimmed off (`trimLift`), mm: in steps of
+ * `step`, staying `under` the plaster's lowest edge. Finger holes stay at least `fingers` long, room for three, if they
+ * were to begin with. Less than `least` isn't worth it.
+ */
+export const TRIM = { step: 0.5, under: 0.5, fingers: 60, least: 2 }
 
 /**
  * The plugs for the ends of a hollow side board, mm. Each goes `depth` in and fits the shell's mouth and the two bars, with
@@ -699,6 +711,8 @@ export function sanitizeMould(raw: Partial<MouldSettings> | undefined, mouldType
     hollowBoards: bool(m.hollowBoards, d.hollowBoards),
     shellThickness: num(m.shellThickness, d.shellThickness, HOLLOW.shell.min, HOLLOW.shell.max),
     endPlugs: bool(m.endPlugs, d.endPlugs),
+    // A design saved without it may have been printed, and walls of another height wouldn't fit its boards.
+    trimBoards: bool(m.trimBoards, m.keyRadius === undefined && d.trimBoards),
     // The bevels stay clear of the piece and the keys, corners included; the collar must exist to be sanded off.
     edgeChamfer: num(m.edgeChamfer, d.edgeChamfer, 0, maxEdgeChamfer({ plasterThickness, keyRadius, keyInset }, mouldType)),
     sandingAllowance: num(m.sandingAllowance, d.sandingAllowance, 1, 20),

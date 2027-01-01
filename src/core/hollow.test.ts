@@ -37,10 +37,13 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
     for (const shellThickness of [HOLLOW.shell.min, 3, 5])
       withMould(design(mouldType, { shellThickness }), (s) => {
         const { board, foot } = s.pours[0]
+        const axis = foot.axisHeight ?? 0
         // Out from the axis, clear of the bars and the plate.
         const shellAt = (degrees: number, z: number) => {
+          // From inside the hollow, above the bars.
+          const from = axis < 0 ? HOLLOW.rise + 1 - axis : 9
           const [x, y] = [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)]
-          const r = board.rayCast([x * 9, y * 9, z], [x * 300, y * 300, z]).map((hit) => Math.hypot(hit.position[0], hit.position[1])).sort((a, b) => a - b)
+          const r = board.rayCast([x * from, y * from + axis, z], [x * 300, y * 300 + axis, z]).map((hit) => Math.hypot(hit.position[0], hit.position[1] - axis)).sort((a, b) => a - b)
           return r[1] - r[0]
         }
         for (const z of [20, 45, 70]) {
@@ -51,7 +54,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
           expect(shellAt(0.3, z)).toBeLessThan(shellAt(10, z) - 0.8)
         }
         // Open from end to end, or the two halves couldn't be squeezed together.
-        for (let z = foot.zMin + 0.25; z < foot.zMax; z += 1) expect(board.rayCast([0.3, 9, z], [0.3, 300, z]).length % 2, `z ${z.toFixed(1)}`).toBe(0)
+        for (let z = foot.zMin + 0.25; z < foot.zMax; z += 1) expect(board.rayCast([0.3, axis < 0 ? 0.6 : 9, z], [0.3, 300, z]).length % 2, `z ${z.toFixed(1)}`).toBe(0)
         // The notches stop short of both ends, so they never reach the bead's groove.
         for (const z of [foot.zMin + 2.5, foot.zMax - 2.5]) expect(Math.abs(shellAt(0.3, z) - shellAt(10, z))).toBeLessThan(0.1)
       })
@@ -66,7 +69,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
       foot.seals!.forEach((r, i) => {
         // Look along the pot at the middle of the bead: it stands in from the wall by its height, and the board gives way.
         for (const degrees of [15, 40]) {
-          const [x, y] = [r * Math.sin((degrees * Math.PI) / 180), r * Math.cos((degrees * Math.PI) / 180)]
+          const [x, y] = [r * Math.sin((degrees * Math.PI) / 180), r * Math.cos((degrees * Math.PI) / 180) + (foot.axisHeight ?? 0)]
           const near = (m: Manifold) => {
             const zs = m.rayCast([x, y, foot.zMin - 20], [x, y, foot.zMax + 20]).map((hit) => hit.position[2])
             const end = i === 0 ? foot.zMin : foot.zMax
@@ -78,7 +81,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
       })
       // It is one bead with the ridge along the board: what stands in from each end of a wall is a single piece.
       for (const plane of [walls[0].trimByPlane([0, 0, 1], foot.zMin + 0.05), walls[0].trimByPlane([0, 0, -1], 0.05 - foot.zMax)]) {
-        const round = Math.max(...foot.seals!)
+        const round = Math.max(...foot.seals!) + (foot.axisHeight ?? 0)
         const near = Math.abs(plane.boundingBox().min[2] - foot.zMin) < 0.1 ? 1 : -1
         const end = near > 0 ? foot.zMin : foot.zMax
         const slab = api.Manifold.cube([2 * foot.halfWidth - 16, round + 2 + floor(s), 0.5]).translate([8 - foot.halfWidth, -floor(s) - 1, near > 0 ? end + 0.05 : end - 0.55])
@@ -105,7 +108,7 @@ describe.each(['three-part', 'four-part', 'five-part'] as const)('a hollow side 
       const mid = (along[0] + along[1]) / 2
       const up = (x: number) => board.rayCast([x, -floorThickness - 5, mid], [x, 300, mid]).map((hit) => hit.position[1] + floorThickness)
       // Open right through to the inside of the shell, at the gap and both holes, deep enough for a fingertip.
-      for (const x of [0, (hole[0] + hole[1]) / 2, -(hole[0] + hole[1]) / 2]) expect(Math.min(...up(x))).toBeGreaterThan(18)
+      for (const x of [0, (hole[0] + hole[1]) / 2, -(hole[0] + hole[1]) / 2]) expect(Math.min(...up(x))).toBeGreaterThan(foot.axisHeight ? 15 : 18)
       for (const x of [1, -1].map((side) => side * (gap / 2 + 3.5))) expect(Math.min(...up(x))).toBeLessThan(0.01)
       // Straight across the back at both ends, but for the gap.
       for (const z of [foot.zMin + 8, foot.zMax - 8]) expect(board.rayCast([(hole[0] + hole[1]) / 2, -50, z], [(hole[0] + hole[1]) / 2, 0.5, z]).length).toBeGreaterThan(0)

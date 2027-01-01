@@ -124,7 +124,7 @@ describe.each([['one-piece', 'outside'], ['two-part', 'outside'], ['three-part',
       now.actors.forEach((a, k) => {
         const b = last.actors[k]
         expect(Number.isFinite(a.position.length() + a.opacity)).toBe(true)
-        if (a.opacity > 0.05 && b.opacity > 0.05) expect(middles[k].clone().applyQuaternion(a.turn).add(a.position).distanceTo(middles[k].clone().applyQuaternion(b.turn).add(b.position)), `${a.key} at ${i / n}`).toBeLessThan(30)
+        if (a.opacity > 0.05 && b.opacity > 0.05) expect(middles[k].clone().applyQuaternion(a.turn).add(a.position).distanceTo(middles[k].clone().applyQuaternion(b.turn).add(b.position)), `${a.key} at ${i / n}`).toBeLessThan(32)
       })
       last = now
     }

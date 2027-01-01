@@ -1,9 +1,9 @@
 import type { Manifold } from 'manifold-3d'
 import { toArrays, type ManifoldApi } from '../geom/manifold'
 import { castingKit, chamferFor, FACETS, footOutline, OVERCUT, seamLength, scope, type Footprint, type Vec3 } from './casting'
-import { airDepth, BASE_KEY, CUP_HANDLE, KEY_MARGIN, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, NARROW_KEY, SEAL, sideCount } from './defaults'
+import { airDepth, BASE_KEY, CUP_HANDLE, KEY_MARGIN, FOOT, FOOT_RING_STEP, MIN_DRAFT, MIN_FLOOR_UNDER_KEY, MIN_SURROUND, NARROW_KEY, SEAL, sideCount, TRIM } from './defaults'
 import { castsHandle, checkHandle, halfHandle, handleSolid, sweepHandle, type HandleCheck } from './cupHandle'
-import { hollowOut } from './hollow'
+import { hollowOut, shellInside, trimLift } from './hollow'
 import { hollowSolid } from './importedPot'
 import { cutsFlat, goesOutward } from './textures'
 import { baseBlock, baseKeys, buildBase, topReach } from './base'
@@ -102,13 +102,31 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   /** A pot from a file may be much shallower than it is wide: an oval, or a mug whose handle lies along the seam. */
   const shallow = wall.body && count === 2 && m.blockShape === 'box' ? Math.min(plain, Math.max(wall.body.acrossSeam + t, ends + t * MIN_SURROUND)) : plain
   const facets = FACETS[m.blockShape]
-
-  // --- Sides: cast space is cup space for side A, and turned about the axis for the others.
-  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: fixed ? half : shallow, squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
   /** How far the parting faces slope up from flat. */
   const slope = Math.PI / 2 - Math.PI / count
+
+  // --- Sides: cast space is cup space for side A, and turned about the axis for the others.
+  /** From the pot's axis to the back of each side. */
+  const deep = fixed ? half : shallow
+  // Offsetting the outline inwards takes the shell's thickness off its ends too, and the shell is thicker there for the bead.
+  const spare = 2 * Math.max(m.shellThickness, 2 * SEAL.in)
+  const aboveRim = inside.slice(cup.length)
+  const potEdge = [...disc, ...innerUp, ...aboveRim]
+  const hollowPot = { profile: extend(potEdge, spare, spare), shell: m.shellThickness, zMin: bottom, zMax: top }
+  /**
+   * How far the board's top is above the pot's axis. Three or four sides never come down that far, so the board can do
+   * without what is under their lowest edge. A fixed box keeps it, or its walls wouldn't fit every design.
+   */
+  const lift = (() => {
+    if (!m.trimBoards || slope === 0 || fixed || (m.hollowBoards && m.endPlugs)) return 0
+    const lowest = Math.min(...potEdge.map(([r]) => r)) * Math.sin(slope) - TRIM.under
+    // The walls' bevel stays under the plaster's outer edge.
+    const beside = plain * Math.tan(slope) - m.edgeChamfer - TRIM.under
+    return trimLift(Math.min(lowest, beside), m.hollowBoards ? shellInside(api, hollowPot) : null)
+  })()
+  const sides: Footprint = { halfWidth: half, zMin: bottom, zMax: top, depth: deep - lift, ...(lift > 0 ? { axisHeight: -lift } : {}), squareEnds: true, back: facets.back, shared: fixed !== null, ...(m.hollowBoards ? { seals: [(disc[0] ?? innerUp[0])[0] - SEAL.in, inside[inside.length - 1][0] - SEAL.in] } : {}), ...(shift > 0 ? { axis: axisOf(0) } : {}) }
   // --- Base, if there is one: its keys come first, because the sides have the hollows for them.
-  const under = seam === undefined ? null : baseBlock(m, half, sides.depth, fixed ? fixed.depth : seam + t, count, fixed !== null)
+  const under = seam === undefined ? null : baseBlock(m, half, deep, fixed ? fixed.depth : seam + t, count, fixed !== null)
   const lowKeys = (() => {
     if (seam === undefined || !under) return null
     // The most the pot reaches out beside a key.
@@ -132,7 +150,6 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
   const kit = castingKit(api, m, sides, floor, tmp)
   /** The kit for each side's own board. They differ only in where the pot is. */
   const kits = shift > 0 ? [kit, castingKit(api, m, { ...sides, axis: axisOf(1) }, floor, tmp)] : [kit]
-  const aboveRim = inside.slice(cup.length)
   const potCut = tmp(wallSolid(api, wall, disc.length > 0 ? extend(disc, OVERCUT, 0) : [], extend(aboveRim, 0, OVERCUT)))
   const formerCut = lowKeys ? tmp(Manifold.union([potCut, ...lowKeys.hollows])) : potCut
   const valley = count > 2 ? kit.valley(slope) : null
@@ -156,15 +173,13 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     // The board has a dip for each raised key. Relief cuts stay the skin away from it.
     dips: placesOn(1, i).map(([x, z]) => onSlope(stretched(keys.sphereRadius - keys.clearance + m.reliefSkin, [x, -keys.sphereCentreY, z]), 1)),
   })
-  /** From the pot's own place to where it is in side `i`'s cast space. */
-  const inBox = (x: Manifold, i: number) => (shift > 0 ? tmp(x.translate([axisOf(i), 0, 0])) : x)
+  /** From the pot's own place to where it is in side `i`'s cast space: its axis is across from the middle, or under the board's top. */
+  const inBox = (x: Manifold, i: number) => (shift > 0 || lift > 0 ? tmp(x.translate([axisOf(i), -lift, 0])) : x)
   const pourAround = (cut: Manifold, i: number, { hollows, bumps }: ReturnType<typeof keysOn>) =>
     tmp(Manifold.union([tmp(Manifold.difference([tmp((kits[i] ?? kit).pourSpace.subtract(inBox(cut, i))), ...(valley ? [valley.space] : []), ...hollows.map((x) => inBox(x, i))])), ...bumps.map((x) => inBox(x, i))]))
   const past = 2 * m.reliefSkin + OVERCUT
-  const piece = { inset: tmp(insetPiece(api, extend([...disc, ...innerUp, ...aboveRim], past, past), m.reliefSkin)), top: valley ? half - kit.chamfer - 0.01 : ends + 2 }
-  // Offsetting the outline inwards takes the shell's thickness off its ends too, and the shell is thicker there for the bead.
-  const spare = 2 * Math.max(m.shellThickness, 2 * SEAL.in)
-  const hollowed = m.hollowBoards ? hollowOut(api, { profile: extend([...disc, ...innerUp, ...aboveRim], spare, spare), shell: m.shellThickness, zMin: bottom, zMax: top, floor, slope, plugGap: m.endPlugs ? m.boardClearance : undefined }) : null
+  const piece = { inset: tmp(insetPiece(api, extend(potEdge, past, past), m.reliefSkin)), top: valley ? half - lift - kit.chamfer - 0.01 : ends + 2 }
+  const hollowed = m.hollowBoards ? hollowOut(api, { ...hollowPot, floor, slope, lift, plugGap: m.endPlugs ? m.boardClearance : undefined }) : null
   if (hollowed) for (const x of [hollowed.cut, hollowed.plugs?.foot, hollowed.plugs?.rim]) if (x) tmp(x)
   const endPlugsOf = (i: number) => (['foot', 'rim'] as const).flatMap((end) => {
     const solid = hollowed?.plugs?.[end]
@@ -205,7 +220,7 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     const across = inset ? footDiameter / 2 - FOOT.discGap : half
     // In a fixed box the board's thickness, and so its walls' height, changes only in steps with the foot ring's depth.
     const steady = fixed !== null && !inset
-    const foot: Footprint = { halfWidth: across, zMin: inset ? -across : -sides.depth, zMax: inset ? across : sides.depth, depth: t, squareEnds: false, shared: steady, ...(inset ? { round: { groove: FOOT.lock } } : { outline: footOutline(m.blockShape, count) }) }
+    const foot: Footprint = { halfWidth: across, zMin: inset ? -across : -deep, zMax: inset ? across : deep, depth: t, squareEnds: false, shared: steady, ...(inset ? { round: { groove: FOOT.lock } } : { outline: footOutline(m.blockShape, count) }) }
     /** The board's face in the middle of the pot's foot. */
     const footFace = -sunk - (recess[0]?.[1] ?? 0)
     const airFoot = airRadius(m, recess[0]?.[0] ?? footDiameter / 2)
@@ -261,12 +276,12 @@ function buildSides(api: ManifoldApi, project: Project, detail: number): MouldSo
     pours: [
       ...SIDE_NAMES.slice(0, count).map((name, i) => {
         const { poured, board, cupHandle, cuts, plugs } = cast[i] ?? cast[0]
-        const axis = shift > 0 ? { across: axisOf(i) } : {}
+        const axis = { ...(shift > 0 ? { across: axisOf(i) } : {}), ...(lift > 0 ? { up: -lift } : {}) }
         return pour(kitOf(i), i === 1 && shift > 0 ? { ...sides, axis: axisOf(1) } : sides, poured, { name, board, floorThickness: floor, plug: null, endPlugs: plugs, cupHandle, reliefCuts: cuts, grips: hollowed?.grips, bends: hollowed ? [axis.across ?? 0] : cuts, toCup: { turn: [0, 0, (360 * i) / count], lift: 0, ...axis } })
       }),
       pour(lowKit, lower.foot, lower.poured, { name: lower.name, board: lower.board, floorThickness: lower.floor, plug: lower.valve?.plug ?? null, endPlugs: [], cupHandle: null, reliefCuts: lower.cuts, bends: lower.cuts, toCup: lower.toCup }),
     ],
-    print: [...(sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor, shift > 0 ? axisOf(i) : 0))), ...cast.flatMap(({ cupHandle }, i): MouldSolids['print'] => (cupHandle ? [{ name: `${SIDE_NAMES[i]}-handle`, kind: 'cup-handle', count: 1, solid: withEars(api, m, onBed(cupHandle, UPRIGHT), roundOutside) }] : [])), ...endPlugs.map(({ end, solid }): MouldSolids['print'][number] => ({ name: `side-${end}-plug`, kind: 'end-plug', count, solid: onBed(solid, end === 'rim' ? AS_CAST : INSIDE_DOWN) })), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, lower.name, lower.board), ...printPlug(lower.name, lower.valve?.plug ?? null), ...printKit(api, m, lowKit, lower.name, 1)],
+    print: [...(sidesMatch ? [{ ...printBoard(api, m, 'side', cast[0].board, ON_RIM, floor, 0, lift), count }] : cast.map(({ board }, i) => printBoard(api, m, SIDE_NAMES[i], board, ON_RIM, floor, shift > 0 ? axisOf(i) : 0, lift))), ...cast.flatMap(({ cupHandle }, i): MouldSolids['print'] => (cupHandle ? [{ name: `${SIDE_NAMES[i]}-handle`, kind: 'cup-handle', count: 1, solid: withEars(api, m, onBed(cupHandle, UPRIGHT), roundOutside) }] : [])), ...endPlugs.map(({ end, solid }): MouldSolids['print'][number] => ({ name: `side-${end}-plug`, kind: 'end-plug', count, solid: onBed(solid, end === 'rim' ? AS_CAST : INSIDE_DOWN) })), ...printKit(api, m, sideKit, 'side', count), printBoard(api, m, lower.name, lower.board), ...printPlug(lower.name, lower.valve?.plug ?? null), ...printKit(api, m, lowKit, lower.name, 1)],
   }
   s.free()
   return solids
