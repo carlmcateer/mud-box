@@ -15,7 +15,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # What to publish: main, and the preview of the next version from the `preview` branch, if it exists.
+  # Only main may deploy to Pages, so a push to that branch re-runs this workflow on main (see its preview.yml).
+  # Every job below uses these exact commits, so what is published is what was tested.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      preview: ${{ steps.find.outputs.preview }}
+      commits: ${{ steps.find.outputs.commits }}
+    steps:
+      - id: find
+        run: |
+          preview=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/preview | cut -f1)
+          echo "preview=$preview" >> "$GITHUB_OUTPUT"
+          # Once preview has been merged, they are the same commit, which needs testing only once.
+          if [ -n "$preview" ] && [ "$preview" != "$GITHUB_SHA" ]; then commits="[\"$GITHUB_SHA\",\"$preview\"]"; else commits="[\"$GITHUB_SHA\"]"; fi
+          echo "commits=$commits" >> "$GITHUB_OUTPUT"
+
+  # Every test, in parts that run at the same time. A file runs on one core, so the slowest one, mould.test.ts, is split by
+  # the names of its tests: its last part is whatever the first two leave, so a new test always runs somewhere.
+  test:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(needs.plan.outputs.commits) }}
+        part:
+          - { name: mould 1, args: "src/core/mould.test.ts -t '^buildMould'" }
+          - { name: mould 2, args: "src/core/mould.test.ts -t '^PLA pieces'" }
+          - { name: mould 3, args: "src/core/mould.test.ts -t '^(?!buildMould|PLA pieces)'" }
+          - { name: others 1, args: "--exclude src/core/mould.test.ts --shard=1/4" }
+          - { name: others 2, args: "--exclude src/core/mould.test.ts --shard=2/4" }
+          - { name: others 3, args: "--exclude src/core/mould.test.ts --shard=3/4" }
+          - { name: others 4, args: "--exclude src/core/mould.test.ts --shard=4/4" }
+    name: test ${{ matrix.commit == github.sha && 'main' || 'preview' }}, ${{ matrix.part.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run ${{ matrix.part.args }}
+
   build:
+    needs: plan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,32 +71,29 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-      # The preview of the next version: the `preview` branch, if it exists, built into dist/preview/.
-      # Only main may deploy to Pages, so a push to that branch re-runs this workflow on main (see its preview.yml).
-      - id: preview
-        run: |
-          if git ls-remote --exit-code --heads origin preview >/dev/null; then echo "branch=preview" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.preview.outputs.branch
+      # The preview goes into dist/preview/.
+      - if: needs.plan.outputs.preview
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.preview.outputs.branch }}
+          ref: ${{ needs.plan.outputs.preview }}
           path: preview-src
-      - if: steps.preview.outputs.branch
+      - if: needs.plan.outputs.preview
         working-directory: preview-src
-        run: npm ci && npm test && npm run build
+        run: npm ci && npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/preview/
-      - if: steps.preview.outputs.branch
+      - if: needs.plan.outputs.preview
         run: cp -R preview-src/dist dist/preview
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+  # Nothing is published unless every test passed.
   deploy:
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

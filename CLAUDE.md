@@ -114,6 +114,6 @@ The data flows in one direction:
 ## Repo conventions
 
 - **`examples/` is private.** It holds third-party reference moulds and is gitignored. Never commit, quote or publish its files; the repo and site are public. Check it before designing a new feature: it shows how proven moulds do it.
-- **Branches.** New work goes to `preview` for the user to test. Commit, push, and merge into `main` only when the user asks, and check the live site's version after a deploy (about 10 minutes).
+- **Branches.** New work goes to `preview` for the user to test. Commit, push, and merge into `main` only when the user asks, and check the live site's version after a deploy (a few minutes). `deploy.yml` tests main and preview at the same time, each in parts on machines of their own, and publishes only if all pass. GitHub always runs main's copy of it, so a change to it does nothing until it is on `main`.
 - **Commit identity.** Commits use the repo-local personal identity (a GitHub noreply email), not the work account.
 - **Browser testing.** Use `http://127.0.0.1:<port>`, which has separate localStorage from `localhost`, so the user's saved project isn't overwritten.
