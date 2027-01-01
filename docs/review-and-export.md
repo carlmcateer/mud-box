@@ -102,16 +102,28 @@ It is A4, and takes a few seconds to make. Make a new one if you change the desi
 ### Video {#video}
 
 **Make video**, in the Review tab under **Present**, records the [step-by-step](#step-by-step) animation of your own mould as an upright
-1080 × 1920 video for Instagram Reels, TikTok or YouTube Shorts. It plays faster than in the app, so the whole job takes under a minute. It has your design's name and a small "Made with Mud Box" credit.
+video for Instagram Reels, TikTok or YouTube Shorts. It plays faster than in the app, so the whole job takes under a minute. It has your design's name and a small "Made with Mud Box" credit.
 
 It is made in your browser, which can take a minute or two: keep the tab in front until it is done. Nothing is uploaded. Then:
 
-- **Download video** saves it.
+- **Download** saves it. The button says how big the file is.
 - **Share…** opens your phone's or computer's share sheet with the video and a link to Mud Box.
 - Where the browser can't share files, there are links for X, LinkedIn, Facebook and Bluesky instead. They post the link, and the video
   downloads so that you can attach it.
 
 It needs a browser that can make MP4 video, such as Chrome, Edge or Safari.
+
+#### Video size {#video-size}
+
+Choose the **Size** before you make the video:
+
+| Size | Picture | File | For |
+| --- | --- | --- | --- |
+| **Full** | 1080 × 1920 | no limit, often 20 to 40 MB | social media |
+| **Email** | 720 × 1280 | under 10 MB | an email attachment |
+| **Small** | 540 × 960 | under 5 MB | messages and slow connections |
+
+The smaller sizes are a little softer. To change the size of a video you have made, pick another one and press **Render again**.
 
 ### Bambu Studio plates {#threemf}
 

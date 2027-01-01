@@ -9,6 +9,7 @@ import { cupAsPot, CURVE_LIMITS, firedOutline, handleFor, nodesOf, resizePoints,
 import { defaultFades, defaultMould, defaultProject, followKind, normalizeProject, MAX_ATTRACTORS, sanitizeGuides, sanitizeImported, sanitizeMould, sanitizePlaster, sanitizePot, sanitizeTexture, sanitizeTwist, sanitizeShape, sanitizeTaperedCup } from '../core/defaults'
 import { PIECE_RIM, PIECE_WALL } from '../core/piece'
 import { DEFAULT_BED, PRINT_BEDS, type PrintBed } from '../core/printBed'
+import { isVideoSize, type VideoSizeId } from '../core/videoSizes'
 import type { RawModel } from '../import/mesh'
 import { withOption, type MouldOption } from '../core/suggest'
 import type { ImportedPot, FootStyle, Attractor, CupHandle, FootRing, Guide, MouldSettings, MouldType, PlasterSettings, PotDesign, Project, TaperedCupParams, TestCupParams, TextureSettings, TwistSettings } from '../core/types'
@@ -117,6 +118,9 @@ interface State {
   /** The printer a 3MF is set up for: an id from SLICER_PRINTERS. */
   slicerPrinter: string
   setSlicerPrinter: (id: string) => void
+  /** The size the Review tab makes a video in. */
+  videoSize: VideoSizeId
+  setVideoSize: (size: VideoSizeId) => void
   /** Not saved: what is picked in the Profile view. Only one of these at a time: points of one curve, the stretch after a point, a guide or an attractor. */
   pickedCurve: CurveId
   picked: number[]
@@ -285,6 +289,8 @@ export const useStore = create<State>()(
       setOnBeds: (onBeds) => set({ onBeds }),
       slicerPrinter: '',
       setSlicerPrinter: (slicerPrinter) => set({ slicerPrinter }),
+      videoSize: 'full',
+      setVideoSize: (videoSize) => set({ videoSize }),
       selectAttractor: (selectedAttractor) => set({ ...NOTHING_SELECTED, selectedAttractor }),
       lockBubbles: true,
       setLockBubbles: (lockBubbles) => set({ lockBubbles }),
@@ -434,7 +440,7 @@ export const useStore = create<State>()(
         if (mould) for (const [key, was] of old) if (mould[key] === was) delete mould[key]
         return p as unknown as State
       },
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, assembledMode: s.assembledMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, drafting: s.drafting, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, lockProportions: s.lockProportions, lockBubbles: s.lockBubbles, uiMode: s.uiMode, helpTips: s.helpTips, printBed: s.printBed, previewMode: s.previewMode, assembledMode: s.assembledMode, pieceWall: s.pieceWall, pieceRim: s.pieceRim, onBeds: s.onBeds, slicerPrinter: s.slicerPrinter, videoSize: s.videoSize, drafting: s.drafting, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system'
@@ -460,6 +466,7 @@ export const useStore = create<State>()(
           pieceRim: within(PIECE_RIM, p.pieceRim),
           onBeds: p.onBeds === true,
           slicerPrinter: typeof p.slicerPrinter === 'string' ? p.slicerPrinter : '',
+          videoSize: isVideoSize(p.videoSize) ? p.videoSize : 'full',
           drafting: sanitizeDrafting(p.drafting),
           welcomeSnoozeUntil,
           welcomeOpen: !NO_WELCOME && welcomeSnoozeUntil === 0,

@@ -2,6 +2,13 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.12.0 · 1 January 2027 {#v0-12-0}
+
+- **Smaller videos, for email.** Under **Review › Present**, choose a **Size** before you make the video: **Full** is the same as before, **Email** stays under 10 MB and
+  **Small** under 5 MB. See [Video size](./review-and-export#video-size).
+- The download button says how big the file is.
+- No mould has changed, so there is nothing to print again.
+
 ## 0.11.0 · 31 December 2026 {#v0-11-0}
 
 - **Import a pot** from another program, as an STL or STEP file. Press **Import an STL or STEP…** in the **Start** tab, or drop the file onto the window. Round, square,

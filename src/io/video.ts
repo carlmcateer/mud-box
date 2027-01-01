@@ -1,9 +1,10 @@
 import type { MouldResult, Project } from '../core/types'
+import { bitrateFor, VIDEO_SIZES, type VideoSizeId } from '../core/videoSizes'
 import { processPainter } from '../ui/guidePictures'
 import { safeName } from './session'
 import { fileStamp } from './stl'
 
-/** 9:16 for Reels, TikTok, Shorts and Stories. */
+/** 9:16 for Reels, TikTok, Shorts and Stories. The words are laid out at this size, and scaled with the picture for a smaller video. */
 const VIDEO_W = 1080
 const VIDEO_H = 1920
 const FPS = 30
@@ -68,29 +69,31 @@ function drawWatermark(ctx: CanvasRenderingContext2D, name: string, stage: strin
 export class VideoUnsupportedError extends Error {}
 
 /**
- * The whole step-by-step animation as a 1080 × 1920 MP4 (H.264), watermarked, frame by frame, so it is smooth on any
- * machine. Everything happens in the browser. Progress goes from 0 to 1; abort the signal to stop.
+ * The whole step-by-step animation as an upright MP4 (H.264) in one of VIDEO_SIZES, watermarked, frame by frame, so it
+ * is smooth on any machine. Everything happens in the browser. Progress goes from 0 to 1; abort the signal to stop.
  */
-export async function renderProcessVideo(project: Project, result: MouldResult, wall: number, rim: number, onProgress: (f: number) => void, signal: AbortSignal, now = new Date()): Promise<File> {
+export async function renderProcessVideo(project: Project, result: MouldResult, wall: number, rim: number, size: VideoSizeId, onProgress: (f: number) => void, signal: AbortSignal, now = new Date()): Promise<File> {
   const mb = await import('mediabunny')
-  if (typeof VideoEncoder === 'undefined' || !(await mb.canEncodeVideo('avc', { width: VIDEO_W, height: VIDEO_H }))) throw new VideoUnsupportedError('This browser cannot encode MP4 video. Try Chrome, Edge or Safari.')
+  const { width, height } = VIDEO_SIZES[size]
+  if (typeof VideoEncoder === 'undefined' || !(await mb.canEncodeVideo('avc', { width, height }))) throw new VideoUnsupportedError('This browser cannot encode MP4 video. Try Chrome, Edge or Safari.')
 
   const canvas = document.createElement('canvas')
-  canvas.width = VIDEO_W
-  canvas.height = VIDEO_H
+  canvas.width = width
+  canvas.height = height
   const ctx = canvas.getContext('2d')!
+  ctx.scale(width / VIDEO_W, height / VIDEO_H)
   const logo = await loadLogo()
   const name = project.name.trim() || 'Untitled mould'
-  const painter = await processPainter(project, result, wall, rim, { width: VIDEO_W, height: VIDEO_H, background: BG })
+  const painter = await processPainter(project, result, wall, rim, { width, height, background: BG })
   const { steps, duration } = painter.process
+  const moving = Math.round(((duration / 1000) * FPS) / SPEED)
+  const frames = moving + Math.round(HOLD * FPS)
 
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() })
-  const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: 6_000_000, keyFrameInterval: 2 })
+  const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: bitrateFor(VIDEO_SIZES[size], frames / FPS), keyFrameInterval: 2 })
   output.addVideoTrack(source, { frameRate: FPS })
   try {
     await output.start()
-    const moving = Math.round(((duration / 1000) * FPS) / SPEED)
-    const frames = moving + Math.round(HOLD * FPS)
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
       const t = Math.min(1, i / (moving - 1))
@@ -105,7 +108,7 @@ export async function renderProcessVideo(project: Project, result: MouldResult, 
     }
     await output.finalize()
     onProgress(1)
-    return new File([output.target.buffer!], `mudbox_${safeName(project.name)}_video_${fileStamp(now)}.mp4`, { type: 'video/mp4' })
+    return new File([output.target.buffer!], `mudbox_${safeName(project.name)}_video${size === 'full' ? '' : `_${size}`}_${fileStamp(now)}.mp4`, { type: 'video/mp4' })
   } catch (e) {
     if (output.state !== 'finalized') await output.cancel().catch(() => {})
     throw e
