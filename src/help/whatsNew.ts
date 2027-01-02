@@ -3,8 +3,9 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.15.0',
+  version: '0.16.0',
   bullets: [
+    'The 3D views have a cube in the corner. Click a side for a flat view from the front, top or any side, or drag it to turn the model. The house beside it brings everything back into view.',
     'Pry bars to print, if you want them: long, rounded handles to flex the side boards and spread the walls. One pair fits every mould with slots. Tick the box in the Parts tab.',
     'In four- and five-part moulds, the clips lever the side boards off the plaster: push one into each slot in the back, and squeeze.',
     'Those moulds take less plastic too: the boards leave out what the plaster never touches. Saved designs stay as they are. See Trim the boards, in the Parts tab.',

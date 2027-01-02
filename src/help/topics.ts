@@ -16,6 +16,8 @@ export const HELP = {
   // Top bar
   'view.profile': { title: 'Profile view', body: 'The pot from the side, at its fired size. Drag its points, corners and curves to shape it. The dashed outline is the bigger size it has in the mould.', docs: 'drawing' },
   'view.preview': { title: 'Preview', body: 'The finished pot, the plaster mould on its own, or the mould coming off the pot, step by step.', clip: true, docs: 'review-and-export#preview' },
+  'view.cube': { title: 'View cube', body: 'Click a side to look straight at it, flat, with no perspective. Click an edge or a corner for an angled view, or drag the cube to turn the model. Perspective comes back as soon as you turn a flat view.', docs: 'getting-started#turning-the-view' },
+  'view.home': { title: 'Home', body: 'Back to the view it opened with, with everything in it.', docs: 'getting-started#turning-the-view' },
   'preview.piece': { title: 'Finished piece', body: 'The pot at its fired size, hollow, with the wall thickness you set.', docs: 'review-and-export#finished-piece' },
   'preview.wall': { title: 'Wall thickness', body: 'How thick the pot is in the preview, after firing. Slip builds up evenly on the plaster, so the inside follows the outside. It never changes the mould. In real life it depends on how long you leave the slip in.', docs: 'review-and-export#finished-piece' },
   'preview.rim': { title: 'Rim radius', body: 'Rounds the edges of the rim in the preview, as you would with a sponge. It never changes the mould, which leaves the rim square.', docs: 'review-and-export#finished-piece' },

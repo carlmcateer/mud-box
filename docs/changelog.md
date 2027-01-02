@@ -2,6 +2,14 @@
 
 What changed in each version of Mud Box, newest first. Your version number is in the About box (the ⓘ in the top bar).
 
+## 0.16.0 · 2 January 2027 {#v0-16-0}
+
+- **A cube to turn the 3D views.** Click a side, such as Top or Front, to look straight at it, flat, with no perspective. Click an edge or a corner for an
+  angled view, or drag the cube to turn the model. See [Turning the 3D view](./getting-started#turning-the-view).
+- **A home button** beside it goes back to the view you started with, with everything in it.
+- The Preview, Pieces and Boxes views open with everything in view, whatever the shape of your window.
+- There is **nothing to print again**: no piece has changed.
+
 ## 0.15.0 · 1 January 2027 {#v0-15-0}
 
 - **Pry bars, if you want them.** Two bars with long, rounded handles, one for each hand. They go into the slots in the back of a side board in place of

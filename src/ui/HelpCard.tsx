@@ -42,7 +42,8 @@ export function closeHelp() {
 }
 
 function anchorOf(el: Element): Anchor {
-  const r = el.getBoundingClientRect()
+  // A group of controls that a card for one of them mustn't cover.
+  const r = (el.closest('[data-help-beside]') ?? el).getBoundingClientRect()
   // Controls in the sidebar open their card just past the sidebar's edge, over the viewport.
   const aside = el.closest('aside')?.getBoundingClientRect()
   return { left: r.left, right: aside && window.innerWidth >= 768 ? aside.right : r.right, top: r.top, bottom: r.bottom }

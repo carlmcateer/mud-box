@@ -253,7 +253,7 @@ function ReleasePlayer({ result, piece, footInset, modes }: { result: MouldResul
   return (
     <>
       <Above>
-        <Scene center={release.center} size={release.size} fitKey={release.fitKey}>
+        <Scene center={release.center} size={release.size} fitKey={release.fitKey} frame={() => release}>
           <Items items={release.at(t)} />
         </Scene>
       </Above>

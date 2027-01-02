@@ -84,7 +84,7 @@ function Dialog() {
           </button>
         </div>
         <div className="mb-3 h-56 overflow-hidden rounded-lg border border-line">
-          <Scene center={[0, 0, height / 2]} size={Math.max(width, depth, height)} fitKey={`${up} ${scale}`} grid={false}>
+          <Scene center={[0, 0, height / 2]} size={Math.max(width, depth, height)} fitKey={`${up} ${scale}`} grid={false} cube={false}>
             {placed.map((mesh, i) => (
               <Body key={i} mesh={mesh} />
             ))}

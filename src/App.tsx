@@ -59,7 +59,7 @@ export default function App() {
           <div className={`pointer-events-none absolute right-4 hidden md:block ${view === 'profile' ? 'top-8' : 'top-4'}`}>
             <StatsPanel {...state} />
           </div>
-          {busy && <div className="absolute right-3 top-3 rounded-md bg-panel px-2 py-1 text-xs text-muted shadow-sm md:hidden">Building…</div>}
+          {busy && <div className="absolute left-3 top-3 rounded-md bg-panel px-2 py-1 text-xs text-muted shadow-sm md:hidden">Building…</div>}
           <Toast />
         </main>
       </div>

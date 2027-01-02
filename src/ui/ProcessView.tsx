@@ -9,6 +9,7 @@ import { PlayerBar, usePlayback } from './Player'
 import { processLayout, type Actor, type Cut, type Frame } from './process'
 import { Scene } from './Scene'
 import { ExtraMesh } from './Tools'
+import type { Framed } from './ViewCube'
 import { usePiece } from './usePiece'
 
 /** Cuts are in model space (Z up); three.js clips in its own (Y up). */
@@ -56,6 +57,9 @@ export function ActorMesh({ actor: { mesh, color, opacity, turn, position, scale
 /** The `size` that Scene needs to show a frame in a view this wide for its height. */
 export const sizeOf = ({ width, height }: Frame, aspect: number) => Math.max(60, height / 1.38, width / (1.45 * aspect))
 
+/** What to frame for a moment of the animation, in a view this wide for its height: a little low, to clear the controls along the bottom. */
+const framed = (frame: Frame, aspect: number): Framed => ({ center: [frame.center[0], frame.center[1], frame.center[2] - frame.height * 0.05], size: sizeOf(frame, aspect) })
+
 /** Moves the camera with the action, keeping whatever turn and zoom the user has given it. */
 function Follow({ frame, start }: { frame: Frame; start: { center: Frame['center']; size: number } }) {
   const { camera, size, controls, gl } = useThree()
@@ -66,9 +70,7 @@ function Follow({ frame, start }: { frame: Frame; start: { center: Frame['center
   useFrame(() => {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null
     if (!orbit) return
-    // A little low, to clear the controls along the bottom.
-    const [x, y, z] = frame.center
-    const now = { center: [x, y, z - frame.height * 0.05] as Frame['center'], size: sizeOf(frame, size.width / size.height) }
+    const now = framed(frame, size.width / size.height)
     const { center: a, size: from } = was.current
     if (now.size === from && now.center.every((v, i) => v === a[i])) return
     const offset = camera.position.clone().sub(orbit.target).multiplyScalar(now.size / from)
@@ -108,7 +110,7 @@ export function ProcessView({ result, project, children }: { result: MouldResult
         </span>
       </div>
     </PlayerBar>,
-    <Scene {...start} fitKey={fitKey}>
+    <Scene {...start} fitKey={fitKey} frame={(aspect) => framed(frame, aspect)}>
       <Follow key={fitKey} frame={frame} start={start} />
       {actors.map((a) => (
         <ActorMesh key={a.key} actor={a} />

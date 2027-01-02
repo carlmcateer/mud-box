@@ -12,11 +12,22 @@ A welcome screen opens first. The app behind it has three parts:
 
 - the **top bar**: four [views](./review-and-export#views) (Profile, Preview, Pieces, Assembled) and **Download**;
 - the **sidebar**: six tabs, Start → Form → Texture → Mould → Parts → Review, in the order you use them;
-- the **view** itself. In Profile you draw the pot. In the others, drag to turn it, and scroll or pinch to zoom.
+- the **view** itself. In Profile you draw the pot. In the others, drag to turn it, and scroll or pinch to zoom. A
+  [cube](#turning-the-view) in the corner does more.
 
 <Clip id="tour.interface" caption="The four views and the six tabs." wide />
 
 Hover over any control for a moment to see what it does. On a touch screen, tap the ⓘ beside it.
+
+### Turning the 3D view {#turning-the-view}
+
+Every view but Profile has a **cube** in its top right corner, which turns with the model.
+
+- Click a **side**, such as Top or Front, to look straight at it. The view goes flat, with no perspective, so things the
+  same size look the same size however far back they are. You can still zoom and move it. Turn it, and the perspective comes back.
+- Click an **edge** or a **corner** for an angled view.
+- **Drag** the cube to turn the model.
+- The **house** beside it takes you home: back to the view it opened with, with everything in it.
 
 ## 2. Choose the kind of mould {#choose}
 
